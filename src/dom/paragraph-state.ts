@@ -510,8 +510,7 @@ export function beginEnhancement(p: HTMLElement, state: ParaState): void {
   }
   for (const side of state.scan.keptGenerated) {
     const inFlow = side === "before" && state.scan.textFollowsBlockBefore;
-    const mark = !inFlow ? "" : state.scan.blockBeforeHasText ? "in-flow-text" : "in-flow";
-    p.setAttribute(`data-justif-keep-${side}`, mark);
+    p.setAttribute(`data-justif-keep-${side}`, inFlow ? "in-flow" : "");
   }
   // Recorded, since the enhancement is answerable for every declaration it leaves
   // on the author's element — as one group, because these two are one property.

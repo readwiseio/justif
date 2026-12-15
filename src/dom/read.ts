@@ -35,6 +35,7 @@ import {
   type GeneratedText,
 } from "./generated-content.js";
 import {
+  FIRST_LETTER_METRIC_PROPERTIES,
   type FirstLetterFloatIntrusion,
   type FloatIntrusion,
   floatDetailsOf,
@@ -43,7 +44,7 @@ import {
 } from "./float-geometry.js";
 import { fragmentBoxesOf } from "./geometry.js";
 import { ctxFontOf, type FontSpec, fontSpecOf } from "./measure.js";
-import { mayHaveFirstLetterRule, type ScanBatch } from "./scan-batch.js";
+import type { ScanBatch } from "./scan-batch.js";
 
 /** A font actually used by text inside an opaque atomic object. The object
  * remains opaque to line breaking; this is only enough information to await
@@ -250,17 +251,6 @@ export interface HardBreak {
   afterRun: number;
 }
 
-const FIRST_LINE_METRICS = [
-  "font-family",
-  "font-size",
-  "font-style",
-  "font-weight",
-  "font-variant",
-  "letter-spacing",
-  "word-spacing",
-  "text-transform",
-] as const;
-
 export interface ParagraphScan {
   runs: StyledRun[];
   hardBreaks: HardBreak[];
@@ -270,8 +260,6 @@ export interface ParagraphScan {
   keptGenerated: readonly ("before" | "after")[];
   /** Whether a kept ::before is in flow, taking the paragraph's text-indent and ::first-letter. */
   textFollowsBlockBefore: boolean;
-  /** Whether that in-flow ::before has text of its own, which a floated ::first-letter would land on. */
-  blockBeforeHasText: boolean;
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1055,20 +1043,20 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   const keptGenerated: Array<"before" | "after"> = [];
   // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
   let textFollowsBlockBefore = false;
-  let blockBeforeHasText = false;
   let keptAfterInFlow = false;
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
     const positioned = style.position === "absolute" || style.position === "fixed";
+    // Only an empty box is kept: text would take ::first-letter and the styles justif writes on the paragraph.
     // A positioned ::after sits at the end of the text by default, which the last line's end margin moves
-    if (generatedKeepsItsOwnLine(style) && !(side === "after" && positioned)) {
+    if (
+      generatedKeepsItsOwnLine(style) &&
+      style.content === '""' &&
+      !(side === "after" && positioned)
+    ) {
       keptGenerated.push(side);
-      const inFlow = style.position !== "absolute" && style.position !== "fixed";
-      if (side === "before" && inFlow) {
-        textFollowsBlockBefore = true;
-        blockBeforeHasText = style.content !== '""';
-      }
-      if (side === "after" && inFlow) keptAfterInFlow = true;
+      if (side === "before" && !positioned) textFollowsBlockBefore = true;
+      if (side === "after" && !positioned) keptAfterInFlow = true;
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -1358,7 +1346,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
     if (
-      FIRST_LINE_METRICS.some(
+      FIRST_LETTER_METRIC_PROPERTIES.some(
         (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
       )
     ) {
@@ -1368,14 +1356,6 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   // The float geometry starts at the paragraph's content top, which a block ::before pushes the float below
   if (textFollowsBlockBefore && elementFloat !== null) {
     return "leading floated element after the paragraph's block ::before";
-  }
-  // A floated ::first-letter lands on the block ::before's text and still reaches down beside the paragraph's
-  if (
-    blockBeforeHasText &&
-    mayHaveFirstLetterRule(p, batch) &&
-    view.getComputedStyle(p, "::first-letter").float !== "none"
-  ) {
-    return "floated ::first-letter on the paragraph's block ::before";
   }
   const floatDetails = textFollowsBlockBefore
     ? null
@@ -1453,7 +1433,6 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     generated: generatedByElement,
     keptGenerated,
     textFollowsBlockBefore,
-    blockBeforeHasText,
     specs,
     baseSpec,
     contentWidth,

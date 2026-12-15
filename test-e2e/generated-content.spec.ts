@@ -214,7 +214,7 @@ test("a paragraph whose own ::before and ::after are blocks or positioned is set
 }) => {
   const results = await page.evaluate(async (prose) => {
     const cases = [
-      "p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid } p::after { content: 'End'; display: block; margin-top: 8px; text-align: center }",
+      "p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid } p::after { content: ''; display: block; margin-top: 8px; height: 10px; border-bottom: 1px solid }",
       "p { position: relative } p::before { content: ''; position: absolute; left: -12px; top: 0; width: 4px; height: 40px; background: rgb(0, 0, 255) }",
     ];
     const out: Array<Record<string, unknown>> = [];
@@ -291,8 +291,8 @@ test("a paragraph's block ::before that a later rule puts into the line restores
     p.textContent = prose;
     const style = document.createElement("style");
     style.textContent = `
-      #paragraph-block-generated::before { content:"XXXX"; display:block }
-      #paragraph-block-generated[data-justif]::before { display:inline }
+      #paragraph-block-generated::before { content:""; display:block; height:10px }
+      #paragraph-block-generated[data-justif]::before { display:inline-block }
     `;
     document.head.append(style);
     document.getElementById("host")!.replaceChildren(p);
@@ -433,15 +433,20 @@ test("a paragraph's block ::before that a later rule positions restores native l
   expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
 });
 
-test("a floated ::first-letter on a paragraph's block ::before with text stays native", async ({
-  page,
-}) => {
+test("a paragraph whose own ::before or ::after has text stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
+    const cases = [
+      "p::before { content: 'Chapter One'; display: block; text-align: center }",
+      "p::before { content: '\\2766'; display: block } p::first-letter { float: left; font-size: 3em }",
+      "p::before { content: 'Chapter One'; display: block } p::first-letter { initial-letter: 3; -webkit-initial-letter: 3 }",
+      "p::after { content: 'From the Federalist Papers, number ten, as printed in the Daily Advertiser'; display: block }",
+      "p { position: relative } p::before { content: '\\00a7'; position: absolute; left: -16px }",
+    ];
     const out = [];
-    for (const content of ["'Chapter One'", "'\\2766'"]) {
+    for (const rule of cases) {
       const host = document.createElement("div");
-      host.id = `first-letter-on-before-${out.length}`;
-      host.innerHTML = `<style>#${host.id} p::first-letter { float: left; font-size: 3em; line-height: 1 } #${host.id} p::before { content: ${content}; display: block; text-align: center }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      host.id = `generated-with-text-${out.length}`;
+      host.innerHTML = `<style>${rule.replace(/(^|\} )p/g, `$1#${host.id} p`)}</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
       document.body.append(host);
       const p = host.querySelector("p")!;
       let reason = "";
@@ -451,15 +456,17 @@ test("a floated ::first-letter on a paragraph's block ::before with text stays n
         },
       });
       await controller.ready;
-      out.push({ content, reason, enhanced: p.hasAttribute("data-justif") });
+      out.push({ rule, reason, enhanced: p.hasAttribute("data-justif") });
       controller.destroy();
       host.remove();
     }
     return out;
   }, prose);
   for (const result of results) {
-    expect(result.reason, result.content).toContain("::first-letter");
-    expect(result.enhanced, result.content).toBe(false);
+    expect(result.reason, result.rule).toMatch(
+      /^generated content on the paragraph ::(before|after)$/,
+    );
+    expect(result.enhanced, result.rule).toBe(false);
   }
 });
 
@@ -574,7 +581,7 @@ test("a paragraph's block ::after that a later rule positions restores native la
     p.textContent = prose;
     const style = document.createElement("style");
     style.textContent = `
-      #block-after-positioned-later::after { content:"End"; display:block }
+      #block-after-positioned-later::after { content:""; display:block; height:10px }
       #block-after-positioned-later[data-justif]::after { position:absolute }
     `;
     document.head.append(style);
@@ -597,7 +604,7 @@ test("::first-line styling after a paragraph's block ::before stays native", asy
   const result = await page.evaluate(async (prose) => {
     const host = document.createElement("div");
     host.id = "first-line-after-block-before";
-    host.innerHTML = `<style>#first-line-after-block-before p::first-line { font-variant: small-caps; letter-spacing: 1px } #first-line-after-block-before p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+    host.innerHTML = `<style>#first-line-after-block-before p::first-line { font-feature-settings: "liga" 0 } #first-line-after-block-before p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
     document.body.append(host);
     const p = host.querySelector("p")!;
     let reason = "";

@@ -1591,7 +1591,6 @@ function clearAtomicRendered(scan) {
     if (run.atomic !== void 0) run.atomic.rendered = null;
   }
 }
-var FIRST_LINE_METRICS = ["font-family", "font-size", "font-style", "font-weight", "font-variant", "letter-spacing", "word-spacing", "text-transform"];
 function paragraphStyleKey(style) {
   const spec = fontSpecOf(style);
   return [
@@ -1901,19 +1900,14 @@ function readParagraph(p, batch) {
   const baseSpec = indexSpec(cs, p);
   const keptGenerated = [];
   let textFollowsBlockBefore = false;
-  let blockBeforeHasText = false;
   let keptAfterInFlow = false;
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
     const positioned = style.position === "absolute" || style.position === "fixed";
-    if (generatedKeepsItsOwnLine(style) && !(side === "after" && positioned)) {
+    if (generatedKeepsItsOwnLine(style) && style.content === '""' && !(side === "after" && positioned)) {
       keptGenerated.push(side);
-      const inFlow2 = style.position !== "absolute" && style.position !== "fixed";
-      if (side === "before" && inFlow2) {
-        textFollowsBlockBefore = true;
-        blockBeforeHasText = style.content !== '""';
-      }
-      if (side === "after" && inFlow2) keptAfterInFlow = true;
+      if (side === "before" && !positioned) textFollowsBlockBefore = true;
+      if (side === "after" && !positioned) keptAfterInFlow = true;
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -2090,15 +2084,12 @@ function readParagraph(p, batch) {
   }
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
-    if (FIRST_LINE_METRICS.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property))) {
+    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property))) {
       return "::first-line styling after the paragraph's block ::before";
     }
   }
   if (textFollowsBlockBefore && elementFloat !== null) {
     return "leading floated element after the paragraph's block ::before";
-  }
-  if (blockBeforeHasText && mayHaveFirstLetterRule(p, batch) && view.getComputedStyle(p, "::first-letter").float !== "none") {
-    return "floated ::first-letter on the paragraph's block ::before";
   }
   const floatDetails = textFollowsBlockBefore ? null : floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
   if (typeof floatDetails === "string") return floatDetails;
@@ -2151,7 +2142,6 @@ function readParagraph(p, batch) {
     generated: generatedByElement,
     keptGenerated,
     textFollowsBlockBefore,
-    blockBeforeHasText,
     specs,
     baseSpec,
     contentWidth,
@@ -2372,8 +2362,7 @@ function beginEnhancement(p, state) {
   }
   for (const side of state.scan.keptGenerated) {
     const inFlow2 = side === "before" && state.scan.textFollowsBlockBefore;
-    const mark = !inFlow2 ? "" : state.scan.blockBeforeHasText ? "in-flow-text" : "in-flow";
-    p.setAttribute(`data-justif-keep-${side}`, mark);
+    p.setAttribute(`data-justif-keep-${side}`, inFlow2 ? "in-flow" : "");
   }
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
@@ -3544,8 +3533,7 @@ function measureCorrections(pending, detailed) {
         const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
         const positioned = style.position === "absolute" || style.position === "fixed";
         const inFlow2 = side === "before" && !positioned;
-        const hasText = style.content !== '""';
-        if (!generatedKeepsItsOwnLine(style) || side === "after" && positioned || kept.startsWith("in-flow") !== inFlow2 || inFlow2 && kept === "in-flow-text" !== hasText) {
+        if (!generatedKeepsItsOwnLine(style) || style.content !== '""' || side === "after" && positioned || kept === "in-flow" !== inFlow2) {
           generatedChanged = true;
         }
       }

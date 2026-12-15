@@ -564,13 +564,12 @@ export function measureCorrections(
         const style = doc.defaultView!.getComputedStyle(paragraph, `::${side}`);
         const positioned = style.position === "absolute" || style.position === "fixed";
         const inFlow = side === "before" && !positioned;
-        const hasText = style.content !== '""';
-        // the text's indent and ::first-letter were laid out for what the ::before was then
+        // the text's indent and ::first-letter were laid out for what the pseudo-element was then
         if (
           !generatedKeepsItsOwnLine(style) ||
+          style.content !== '""' ||
           (side === "after" && positioned) ||
-          kept.startsWith("in-flow") !== inFlow ||
-          (inFlow && (kept === "in-flow-text") !== hasText)
+          (kept === "in-flow") !== inFlow
         ) {
           generatedChanged = true;
         }

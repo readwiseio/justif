@@ -256,7 +256,7 @@ export function physicalFloatSide(
  * inline, not merely the paragraph: an ordinary paragraph beginning in
  * <strong> legitimately has a bold computed first-letter with no pseudo
  * rule, and its run is already modeled by the normal walker. */
-const FIRST_LETTER_METRIC_PROPERTIES = [
+export const FIRST_LETTER_METRIC_PROPERTIES = [
   "font-family",
   "font-size",
   "font-style",
