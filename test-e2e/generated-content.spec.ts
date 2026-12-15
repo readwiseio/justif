@@ -795,6 +795,41 @@ test("a kept block ::before hidden and shown again by a class toggle is drawn af
   }
 });
 
+test("a hidden ::before that a later rule shows restores native layout", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const [hidden, shown] of [
+      ['content:""; display:none; height:20px', "display:block"],
+      ["content:none; display:block; height:20px", 'content:""'],
+    ]) {
+      const p = document.createElement("p");
+      p.id = `hidden-before-shown-later-${out.length}`;
+      p.style.cssText =
+        "width:400px;margin:0;font:18px/1.5 Georgia,serif;text-align:justify;text-indent:3em";
+      p.textContent = prose;
+      const style = document.createElement("style");
+      style.textContent = `#${p.id}::before { ${hidden} } #${p.id}[data-justif]::before { ${shown} }`;
+      document.head.append(style);
+      document.getElementById("host")!.replaceChildren(p);
+      let skip = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, reason: string) => {
+          skip = reason;
+        },
+      });
+      await controller.ready;
+      out.push({ hidden, skip, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      style.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.skip, result.hidden).toBe("generated content changed after enhancement");
+    expect(result.enhanced, result.hidden).toBe(false);
+  }
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];
