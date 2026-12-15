@@ -1593,11 +1593,12 @@ function paragraphStyleKey(style) {
   // Grounds for keeping a paragraph native, and so for reconsidering one.
   style.display, style.whiteSpace, style.textTransform, style.writingMode, style.lineHeight, style.minWidth, style.contain].join(" ");
 }
-var REJECT_TAGS = /* @__PURE__ */new Set(["WBR", "IMG", "PICTURE", "VIDEO", "AUDIO", "CANVAS", "IFRAME", "OBJECT", "EMBED", "INPUT", "BUTTON", "SELECT", "TEXTAREA", "TABLE", "HR"]);
-var ATOMIC_TAGS = /* @__PURE__ */new Set(["MATH", "SVG"]);
+var REJECT_TAGS = /* @__PURE__ */new Set(["WBR", "PICTURE", "VIDEO", "AUDIO", "CANVAS", "IFRAME", "OBJECT", "EMBED", "INPUT", "BUTTON", "SELECT", "TEXTAREA", "TABLE", "HR"]);
+var ATOMIC_TAGS = /* @__PURE__ */new Set(["MATH", "SVG", "IMG"]);
 var ATOMIC_DISPLAYS = /* @__PURE__ */new Set(["inline-block", "inline-flex", "inline-grid", "inline-table", "inline flow-root", "inline math", "math"]);
 var UNCLONEABLE = 'canvas,iframe,video,audio,object,embed,input,button,select,textarea,slot,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
-var SVG_PINNED_PROPERTIES = ["width", "height"];
+var REPLACED_PINNED_PROPERTIES = ["width", "height"];
+var REPLACED_TAGS = /* @__PURE__ */new Set(["SVG", "IMG"]);
 var ATOMIC_PINNED_PROPERTIES = ["white-space", "letter-spacing", "word-spacing", "font-stretch", "font-kerning", "text-align", "text-align-last", "hanging-punctuation", "hyphens", "overflow-wrap", "word-break", "line-break"];
 var BLOCK_CONTAINER_DISPLAYS = /* @__PURE__ */new Set(["block", "flow-root", "list-item", "flow-root list-item", "inline-block", "table-cell", "table-caption"]);
 var UNSUPPORTED_SCRIPTS = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Tai_Le}\p{Script=New_Tai_Lue}\p{Script=Tai_Tham}\p{Script=Tai_Viet}\p{Script=Ahom}]/u;
@@ -1730,9 +1731,14 @@ function atomicFontSamples(el) {
   });
 }
 var IMAGE_STILL_LOADING = "holds an image that is still loading";
+function imageStillSizing(img) {
+  if (img.hasAttribute("width") && img.hasAttribute("height")) return false;
+  return !img.complete || img.naturalWidth === 0;
+}
 function holdsSizingImage(el) {
+  if (el.tagName.toUpperCase() === "IMG" && imageStillSizing(el)) return true;
   for (const img of el.querySelectorAll("img")) {
-    if (!img.complete && !(img.hasAttribute("width") && img.hasAttribute("height"))) return true;
+    if (imageStillSizing(img)) return true;
   }
   return false;
 }
@@ -1769,9 +1775,9 @@ function readAtomicBox(el, elStyle, paragraph, scale) {
     fonts: atomicFontSamples(el),
     rendered: null,
     style: [...ATOMIC_PINNED_PROPERTIES,
-    // An SVG sized by a selector through its parent loses that size once its
-    // clone sits in a segment, and falls back to 300 by 150; pin the box it had.
-    ...(el.tagName.toUpperCase() === "SVG" ? SVG_PINNED_PROPERTIES : [])].map(property => [property, elStyle.getPropertyValue(property)]).filter(_ref7 => {
+    // An SVG or image sized by a selector through its parent loses that size once
+    // its clone sits in a segment; pin the box it had.
+    ...(REPLACED_TAGS.has(el.tagName.toUpperCase()) ? REPLACED_PINNED_PROPERTIES : [])].map(property => [property, elStyle.getPropertyValue(property)]).filter(_ref7 => {
       let value = _ref7[1];
       return value !== "";
     })
