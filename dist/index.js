@@ -1538,7 +1538,7 @@ function floatInlineSizeOf(p) {
 
 // src/dom/break-probe.ts
 var drawsLine = /* @__PURE__ */new WeakMap();
-function nonInlineBreakStartsALine(doc) {
+function nonInlineBreakDrawsLine(doc) {
   const known = drawsLine.get(doc);
   if (known !== void 0) return known;
   if (doc.body === null) return false;
@@ -2173,7 +2173,7 @@ function readParagraph(p, batch) {
     const hardBreak = hardBreaks[i];
     if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
     const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1].afterRun, hardBreak.afterRun);
-    if (lineRuns.some(makesLineContent) || nonInlineBreakStartsALine(p.ownerDocument)) continue;
+    if (lineRuns.some(makesLineContent) || nonInlineBreakDrawsLine(p.ownerDocument)) continue;
     return "non-inline <br> that starts a line";
   }
   const contentWidth = fragments.contentWidth;

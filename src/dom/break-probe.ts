@@ -3,7 +3,7 @@ import { PROBE_HOST_CSS } from "./measure.js";
 const drawsLine = new WeakMap<Document, boolean>();
 
 /** Whether this engine gives a non-inline `<br>` that starts a line the empty line a plain one gets. */
-export function nonInlineBreakStartsALine(doc: Document): boolean {
+export function nonInlineBreakDrawsLine(doc: Document): boolean {
   const known = drawsLine.get(doc);
   if (known !== undefined) return known;
   if (doc.body === null) return false;
