@@ -156,6 +156,52 @@ test("a paragraph with an inline SVG of a set size is set, the SVG placed whole"
   }
 });
 
+test("an inline SVG sized only by the paragraph's own CSS keeps that size once set", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (plain) => {
+    const style = document.createElement("style");
+    // The SVG has no size of its own: a selector through its parent sizes it,
+    // and the browser default for an unsized SVG is 300 by 150.
+    style.textContent = `
+      #p-svg-css { width: 356px; margin: 0; font: 17.6px/24.3px Georgia, serif; text-align: justify; }
+      #p-svg-css > svg { width: 1em; height: 1em; }
+    `;
+    document.head.append(style);
+    const p = document.createElement("p");
+    p.id = "p-svg-css";
+    p.innerHTML =
+      "A page boundary is a horizontal line the planner draws across the chunk, and " +
+      'the icon <svg viewBox="0 0 16 16"><rect width="14" height="14"></rect></svg> ' +
+      "sits in the flow of this paragraph, which runs on long enough to wrap over " +
+      "several lines and so give the justification something real to do.";
+    const host = document.getElementById("host")!;
+    host.replaceChildren(p);
+    host.scrollIntoView({ block: "center" });
+    const before = p.querySelector("svg")!.getBoundingClientRect();
+    let skipped: string | undefined;
+    const controller = window.__justif.justify([p], {
+      ...plain,
+      onSkip: (_paragraph: HTMLElement, reason: string) => {
+        skipped = reason;
+      },
+    });
+    await controller.ready;
+    const after = p.querySelector("svg")!.getBoundingClientRect();
+    const out = {
+      enhanced: p.hasAttribute("data-justif"),
+      skipped,
+      before: `${Math.round(before.width * 10) / 10}x${Math.round(before.height * 10) / 10}`,
+      after: `${Math.round(after.width * 10) / 10}x${Math.round(after.height * 10) / 10}`,
+    };
+    controller.destroy();
+    return out;
+  }, PLAIN);
+  expect(result.skipped, `left native: ${result.skipped}`).toBeUndefined();
+  expect(result.enhanced).toBe(true);
+  expect(result.after, "the SVG's size once the paragraph is set").toBe(result.before);
+});
+
 test("objects set flush under the default microtypography too", async ({ page }) => {
   await openFixture(page);
   // Expansion is the one that would reach INTO an object: it renders as

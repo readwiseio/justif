@@ -399,6 +399,9 @@ const UNCLONEABLE =
  * text autosizing is suppressed both while objects are measured and on the
  * segment that holds the clone.)
  */
+/** The size an inline SVG was measured at, pinned on its clone with the rest. */
+const SVG_PINNED_PROPERTIES = ["width", "height"] as const;
+
 const ATOMIC_PINNED_PROPERTIES = [
   "white-space",
   "letter-spacing",
@@ -817,9 +820,14 @@ function readAtomicBox(
     inFlow: true,
     fonts: atomicFontSamples(el),
     rendered: null,
-    style: ATOMIC_PINNED_PROPERTIES.map(
-      (property) => [property, elStyle.getPropertyValue(property)] as const,
-    ).filter(([, value]) => value !== ""),
+    style: [
+      ...ATOMIC_PINNED_PROPERTIES,
+      // An SVG sized by a selector through its parent loses that size once its
+      // clone sits in a segment, and falls back to 300 by 150; pin the box it had.
+      ...(el.tagName.toUpperCase() === "SVG" ? SVG_PINNED_PROPERTIES : []),
+    ]
+      .map((property) => [property, elStyle.getPropertyValue(property)] as const)
+      .filter(([, value]) => value !== ""),
   };
 }
 
