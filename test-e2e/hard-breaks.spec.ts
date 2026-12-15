@@ -199,6 +199,73 @@ test("hidden hard breaks are ignored while clear behavior stays native", async (
   expect(result.clearSkip).toContain("clear");
 });
 
+test("a hard break with a non-inline display sets like a plain one", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const text =
+      "Alpha beta gamma delta epsilon zeta eta<br%>theta iota kappa lambda mu nu xi omicron " +
+      "pi rho sigma tau upsilon<br%>phi chi psi omega.";
+    const make = (br: string): HTMLParagraphElement => {
+      const p = document.createElement("p");
+      p.style.cssText = "width:240px;line-height:24px;margin:0;text-align:justify";
+      p.innerHTML = text.replaceAll("<br%>", br);
+      return p;
+    };
+    const plain = make("<br>");
+    const styled = [
+      make("<br style='display:block'>"),
+      make("<br style='display:block;height:40px;margin:20px 0;padding:10px'>"),
+      make("<br style='display:flex'>"),
+      make("<br style='display:list-item'>"),
+    ];
+    const floated = make("<br style='float:left'>");
+    const positioned = make("<br style='position:absolute'>");
+    const all = [plain, ...styled, floated, positioned];
+    document.getElementById("host")!.append(...all);
+    const nativeHeights = all.map((p) => p.getBoundingClientRect().height);
+    const skips = new Map<HTMLElement, string>();
+    const ctl = window.__justif.justify(all, {
+      lastLineMinWidth: 0,
+      onSkip: (paragraph: HTMLElement, reason: string) => skips.set(paragraph, reason),
+    } as object);
+    await ctl.ready;
+    const segments = (p: HTMLElement) =>
+      [...p.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => s.textContent ?? "");
+    const output = {
+      plainEnhanced: plain.hasAttribute("data-justif"),
+      plainSegments: segments(plain),
+      plainNativeHeight: nativeHeights[0]!,
+      plainHeight: plain.getBoundingClientRect().height,
+      styled: styled.map((p, i) => ({
+        enhanced: p.hasAttribute("data-justif"),
+        skip: skips.get(p),
+        brCount: p.querySelectorAll("br").length,
+        segments: segments(p),
+        lines: window.__justifLines(p).lines.length,
+        nativeHeight: nativeHeights[i + 1]!,
+        height: p.getBoundingClientRect().height,
+      })),
+      plainLines: window.__justifLines(plain).lines.length,
+      floatedSkip: skips.get(floated),
+      positionedSkip: skips.get(positioned),
+    };
+    ctl.destroy();
+    return output;
+  });
+
+  expect(result.plainEnhanced).toBe(true);
+  for (const p of result.styled) {
+    expect(p.skip).toBeUndefined();
+    expect(p.enhanced).toBe(true);
+    expect(p.brCount).toBe(2);
+    expect(p.segments).toEqual(result.plainSegments);
+    expect(p.lines).toBe(result.plainLines);
+    expect(p.nativeHeight).toBeCloseTo(result.plainNativeHeight, 1);
+    expect(p.height).toBeCloseTo(result.plainHeight, 1);
+  }
+  expect(result.floatedSkip).toBe("<br> with float: left");
+  expect(result.positionedSkip).toBe("<br> with position: absolute");
+});
+
 test("a leading hard break consumes first-line indentation", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const p = document.createElement("p");

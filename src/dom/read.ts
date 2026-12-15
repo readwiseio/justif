@@ -673,12 +673,11 @@ function paintedInlineEdges(style: CSSStyleDeclaration, direction: "ltr" | "rtl"
 /** Why this `<br>` cannot be modeled as a hard break, or null when it can. */
 function hardBreakBailReason(elStyle: CSSStyleDeclaration): string | null {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
-  if (
-    elStyle.display !== "inline" ||
-    elStyle.float !== "none" ||
-    (elStyle.position !== "static" && elStyle.position !== "relative")
-  ) {
-    return "non-inline-flow <br> (display/float/position)";
+  // Engines ignore a <br>'s display. A floated one trips the float scan,
+  // and WebKit drops the break of a positioned one.
+  if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
+  if (elStyle.position !== "static" && elStyle.position !== "relative") {
+    return `<br> with position: ${elStyle.position}`;
   }
   return null;
 }
