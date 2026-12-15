@@ -345,7 +345,8 @@ test("text-indent is resolved where the model can carry it and declined where no
       indented("calc-mixed", "calc(2em + 5%)") +
       indented("hanging", "2em hanging") +
       indented("each-line-br", "2em each-line", `${PROSE}<br>${PROSE}`) +
-      indented("max", "max(1em, 5%)"),
+      indented("max", "max(1em, 5%)") +
+      indented("min", "min(1em, 5%)"),
   );
   const firstLineStarts: Record<string, number> = {
     em: 34,
@@ -353,13 +354,15 @@ test("text-indent is resolved where the model can carry it and declined where no
     "calc-zero-percent": 34,
     "each-line": 34,
     "zero-hanging": 0,
+    max: 22,
+    min: 17,
   };
   for (const [name, start] of Object.entries(firstLineStarts)) {
     expectFlush(name, result[name]!);
     expect(result[name]!.lines[0]!.start, name).toBeCloseTo(start, 0);
     expect(result[name]!.lines[1]!.start, name).toBeCloseTo(0, 0);
   }
-  for (const name of ["calc-mixed", "hanging", "each-line-br", "max"]) {
+  for (const name of ["calc-mixed", "hanging", "each-line-br"]) {
     expect(result[name]!.enhanced, name).toBe(false);
     expect(result[name]!.reason, name).toMatch(/^text-indent: /);
   }

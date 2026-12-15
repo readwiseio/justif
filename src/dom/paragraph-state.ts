@@ -11,7 +11,12 @@
 
 import type { ParagraphItems, RunMetrics } from "../core/types.js";
 import type { FontSpec } from "./measure.js";
-import { clearAtomicRendered, type HardBreak, type ParagraphScan } from "./read.js";
+import {
+  clearAtomicRendered,
+  type HardBreak,
+  type ParagraphScan,
+  resolveTextIndent,
+} from "./read.js";
 import type { RunEdges } from "./run-edges.js";
 
 export interface ParaPart {
@@ -379,8 +384,8 @@ export function releaseAuthorStyle(p: HTMLElement, state: ParaState): boolean {
  * against the LIVE width (a scan-time resolution goes stale across
  * resizes). */
 export function firstLineIndentPx(state: ParaState): number {
-  return state.scan.textIndentPct !== null
-    ? state.scan.textIndentPct * state.width
+  return state.scan.widthRelativeIndent !== null
+    ? resolveTextIndent(state.scan.widthRelativeIndent, state.width)
     : state.scan.textIndent;
 }
 

@@ -1826,6 +1826,13 @@ function inlineBailReason(el, elStyle, paragraphStyle, padded) {
 var CSS_NUMBER = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
 var INDENT_LENGTH = new RegExp(`^(${CSS_NUMBER})(px|%)$`, "i");
 var INDENT_CALC = new RegExp(`^calc\\((${CSS_NUMBER})(px|%)\\s+([-+])\\s+(${CSS_NUMBER})(px|%)\\)$`, "i");
+var INDENT_CLAMP = new RegExp(`^(max|min)\\((${CSS_NUMBER})(px|%),\\s*(${CSS_NUMBER})(px|%)\\)$`, "i");
+function resolveTextIndent(indent, width) {
+  if (indent.pct === null) return indent.px;
+  const share = indent.pct * width;
+  if (indent.clamp === void 0) return share;
+  return indent.clamp === "max" ? Math.max(indent.px, share) : Math.min(indent.px, share);
+}
 function readTextIndent(value, hasHardBreaks) {
   const tokens = splitCss(value, false);
   if (tokens.length === 0) return {
@@ -1836,6 +1843,7 @@ function readTextIndent(value, hasHardBreaks) {
   let indent = null;
   const simple = lengths.length === 1 ? INDENT_LENGTH.exec(lengths[0]) : null;
   const calc = lengths.length === 1 ? INDENT_CALC.exec(lengths[0]) : null;
+  const clamp = lengths.length === 1 ? INDENT_CLAMP.exec(lengths[0]) : null;
   if (simple !== null) {
     const amount = parseFloat(simple[1]);
     indent = simple[2] === "%" ? {
@@ -1854,6 +1862,17 @@ function readTextIndent(value, hasHardBreaks) {
     if (pct === 0) indent = {
       px: px2,
       pct: null
+    };
+  } else if (clamp !== null && clamp[3] !== clamp[5]) {
+    const first = parseFloat(clamp[2]);
+    const second = parseFloat(clamp[4]);
+    const _ref9 = clamp[3] === "px" ? [first, second] : [second, first],
+      px2 = _ref9[0],
+      pct = _ref9[1];
+    indent = {
+      px: px2,
+      pct: pct / 100,
+      clamp: clamp[1].toLowerCase()
     };
   }
   if (indent === null) return `text-indent: ${value}`;
@@ -2094,9 +2113,9 @@ function readParagraph(p, batch) {
   }
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
-    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property))) || FIRST_LINE_PAINT_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property)) || FIRST_LINE_INITIAL_PAINT.some(_ref9 => {
-      let property = _ref9[0],
-        initial = _ref9[1];
+    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property))) || FIRST_LINE_PAINT_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property)) || FIRST_LINE_INITIAL_PAINT.some(_ref0 => {
+      let property = _ref0[0],
+        initial = _ref0[1];
       return firstLine.getPropertyValue(property) !== initial;
     })) {
       return "::first-line styling after the paragraph's block ::before";
@@ -2143,8 +2162,8 @@ function readParagraph(p, batch) {
     px: 0,
     pct: null
   } : authorIndent;
-  const textIndentPct = indent.pct;
-  const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
+  const widthRelativeIndent = indent.pct !== null ? indent : null;
+  const textIndent = resolveTextIndent(indent, contentWidth);
   const lineHeightPx = parseFloat(cs.lineHeight);
   const styles = cs;
   const cis = styles.containIntrinsicBlockSize ?? styles.containIntrinsicHeight ?? "";
@@ -2161,7 +2180,7 @@ function readParagraph(p, batch) {
     baseSpec,
     contentWidth,
     textIndent,
-    textIndentPct,
+    widthRelativeIndent,
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
@@ -2191,9 +2210,9 @@ function restoreStyleAttribute(el, style) {
 }
 var TEXT_AUTOSIZING_DECLARATIONS = [["-webkit-text-size-adjust", "100%"], ["text-size-adjust", "100%"]];
 function disableTextAutosizing(el) {
-  for (const _ref0 of TEXT_AUTOSIZING_DECLARATIONS) {
-    const property = _ref0[0];
-    const value = _ref0[1];
+  for (const _ref1 of TEXT_AUTOSIZING_DECLARATIONS) {
+    const property = _ref1[0];
+    const value = _ref1[1];
     el.style.setProperty(property, value, "important");
   }
 }
@@ -2208,8 +2227,8 @@ function suppressAutosizingForScan(paragraphs) {
       el,
       style,
       // No attribute, no inline declarations to put back.
-      author: style === null ? null : TEXT_AUTOSIZING_DECLARATIONS.map(_ref1 => {
-        let property = _ref1[0];
+      author: style === null ? null : TEXT_AUTOSIZING_DECLARATIONS.map(_ref10 => {
+        let property = _ref10[0];
         return [el.style.getPropertyValue(property), el.style.getPropertyPriority(property)];
       })
     });
@@ -2223,15 +2242,15 @@ function suppressAutosizingForScan(paragraphs) {
     }
   }
   return () => {
-    for (const _ref10 of saved) {
-      const el = _ref10.el;
-      const style = _ref10.style;
-      const author = _ref10.author;
+    for (const _ref11 of saved) {
+      const el = _ref11.el;
+      const style = _ref11.style;
+      const author = _ref11.author;
       if (author !== null) {
-        for (const _ref11 of TEXT_AUTOSIZING_DECLARATIONS.entries()) {
-          const index = _ref11[0];
-          var _ref11$ = _ref11[1];
-          const property = _ref11$[0];
+        for (const _ref12 of TEXT_AUTOSIZING_DECLARATIONS.entries()) {
+          const index = _ref12[0];
+          var _ref12$ = _ref12[1];
+          const property = _ref12$[0];
           const _author$index = author[index],
             value = _author$index[0],
             priority = _author$index[1];
@@ -2254,18 +2273,18 @@ function maskAuthorStyles(p, state, declarations, priority) {
   if (priority === void 0) {
     priority = "";
   }
-  const authored = declarations.map(_ref12 => {
-    let property = _ref12[0];
+  const authored = declarations.map(_ref13 => {
+    let property = _ref13[0];
     return {
       author: p.style.getPropertyValue(property),
       authorPriority: p.style.getPropertyPriority(property)
     };
   });
-  for (const _ref13 of declarations.entries()) {
-    const index = _ref13[0];
-    var _ref13$ = _ref13[1];
-    const property = _ref13$[0];
-    const value = _ref13$[1];
+  for (const _ref14 of declarations.entries()) {
+    const index = _ref14[0];
+    var _ref14$ = _ref14[1];
+    const property = _ref14$[0];
+    const value = _ref14$[1];
     const existing = state.masked.find(mask => mask.property === property);
     if (existing === void 0) {
       state.masked.push({
@@ -2312,7 +2331,7 @@ function releaseAuthorStyle(p, state) {
   return true;
 }
 function firstLineIndentPx(state) {
-  return state.scan.textIndentPct !== null ? state.scan.textIndentPct * state.width : state.scan.textIndent;
+  return state.scan.widthRelativeIndent !== null ? resolveTextIndent(state.scan.widthRelativeIndent, state.width) : state.scan.textIndent;
 }
 function forgetNativeHang(state) {
   if (state.nativeIndent === null) return false;
@@ -2728,8 +2747,8 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   let floatSource = null;
   const segments = contents.filter(content => !("kind" in content));
   const floatBaseStyle = new Map(segments.find(segment => segment.floatedStyle !== void 0)?.floatedStyle ?? []);
-  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref14 => {
-    let property = _ref14[0];
+  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref15 => {
+    let property = _ref15[0];
     return property;
   })));
   let lastWasHardBreak = false;
@@ -2796,9 +2815,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
         floatSource = doc.createElement("span");
         floatSource.className = "justif-float-source";
         disableTextAutosizing(floatSource);
-        for (const _ref15 of segment.floatedStyle ?? []) {
-          const property = _ref15[0];
-          const value = _ref15[1];
+        for (const _ref16 of segment.floatedStyle ?? []) {
+          const property = _ref16[0];
+          const value = _ref16[1];
           floatSource.style.setProperty(property, value);
         }
         container.append(floatSource);
@@ -2823,9 +2842,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       disableTextAutosizing(el2);
       const clone = segment.atomic.box.source.cloneNode(true);
       noteClone(clone, segment.atomic.box.source);
-      for (const _ref16 of segment.atomic.box.style) {
-        const property = _ref16[0];
-        const value = _ref16[1];
+      for (const _ref17 of segment.atomic.box.style) {
+        const property = _ref17[0];
+        const value = _ref17[1];
         clone.style?.setProperty(property, value);
       }
       atomicBindings.push({
@@ -2917,9 +2936,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   }
   if (heldSelection !== null) restoreSelection(p, heldSelection);
   if (heldFocus !== null) restoreFocus(heldFocus, focusClone);
-  for (const _ref17 of atomicBindings) {
-    const box = _ref17.box;
-    const clone = _ref17.clone;
+  for (const _ref18 of atomicBindings) {
+    const box = _ref18.box;
+    const clone = _ref18.clone;
     box.rendered = clone;
   }
   return {
@@ -3124,9 +3143,9 @@ function cleanSelection(sel, native, fallbackPlain) {
   const managed = /* @__PURE__ */new Set();
   let authorNbsp = false;
   for (const participant of clipboardParticipants) {
-    for (const _ref18 of participant.enhanced()) {
-      const p = _ref18[0];
-      const scan = _ref18[1];
+    for (const _ref19 of participant.enhanced()) {
+      const p = _ref19[0];
+      const scan = _ref19[1];
       if (!sel.containsNode(p, true)) continue;
       managed.add(p);
       if (scan.authorHasNbsp) authorNbsp = true;
@@ -3184,17 +3203,17 @@ function cleanSelection(sel, native, fallbackPlain) {
     removeVoidJoints(frag);
     if (owner !== null || pairs === null) cleanTextIn(frag);else {
       const managedCopies = /* @__PURE__ */new Set();
-      for (const _ref19 of pairs) {
-        const copy = _ref19[0];
-        const live = _ref19[1];
+      for (const _ref20 of pairs) {
+        const copy = _ref20[0];
+        const live = _ref20[1];
         if (managed.has(live)) managedCopies.add(copy);
       }
       cleanTextIn(frag, text => managedAncestor(text, managedCopies) !== null);
     }
     if (pairs !== null) {
-      for (const _ref20 of pairs) {
-        const copy = _ref20[0];
-        const live = _ref20[1];
+      for (const _ref21 of pairs) {
+        const copy = _ref21[0];
+        const live = _ref21[1];
         const source = cloneSources.get(live);
         if (source !== void 0) restoreCloneAttributes(copy, source);else if (managed.has(live)) restoreParagraphAttributes(copy, live);
       }
@@ -3296,9 +3315,9 @@ function fragmentForLine(rects, lineRect, rtl) {
   return best;
 }
 function foreignMutated(entries) {
-  return entries.some(_ref21 => {
-    let el = _ref21.el,
-      seg = _ref21.seg;
+  return entries.some(_ref22 => {
+    let el = _ref22.el,
+      seg = _ref22.seg;
     if (seg === null) return false;
     if (seg.atomic !== void 0) {
       let elements = 0;
@@ -3519,9 +3538,9 @@ function measureCorrections(pending, detailed) {
         continue;
       }
       let generatedChanged = false;
-      for (const _ref22 of generatedOwners) {
-        const clone = _ref22.clone;
-        const snapshots = _ref22.snapshots;
+      for (const _ref23 of generatedOwners) {
+        const clone = _ref23.clone;
+        const snapshots = _ref23.snapshots;
         for (let side = 0; side < 2; side++) {
           const actual = doc.defaultView.getComputedStyle(clone, side === 0 ? "::before" : "::after");
           const snapshot = snapshots[side];
@@ -3598,8 +3617,8 @@ function measureCorrections(pending, detailed) {
         if (entries.length === 0) continue;
         if (foreignMutated(entries)) {
           if (!sawInk) {
-            sawInk = entries.some(_ref23 => {
-              let el = _ref23.el;
+            sawInk = entries.some(_ref24 => {
+              let el = _ref24.el;
               return el.getBoundingClientRect().width > 0;
             });
           }
@@ -3933,8 +3952,8 @@ function createDrain(host) {
     const width = root.clientWidth || window.innerWidth;
     const height = root.clientHeight || window.innerHeight;
     const margin = width / 2;
-    for (const _ref24 of batch) {
-      const p = _ref24.p;
+    for (const _ref25 of batch) {
+      const p = _ref25.p;
       const r = p.getBoundingClientRect();
       if (r.bottom >= -margin && r.top <= height + margin && r.right >= -margin && r.left <= width + margin) {
         nearViewport.add(p);
@@ -4021,9 +4040,9 @@ function createDrain(host) {
         }
         if (top < entry.top) entry.above = p;else entry.below ?? (entry.below = p);
       }
-      for (const _ref25 of byScroller) {
-        const scroller = _ref25[0];
-        const entry = _ref25[1];
+      for (const _ref26 of byScroller) {
+        const scroller = _ref26[0];
+        const entry = _ref26[1];
         const anchor = entry.anchor ?? entry.above ?? entry.below;
         if (anchor === void 0) continue;
         anchors.push({
@@ -4064,14 +4083,14 @@ function createDrain(host) {
       }
     }
     if (wrote) {
-      const deltas = anchors.map(_ref26 => {
-        let scroller = _ref26.scroller,
-          anchor = _ref26.anchor,
-          offset = _ref26.offset;
+      const deltas = anchors.map(_ref27 => {
+        let scroller = _ref27.scroller,
+          anchor = _ref27.anchor,
+          offset = _ref27.offset;
         return anchor.getBoundingClientRect().top - scrollerTop(scroller) - offset;
       });
-      anchors.forEach((_ref27, i) => {
-        let scroller = _ref27.scroller;
+      anchors.forEach((_ref28, i) => {
+        let scroller = _ref28.scroller;
         if (Math.abs(deltas[i]) > 0.5) scroller.scrollBy(0, deltas[i]);
       });
     }
@@ -4117,9 +4136,9 @@ function createDrain(host) {
     }
   };
   const onWidths = widths => {
-    for (const _ref28 of widths) {
-      const el = _ref28[0];
-      const observed = _ref28[1];
+    for (const _ref29 of widths) {
+      const el = _ref29[0];
+      const observed = _ref29[1];
       const state = host.ownedState(el);
       if (state === void 0 || state.observedInline === observed) continue;
       state.observedInline = observed;
@@ -4228,9 +4247,9 @@ function createFloatTracking(host) {
   };
   const verifyElementFloats = batch => {
     let queued = false;
-    for (const _ref29 of batch) {
-      const p = _ref29.p;
-      const pending = _ref29.pending;
+    for (const _ref30 of batch) {
+      const p = _ref30.p;
+      const pending = _ref30.pending;
       const state = host.ownedState(p);
       const intrusion = state?.scan.floatIntrusion;
       if (state === void 0 || intrusion === null || intrusion === void 0) continue;
@@ -4301,15 +4320,15 @@ function createFloatTracking(host) {
       }] : [];
     });
     let changed = false;
-    for (const _ref30 of candidates) {
-      const p = _ref30.p;
-      const state = _ref30.state;
-      host.queues.drop(p);
-      if (restoreManagedOutput(p, state)) changed = true;
-    }
     for (const _ref31 of candidates) {
       const p = _ref31.p;
       const state = _ref31.state;
+      host.queues.drop(p);
+      if (restoreManagedOutput(p, state)) changed = true;
+    }
+    for (const _ref32 of candidates) {
+      const p = _ref32.p;
+      const state = _ref32.state;
       const next = floatIntrusionOf(p, state.scan.runs.map(run => run.text).join(""), state.scan.floatIntrusion ?? void 0);
       if (next === null) {
         declineRestored(p, "could not remeasure paragraph float after font change");
@@ -4495,8 +4514,8 @@ var unmeasured;
 function unmeasuredProtrusion() {
   if (unmeasured !== void 0) return unmeasured;
   const considered = new Set(opticalCandidates);
-  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref32 => {
-    let ch = _ref32[0];
+  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref33 => {
+    let ch = _ref33[0];
     return !considered.has(ch);
   }));
   return unmeasured;
@@ -4713,9 +4732,9 @@ function createMetricsPass(host) {
       spacing = _host$layout2.spacing,
       protrusionCtx = _host$layout2.protrusionCtx;
     collectDomMeasurements(() => {
-      for (const _ref33 of entries) {
-        const scan = _ref33.scan;
-        const specByKey = _ref33.specByKey;
+      for (const _ref34 of entries) {
+        const scan = _ref34.scan;
+        const specByKey = _ref34.specByKey;
         if (!scan.specs.some(requiresDomMeasurement)) continue;
         const known = domTextsByScan.get(scan);
         if (known !== void 0) {
@@ -5372,9 +5391,9 @@ function noteClosingDecor(ctx, runIndex) {
   }
 }
 function attachClosingDecorations(ctx) {
-  for (const _ref34 of ctx.lastSegForRun) {
-    const runIndex = _ref34[0];
-    const segIndex = _ref34[1];
+  for (const _ref35 of ctx.lastSegForRun) {
+    const runIndex = _ref35[0];
+    const segIndex = _ref35[1];
     const seg = ctx.segments[segIndex];
     const end = ctx.runEdges[runIndex].end;
     seg.decorPx = (seg.decorPx ?? 0) + end.advancePx;
@@ -5603,12 +5622,12 @@ function createRereadPass(host) {
       // written this property since, so what computes IS their current value.
       mask => mask.inKey && p.style.getPropertyValue(mask.property) === mask.ours);
       if (lifting.length === 0) continue;
-      for (const _ref35 of lifting) {
-        const property = _ref35.property;
-        const ours = _ref35.ours;
-        const oursPriority = _ref35.oursPriority;
-        const author = _ref35.author;
-        const authorPriority = _ref35.authorPriority;
+      for (const _ref36 of lifting) {
+        const property = _ref36.property;
+        const ours = _ref36.ours;
+        const oursPriority = _ref36.oursPriority;
+        const author = _ref36.author;
+        const authorPriority = _ref36.authorPriority;
         if (author === "") p.style.removeProperty(property);else p.style.setProperty(property, author, authorPriority);
         undo.push(() => p.style.setProperty(property, ours, oursPriority));
       }
@@ -5819,9 +5838,9 @@ function collectFontProbes(scans, hyphenating) {
       if (hyphenating || run.text.includes("\xAD")) sampleFor(font).chars.add("-");
     }
   }
-  return [...fontSample].map(_ref36 => {
-    let font = _ref36[0],
-      s = _ref36[1];
+  return [...fontSample].map(_ref37 => {
+    let font = _ref37[0],
+      s = _ref37[1];
     return {
       font,
       sample: s.chars.size === 0 ? " " : [...s.chars].join(""),
@@ -5982,9 +6001,9 @@ function resolveOptions(options) {
   };
   const requestedProtrusion = options.protrusion;
   const protrusionOption = typeof requestedProtrusion === "boolean" || typeof requestedProtrusion === "object" && requestedProtrusion !== null ? requestedProtrusion : true;
-  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref37 => {
-    let character = _ref37[0],
-      codes = _ref37[1];
+  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref38 => {
+    let character = _ref38[0],
+      codes = _ref38[1];
     return [character, {
       ...codes
     }];
@@ -6096,9 +6115,9 @@ var reconcilingOthers = false;
 function clearFontCaches(unlessCurrentFor) {
   const now = fontSetNow();
   const last = fontsAtLastClear;
-  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref38, i) => {
-    let face = _ref38[0],
-      status = _ref38[1];
+  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref39, i) => {
+    let face = _ref39[0],
+      status = _ref39[1];
     return last[i][0] === face && last[i][1] === status;
   }) && probesMatchLastClear(unlessCurrentFor)) {
     return;
@@ -6385,9 +6404,9 @@ function justify(targets, options) {
       endScanBatch(scanBatch);
       restoreScanStyles();
     }
-    for (const _ref39 of pendingSkips.splice(0)) {
-      const p = _ref39.p;
-      const reason = _ref39.reason;
+    for (const _ref40 of pendingSkips.splice(0)) {
+      const p = _ref40.p;
+      const reason = _ref40.reason;
       emitSkip(p, reason);
     }
     commit(scannable);

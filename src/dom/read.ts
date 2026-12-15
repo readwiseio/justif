@@ -287,9 +287,9 @@ export interface ParagraphScan {
   baseSpec: number;
   contentWidth: number;
   textIndent: number;
-  /** Raw fraction when text-indent is a percentage (re-resolved against
+  /** The authored indent when it holds a percentage (re-resolved against
    * the live width on every re-layout), else null. */
-  textIndentPct: number | null;
+  widthRelativeIndent: TextIndent | null;
   /** Computed line-height in px, or null when "normal" (font-dependent). */
   lineHeightPx: number | null;
   /** The paragraph opts into placeholder-size maintenance: styled with
@@ -945,6 +945,27 @@ const INDENT_CALC = new RegExp(
   `^calc\\((${CSS_NUMBER})(px|%)\\s+([-+])\\s+(${CSS_NUMBER})(px|%)\\)$`,
   "i",
 );
+/** A computed `max()`/`min()` of a length and a percentage, such as the
+ * `max(-212px, -15%)` a reader writes to cap a hanging indent. */
+const INDENT_CLAMP = new RegExp(
+  `^(max|min)\\((${CSS_NUMBER})(px|%),\\s*(${CSS_NUMBER})(px|%)\\)$`,
+  "i",
+);
+
+/** A first-line indent: px, a share of the measure, or `max()`/`min()` of the two. */
+export interface TextIndent {
+  px: number;
+  pct: number | null;
+  clamp?: "max" | "min";
+}
+
+/** The indent in px at a measure of `width`. */
+export function resolveTextIndent(indent: TextIndent, width: number): number {
+  if (indent.pct === null) return indent.px;
+  const share = indent.pct * width;
+  if (indent.clamp === undefined) return share;
+  return indent.clamp === "max" ? Math.max(indent.px, share) : Math.min(indent.px, share);
+}
 
 /**
  * The paragraph's computed `text-indent` as the one first-line indent the
@@ -953,22 +974,21 @@ const INDENT_CALC = new RegExp(
  *
  * A computed value keeps a percentage symbolic, so `calc(2em + 5%)` reads back
  * as `calc(5% + 34px)`: carried when the percentage is zero, declined when the
- * indent needs both parts (or `min()`/`max()` of them). The keywords change
- * which lines are indented: `hanging` indents every line except the first,
+ * indent needs both parts. `min()`/`max()` of a length and a percentage is
+ * carried, and resolved against the measure like a percentage. The keywords
+ * change which lines are indented: `hanging` indents every line except the first,
  * which the model cannot express, and `each-line` adds the lines after each
  * forced break, which only matters when there is one. Neither matters for a
  * zero indent.
  */
-function readTextIndent(
-  value: string,
-  hasHardBreaks: boolean,
-): { px: number; pct: number | null } | string {
+function readTextIndent(value: string, hasHardBreaks: boolean): TextIndent | string {
   const tokens = splitCss(value, false);
   if (tokens.length === 0) return { px: 0, pct: null };
   const lengths = tokens.filter((token) => token !== "hanging" && token !== "each-line");
-  let indent: { px: number; pct: number | null } | null = null;
+  let indent: TextIndent | null = null;
   const simple = lengths.length === 1 ? INDENT_LENGTH.exec(lengths[0]!) : null;
   const calc = lengths.length === 1 ? INDENT_CALC.exec(lengths[0]!) : null;
+  const clamp = lengths.length === 1 ? INDENT_CLAMP.exec(lengths[0]!) : null;
   if (simple !== null) {
     const amount = parseFloat(simple[1]!);
     indent = simple[2] === "%" ? { px: 0, pct: amount / 100 } : { px: amount, pct: null };
@@ -977,6 +997,11 @@ function readTextIndent(
     const second = (calc[3] === "-" ? -1 : 1) * parseFloat(calc[4]!);
     const [px, pct] = calc[2] === "px" ? [first, second] : [second, first];
     if (pct === 0) indent = { px, pct: null };
+  } else if (clamp !== null && clamp[3] !== clamp[5]) {
+    const first = parseFloat(clamp[2]!);
+    const second = parseFloat(clamp[4]!);
+    const [px, pct] = clamp[3] === "px" ? [first, second] : [second, first];
+    indent = { px, pct: pct / 100, clamp: clamp[1]!.toLowerCase() as "max" | "min" };
   }
   if (indent === null) return `text-indent: ${value}`;
   if (indent.px === 0 && !indent.pct) return indent;
@@ -1441,8 +1466,8 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return `text-indent: ${cs.textIndent} after a block ::before`;
   }
   const indent = textFollowsBlockBefore ? { px: 0, pct: null } : authorIndent;
-  const textIndentPct = indent.pct;
-  const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
+  const widthRelativeIndent = indent.pct !== null ? indent : null;
+  const textIndent = resolveTextIndent(indent, contentWidth);
 
   const lineHeightPx = parseFloat(cs.lineHeight);
   const styles = cs as CSSStyleDeclaration & {
@@ -1467,7 +1492,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     baseSpec,
     contentWidth,
     textIndent,
-    textIndentPct,
+    widthRelativeIndent,
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
