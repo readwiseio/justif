@@ -628,6 +628,38 @@ test("a line the engine re-breaks is set from its own widths", async ({ page }) 
   expect(result.worstWordSpacing).toBeLessThan(20);
 });
 
+test("a far paragraph whose line the engine re-broke is corrected before it is seen", async ({
+  page,
+}) => {
+  // The same NBSP drift as above, on a paragraph far below the viewport. Its
+  // correction is parked, but a re-broken line has already changed its height,
+  // which a reader may have paginated on, so that one cannot wait.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.id = "far-rebroken-line";
+    p.style.cssText = "width:245px;word-spacing:2px;font:17px/1.5 Georgia,serif;margin:3000px 0 0";
+    p.innerHTML =
+      "The reference <em>Fig.\u00A07</em> stays intact while the numbered note " +
+      "No.\u202F12 remains together in justified prose across several ordinary lines.";
+    document.getElementById("host")!.replaceChildren(p);
+    const controller = window.__justif.justify(p, {
+      hyphenate: window.__justif.hyphenateEnUS,
+    });
+    await controller.ready;
+    const set = p.getBoundingClientRect().height;
+    p.scrollIntoView({ block: "center" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const seen = p.getBoundingClientRect().height;
+    controller.destroy();
+    p.remove();
+    return { set, seen };
+  });
+
+  expect(result.set).toBe(result.seen);
+});
+
 test("an object resized while its paragraph is layout-skipped is re-priced on reveal", async ({
   page,
 }) => {

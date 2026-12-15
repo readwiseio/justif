@@ -3315,6 +3315,14 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
+function tallerThanItsLines(style, fragments, lineElements) {
+  const lineHeight = parseFloat(style?.lineHeight ?? "");
+  if (style === void 0 || !Number.isFinite(lineHeight)) return false;
+  const insets = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"];
+  const inset = insets.reduce((sum, property) => sum + (parseFloat(style[property]) || 0), 0);
+  const height = fragments.rects.reduce((sum, rect) => sum + rect.height, 0) / fragments.scale;
+  return height - inset > (lineElements.length + 0.5) * lineHeight;
+}
 function foreignMutated(entries) {
   return entries.some(_ref22 => {
     let el = _ref22.el,
@@ -3605,7 +3613,7 @@ function measureCorrections(pending, detailed) {
         });
         continue;
       }
-      if (detailed?.[i] === false) {
+      if (detailed?.[i] === false && !tallerThanItsLines(paragraphStyle, fragments, lineElements)) {
         outcomes.push({
           status: "hidden"
         });
