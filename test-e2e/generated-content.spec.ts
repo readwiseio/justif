@@ -376,6 +376,53 @@ test("an overriding important pseudo rule restores native layout", async ({ page
   });
 });
 
+test("a link with a positioned ::after keeps one box when a line ends after it", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const style = document.createElement("style");
+    style.textContent = `
+      .line-end-marker a { position: relative }
+      .line-end-marker a::before, .line-end-marker a::after { content: ""; position: absolute; z-index: -1 }
+      .line-end-marker a::before { width: max(100%, 40px); height: max(100%, 40px); left: 50%; top: 50%; transform: translate(-50%, -50%) }
+      .line-end-marker a::after { width: 10px; height: 10px; left: 0; top: 0 }
+    `;
+    document.head.append(style);
+    let html = "";
+    prose
+      .trim()
+      .split(" ")
+      .forEach((word, index) => {
+        html += word + (index % 3 === 2 ? `<a href="#n${index}">${index}</a>` : "") + " ";
+      });
+    let set = 0;
+    let lineEnds = 0;
+    const split: string[] = [];
+    for (let width = 260; width <= 440; width += 4) {
+      const host = document.createElement("div");
+      host.className = "line-end-marker";
+      host.innerHTML = `<p style="width:${width}px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${html}${html}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const controller = window.__justif.justify([p]);
+      await controller.ready;
+      if (p.hasAttribute("data-justif")) set++;
+      const right = p.getBoundingClientRect().right;
+      for (const link of p.querySelectorAll("a")) {
+        const boxes = link.getClientRects();
+        if (Math.abs(boxes[0]!.right - right) < 2) lineEnds++;
+        if (boxes.length !== 1) split.push(`${link.textContent} at ${width}px`);
+      }
+      controller.destroy();
+      host.remove();
+    }
+    return { set, lineEnds, split: split.slice(0, 5), splitCount: split.length };
+  }, prose);
+  expect(result.set, "paragraphs set").toBeGreaterThan(0);
+  expect(result.lineEnds, "links ending a line").toBeGreaterThan(0);
+  expect(result.split, "links split into more than one box").toEqual([]);
+});
+
 test("an element drawn only by a positioned pseudo-element stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

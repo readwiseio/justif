@@ -2654,7 +2654,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       stack.push({
         src,
         clone,
-        weldAfter: inFlow(snapshots?.[1])
+        weldAfter: snapshots?.[1] != null
       });
     }
     return containerAt(chain.length);

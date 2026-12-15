@@ -602,7 +602,7 @@ export function writeParagraph(
         generatedOwners.push({ clone, snapshots });
       }
       parent.append(clone);
-      stack.push({ src, clone, weldAfter: inFlow(snapshots?.[1]) });
+      stack.push({ src, clone, weldAfter: snapshots?.[1] != null });
     }
     return containerAt(chain.length);
   };
