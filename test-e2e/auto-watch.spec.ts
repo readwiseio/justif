@@ -287,9 +287,20 @@ test("a class toggle that hides a kept block ::before re-reads the paragraph", a
   await expect.poll(() => rescans(page)).toEqual([["p1"]]);
   await expect
     .poll(() =>
-      page.evaluate(() => document.getElementById("p1")!.hasAttribute("data-justif-keep-before")),
+      page.evaluate(() => document.getElementById("p1")!.getAttribute("data-justif-keep-before")),
     )
-    .toBe(false);
+    .toBe("hidden");
+  // Shown again: drawn and kept once more
+  await page.evaluate(() => document.getElementById("col")!.classList.remove("plain"));
+  await expect.poll(() => rescans(page)).toEqual([["p1"], ["p1"]]);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.getElementById("p1")!.getAttribute("data-justif-keep-before")),
+    )
+    .toBe("in-flow");
+  expect(
+    await page.evaluate(() => getComputedStyle(document.getElementById("p1")!, "::before").content),
+  ).toBe('""');
 });
 
 test("a --justif-* change through the cascade regroups by itself", async ({ page }) => {

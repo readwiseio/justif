@@ -29,6 +29,7 @@
 import { textMakesBox } from "../core/text-scan.js";
 import {
   OUT_OF_FLOW,
+  hidesParagraphGenerated,
   keepsParagraphGenerated,
   readGeneratedText,
   type GeneratedSnapshot,
@@ -277,6 +278,8 @@ export interface ParagraphScan {
   generated: ReadonlyMap<Element, readonly [GeneratedSnapshot, GeneratedSnapshot]>;
   /** The paragraph's own pseudo-elements that sit on lines of their own, left to the author's rule. */
   keptGenerated: readonly ("before" | "after")[];
+  /** The paragraph's own pseudo-elements the author has switched off, watched so showing one re-reads. */
+  hiddenGenerated: readonly ("before" | "after")[];
   /** Whether a kept ::before is in flow, taking the paragraph's text-indent and ::first-letter. */
   textFollowsBlockBefore: boolean;
   specs: FontSpec[];
@@ -1060,6 +1063,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const baseSpec = indexSpec(cs, p);
   const keptGenerated: Array<"before" | "after"> = [];
+  const hiddenGenerated: Array<"before" | "after"> = [];
   // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
   let textFollowsBlockBefore = false;
   let keptAfterInFlow = false;
@@ -1070,6 +1074,10 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
       keptGenerated.push(side);
       if (side === "before" && !positioned) textFollowsBlockBefore = true;
       if (side === "after" && !positioned) keptAfterInFlow = true;
+      continue;
+    }
+    if (hidesParagraphGenerated(style)) {
+      hiddenGenerated.push(side);
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -1453,6 +1461,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     hardBreaks,
     generated: generatedByElement,
     keptGenerated,
+    hiddenGenerated,
     textFollowsBlockBefore,
     specs,
     baseSpec,

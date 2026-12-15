@@ -27,6 +27,7 @@ import { describeError } from "../core/errors.js";
 import {
   GENERATED_STYLE_PROPERTIES,
   OUT_OF_FLOW,
+  hidesParagraphGenerated,
   keepsParagraphGenerated,
 } from "./generated-content.js";
 import {
@@ -565,7 +566,11 @@ export function measureCorrections(
         const positioned = style.position === "absolute" || style.position === "fixed";
         const inFlow = side === "before" && !positioned;
         // the text's indent and ::first-letter were laid out for what the pseudo-element was then
-        if (!keepsParagraphGenerated(style, side) || (kept === "in-flow") !== inFlow) {
+        const changed =
+          kept === "hidden"
+            ? !hidesParagraphGenerated(style)
+            : !keepsParagraphGenerated(style, side) || (kept === "in-flow") !== inFlow;
+        if (changed) {
           generatedChanged = true;
         }
       }

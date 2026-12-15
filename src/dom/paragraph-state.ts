@@ -510,6 +510,8 @@ export function beginEnhancement(p: HTMLElement, state: ParaState): void {
     const inFlow = side === "before" && state.scan.textFollowsBlockBefore;
     p.setAttribute(`data-justif-keep-${side}`, inFlow ? "in-flow" : "");
   }
+  for (const side of state.scan.hiddenGenerated)
+    p.setAttribute(`data-justif-keep-${side}`, "hidden");
   // Recorded, since the enhancement is answerable for every declaration it leaves
   // on the author's element — as one group, because these two are one property.
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");

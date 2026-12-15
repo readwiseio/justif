@@ -29,7 +29,7 @@ import {
   restoreManagedOutput,
   states,
 } from "./paragraph-state.js";
-import { keepsParagraphGenerated } from "./generated-content.js";
+import { hidesParagraphGenerated, keepsParagraphGenerated } from "./generated-content.js";
 import {
   holdsSizingImage,
   paragraphStyleKey,
@@ -55,7 +55,7 @@ export function keptGeneratedKey(p: HTMLElement): string {
   return (["before", "after"] as const)
     .map((side) => {
       const style = getComputedStyle(p, `::${side}`);
-      if (!keepsParagraphGenerated(style, side)) return "-";
+      if (!keepsParagraphGenerated(style, side)) return hidesParagraphGenerated(style) ? "h" : "-";
       return style.position === "absolute" || style.position === "fixed" ? "p" : "f";
     })
     .join("");

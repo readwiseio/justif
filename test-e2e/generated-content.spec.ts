@@ -744,7 +744,7 @@ test("a kept block ::before that a class toggle hides is re-read on rescan", asy
     const right = p.getBoundingClientRect().right;
     const out = {
       keptBefore,
-      keptAfterToggle: p.hasAttribute("data-justif-keep-before"),
+      markAfterToggle: p.getAttribute("data-justif-keep-before"),
       overflow: Math.max(0, ...lines.map((line) => line.right - right)),
     };
     controller.destroy();
@@ -752,8 +752,47 @@ test("a kept block ::before that a class toggle hides is re-read on rescan", asy
     return out;
   }, prose);
   expect(result.keptBefore).toBe(true);
-  expect(result.keptAfterToggle).toBe(false);
+  expect(result.markAfterToggle).toBe("hidden");
   expect(result.overflow).toBeLessThanOrEqual(1);
+});
+
+test("a kept block ::before hidden and shown again by a class toggle is drawn after rescan", async ({
+  page,
+}) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const hide of ["display: none", "content: none"]) {
+      const host = document.createElement("div");
+      host.id = `kept-before-hidden-shown-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p { text-indent: 3em } #${host.id} p::before { content: ''; display: block; height: 20px; border-top: 1px solid } #${host.id}.plain p::before { ${hide} }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const controller = window.__justif.justify([p]);
+      await controller.ready;
+      const settle = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      host.classList.add("plain");
+      controller.rescan();
+      await settle();
+      host.classList.remove("plain");
+      controller.rescan();
+      await settle();
+      out.push({
+        hide,
+        content: getComputedStyle(p, "::before").content,
+        mark: p.getAttribute("data-justif-keep-before"),
+      });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.content, result.hide).toBe('""');
+    expect(result.mark, result.hide).toBe("in-flow");
+  }
 });
 
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {

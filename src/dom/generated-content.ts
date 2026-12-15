@@ -135,3 +135,11 @@ export function keepsParagraphGenerated(
     style.display !== "ruby"
   );
 }
+
+/** A paragraph's own pseudo-element the author has switched off: hidden with
+ * content, or given a box with no content. Watched, so showing it re-reads. */
+export function hidesParagraphGenerated(style: CSSStyleDeclaration): boolean {
+  const noContent = style.content === "none" || style.content === "normal";
+  if (style.display === "none") return !noContent;
+  return noContent && !style.display.startsWith("inline") && style.display !== "contents";
+}

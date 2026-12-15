@@ -885,6 +885,11 @@ function keepsParagraphGenerated(style, side) {
   if (style.position === "absolute" || style.position === "fixed") return side === "before";
   return style.float === "none" && !style.display.startsWith("inline") && style.display !== "contents" && style.display !== "ruby";
 }
+function hidesParagraphGenerated(style) {
+  const noContent = style.content === "none" || style.content === "normal";
+  if (style.display === "none") return !noContent;
+  return noContent && !style.display.startsWith("inline") && style.display !== "contents";
+}
 
 // src/dom/geometry.ts
 var FRAGMENT_WIDTH_TOLERANCE_PX = 0.5;
@@ -1899,6 +1904,7 @@ function readParagraph(p, batch) {
   };
   const baseSpec = indexSpec(cs, p);
   const keptGenerated = [];
+  const hiddenGenerated = [];
   let textFollowsBlockBefore = false;
   let keptAfterInFlow = false;
   for (const side of ["before", "after"]) {
@@ -1908,6 +1914,10 @@ function readParagraph(p, batch) {
       keptGenerated.push(side);
       if (side === "before" && !positioned) textFollowsBlockBefore = true;
       if (side === "after" && !positioned) keptAfterInFlow = true;
+      continue;
+    }
+    if (hidesParagraphGenerated(style)) {
+      hiddenGenerated.push(side);
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -2145,6 +2155,7 @@ function readParagraph(p, batch) {
     hardBreaks,
     generated: generatedByElement,
     keptGenerated,
+    hiddenGenerated,
     textFollowsBlockBefore,
     specs,
     baseSpec,
@@ -2367,6 +2378,7 @@ function beginEnhancement(p, state) {
     const inFlow2 = side === "before" && state.scan.textFollowsBlockBefore;
     p.setAttribute(`data-justif-keep-${side}`, inFlow2 ? "in-flow" : "");
   }
+  for (const side of state.scan.hiddenGenerated) p.setAttribute(`data-justif-keep-${side}`, "hidden");
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
   if (state.scan.justifyAll) {
@@ -3536,7 +3548,8 @@ function measureCorrections(pending, detailed) {
         const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
         const positioned = style.position === "absolute" || style.position === "fixed";
         const inFlow2 = side === "before" && !positioned;
-        if (!keepsParagraphGenerated(style, side) || kept === "in-flow" !== inFlow2) {
+        const changed = kept === "hidden" ? !hidesParagraphGenerated(style) : !keepsParagraphGenerated(style, side) || kept === "in-flow" !== inFlow2;
+        if (changed) {
           generatedChanged = true;
         }
       }
@@ -5554,7 +5567,7 @@ function styleKeyNow(p) {
 function keptGeneratedKey(p) {
   return ["before", "after"].map(side => {
     const style = getComputedStyle(p, `::${side}`);
-    if (!keepsParagraphGenerated(style, side)) return "-";
+    if (!keepsParagraphGenerated(style, side)) return hidesParagraphGenerated(style) ? "h" : "-";
     return style.position === "absolute" || style.position === "fixed" ? "p" : "f";
   }).join("");
 }
