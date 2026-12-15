@@ -3733,8 +3733,9 @@ function createCorrectionPass(host) {
     };
     if (host.drain.tracksViewport && !host.drain.viewportReady()) host.drain.seedNearViewport(batch);
     let active = batch.filter(entry => entry.p.isConnected);
+    let detailFar = false;
     for (let pass = 0; active.length > 0; pass++) {
-      const detailed = active.map(entry => !host.drain.tracksViewport || !host.deferOffscreenCorrections || host.queues.nearViewport.has(entry.p));
+      const detailed = active.map(entry => !host.drain.tracksViewport || detailFar || host.queues.nearViewport.has(entry.p));
       let outcomes;
       try {
         outcomes = measureCorrections(active.map(entry => entry.pending), detailed);
@@ -3808,6 +3809,10 @@ function createCorrectionPass(host) {
       }
       if (wrote) {
         active = active.filter(entry => entry.p.isConnected && host.ownedState(entry.p)?.enhanced === true);
+        continue;
+      }
+      if (!host.deferOffscreenCorrections && !detailFar && park.length > 0) {
+        detailFar = true;
         continue;
       }
       try {

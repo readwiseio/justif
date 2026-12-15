@@ -136,19 +136,19 @@ export function createCorrectionPass(host: CorrectionHost) {
     // alone rather than negotiated, so a further pass can only be triggered by
     // an invalid or disowned paragraph — and both leave `active`, making each
     // such pass strictly shorter than the last.
+    // Far paragraphs take the cheap read while the loop is still writing, and
+    // are read in full once, after it settles, when they are not deferred.
+    let detailFar = false;
     for (let pass = 0; active.length > 0; pass++) {
       // Only paragraphs near the viewport get line-by-line correction: the
       // rects of a content-visibility-skipped paragraph read as zeros but
       // still cost ~0.1ms each in WebKit, which at hundreds of off-screen
       // paragraphs would dominate the drain. Far paragraphs are parked after
       // the one paragraph-level read their own measure needs, and the viewport
-      // observers promote them on approach. Without an IntersectionObserver,
-      // or with deferOffscreenCorrections off, everything is corrected directly.
+      // observers promote them on approach. Without an IntersectionObserver
+      // everything is corrected directly.
       const detailed = active.map(
-        (entry) =>
-          !host.drain.tracksViewport ||
-          !host.deferOffscreenCorrections ||
-          host.queues.nearViewport.has(entry.p),
+        (entry) => !host.drain.tracksViewport || detailFar || host.queues.nearViewport.has(entry.p),
       );
       let outcomes: ParagraphOutcome[];
       try {
@@ -259,6 +259,10 @@ export function createCorrectionPass(host: CorrectionHost) {
         active = active.filter(
           (entry) => entry.p.isConnected && host.ownedState(entry.p)?.enhanced === true,
         );
+        continue;
+      }
+      if (!host.deferOffscreenCorrections && !detailFar && park.length > 0) {
+        detailFar = true;
         continue;
       }
       // Isolated separately from the read pass: a throw here has already
