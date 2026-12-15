@@ -827,6 +827,56 @@ test("logical drop-cap floats are modeled and unsafe inline first letters stay n
   expect(result.strong).toEqual({ enhanced: true, reason: undefined });
 });
 
+test("a paragraph's own vertical-align is not mistaken for ::first-letter styling", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const style = document.createElement("style");
+    // vertical-align is not inherited, so an unstyled ::first-letter reports
+    // baseline whatever its paragraph declares. The one ::first-letter rule on
+    // the page belongs to another element: it only makes the scan look.
+    style.textContent = `
+      #drop-cap-elsewhere::first-letter { font-size: 4em; }
+      #vertical-align-plain,
+      #vertical-align-spaced {
+        width: 356px;
+        margin: 0;
+        font: 17.6px/24.3px Georgia, serif;
+        text-align: justify;
+        vertical-align: middle;
+      }
+      #vertical-align-spaced span { letter-spacing: 0.05pt; }
+    `;
+    document.head.append(style);
+    const prose =
+      "Among the numerous advantages promised by a well constructed Union, " +
+      "none deserves to be more accurately developed than its tendency to break and control " +
+      "the violence of faction.";
+    const plain = document.createElement("p");
+    plain.id = "vertical-align-plain";
+    plain.textContent = prose;
+    const spaced = document.createElement("p");
+    spaced.id = "vertical-align-spaced";
+    spaced.innerHTML = `<span>${prose}</span>`;
+    document.getElementById("host")!.replaceChildren(plain, spaced);
+    const skipped = new Map<HTMLElement, string>();
+    const controller = window.__justif.justify([plain, spaced], {
+      onSkip(paragraph: HTMLElement, reason: string) {
+        skipped.set(paragraph, reason);
+      },
+    });
+    await controller.ready;
+    const out = {
+      plain: { enhanced: plain.hasAttribute("data-justif"), reason: skipped.get(plain) },
+      spaced: { enhanced: spaced.hasAttribute("data-justif"), reason: skipped.get(spaced) },
+    };
+    controller.destroy();
+    return out;
+  });
+  expect(result.plain).toEqual({ enhanced: true, reason: undefined });
+  expect(result.spaced).toEqual({ enhanced: true, reason: undefined });
+});
+
 test("refresh re-reads native drop-cap overlap geometry", async ({ page }) => {
   await page.evaluate(async () => {
     const style = document.createElement("style");

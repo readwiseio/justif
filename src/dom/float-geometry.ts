@@ -281,6 +281,13 @@ const FIRST_LETTER_METRIC_PROPERTIES = [
   "vertical-align",
 ] as const;
 
+/** The metric properties that are not inherited, with their initial values. */
+const FIRST_LETTER_INITIAL_VALUES: Partial<
+  Record<(typeof FIRST_LETTER_METRIC_PROPERTIES)[number], string>
+> = {
+  "vertical-align": "baseline",
+};
+
 const FIRST_LETTER_INLINE_BOX_PROPERTIES = [
   "margin-top",
   "margin-right",
@@ -302,8 +309,13 @@ function nonFloatedFirstLetterChangesLayout(
   style: CSSStyleDeclaration,
   text: string,
 ): boolean {
+  // An unstyled ::first-letter inherits its paragraph's value, except where the
+  // property is not inherited: there it reports the initial value whatever the
+  // paragraph declares, and that alone is no sign of a ::first-letter rule.
   const differsFromParagraph = FIRST_LETTER_METRIC_PROPERTIES.some(
-    (property) => style.getPropertyValue(property) !== paragraphStyle.getPropertyValue(property),
+    (property) =>
+      style.getPropertyValue(property) !==
+      (FIRST_LETTER_INITIAL_VALUES[property] ?? paragraphStyle.getPropertyValue(property)),
   );
   const hasBox = FIRST_LETTER_INLINE_BOX_PROPERTIES.some(
     (property) => Math.abs(parseFloat(style.getPropertyValue(property)) || 0) > 1e-6,
