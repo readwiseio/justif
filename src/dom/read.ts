@@ -259,6 +259,8 @@ export interface ParagraphScan {
   keptGenerated: readonly ("before" | "after")[];
   /** Whether a kept ::before is in flow, taking the paragraph's text-indent and ::first-letter. */
   textFollowsBlockBefore: boolean;
+  /** Whether that in-flow ::before has text of its own, which a floated ::first-letter would land on. */
+  blockBeforeHasText: boolean;
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1043,14 +1045,17 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
   let textFollowsBlockBefore = false;
   let blockBeforeHasText = false;
+  let keptAfterInFlow = false;
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
-      if (side === "before" && style.position !== "absolute" && style.position !== "fixed") {
+      const inFlow = style.position !== "absolute" && style.position !== "fixed";
+      if (side === "before" && inFlow) {
         textFollowsBlockBefore = true;
         blockBeforeHasText = style.content !== '""';
       }
+      if (side === "after" && inFlow) keptAfterInFlow = true;
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -1336,6 +1341,10 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return "unsupported generated text direction or script";
   }
 
+  // The float geometry starts at the paragraph's content top, which a block ::before pushes the float below
+  if (textFollowsBlockBefore && elementFloat !== null) {
+    return "leading floated element after the paragraph's block ::before";
+  }
   // A floated ::first-letter lands on the block ::before's text and still reaches down beside the paragraph's
   if (
     blockBeforeHasText &&
@@ -1409,8 +1418,10 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     containIntrinsicHeight?: string;
   };
   const cis = styles.containIntrinsicBlockSize ?? styles.containIntrinsicHeight ?? "";
+  // The placeholder counts lines only, so a kept in-flow pseudo-element's height would be missing from it
+  const keptInFlow = textFollowsBlockBefore || keptAfterInFlow;
   const pinIntrinsicSize =
-    (styles.contentVisibility ?? "") === "auto" || (cis !== "" && cis !== "none");
+    !keptInFlow && ((styles.contentVisibility ?? "") === "auto" || (cis !== "" && cis !== "none"));
 
   return {
     runs,
@@ -1418,6 +1429,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     generated: generatedByElement,
     keptGenerated,
     textFollowsBlockBefore,
+    blockBeforeHasText,
     specs,
     baseSpec,
     contentWidth,

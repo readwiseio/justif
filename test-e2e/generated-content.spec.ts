@@ -463,6 +463,84 @@ test("a floated ::first-letter on a paragraph's block ::before with text stays n
   }
 });
 
+test("a leading floated element after a paragraph's block ::before stays native", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "float-after-block-before";
+    host.innerHTML = `<style>#float-after-block-before p::before { content: ''; display: block; height: 60px }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif"><span style="float:left;width:120px;height:100px"></span>${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    let reason = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, why: string) => {
+        reason = why;
+      },
+    });
+    await controller.ready;
+    const out = { reason, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result.reason).toContain("float");
+  expect(result.enhanced).toBe(false);
+});
+
+test("an empty block ::before that a later rule gives text, under a floated ::first-letter, restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "empty-before-gains-text";
+    p.style.cssText = "width:400px;margin:0;font:18px/1.5 Georgia,serif;text-align:justify";
+    p.textContent = prose;
+    const style = document.createElement("style");
+    style.textContent = `
+      #empty-before-gains-text::first-letter { float:left; font-size:3em; line-height:1 }
+      #empty-before-gains-text::before { content:""; display:block }
+      #empty-before-gains-text[data-justif]::before { content:"Chapter One" }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = { skip, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
+});
+
+test("a content-visibility paragraph with a block ::before gets no size placeholder that leaves the ::before out", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "placeholder-block-before";
+    host.innerHTML = `<style>#placeholder-block-before p::before { content: ''; display: block; height: 48px }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif;content-visibility:auto">${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    const controller = window.__justif.justify([p]);
+    await controller.ready;
+    const out = {
+      enhanced: p.hasAttribute("data-justif"),
+      placeholder: p.style.getPropertyValue("contain-intrinsic-block-size"),
+    };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result.enhanced).toBe(true);
+  expect(result.placeholder).toBe("");
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

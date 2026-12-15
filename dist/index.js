@@ -1901,14 +1901,17 @@ function readParagraph(p, batch) {
   const keptGenerated = [];
   let textFollowsBlockBefore = false;
   let blockBeforeHasText = false;
+  let keptAfterInFlow = false;
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
-      if (side === "before" && style.position !== "absolute" && style.position !== "fixed") {
+      const inFlow2 = style.position !== "absolute" && style.position !== "fixed";
+      if (side === "before" && inFlow2) {
         textFollowsBlockBefore = true;
         blockBeforeHasText = style.content !== '""';
       }
+      if (side === "after" && inFlow2) keptAfterInFlow = true;
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -2083,6 +2086,9 @@ function readParagraph(p, batch) {
   if (textWithGenerated !== text && !textSupported(textWithGenerated, direction)) {
     return "unsupported generated text direction or script";
   }
+  if (textFollowsBlockBefore && elementFloat !== null) {
+    return "leading floated element after the paragraph's block ::before";
+  }
   if (blockBeforeHasText && mayHaveFirstLetterRule(p, batch) && view.getComputedStyle(p, "::first-letter").float !== "none") {
     return "floated ::first-letter on the paragraph's block ::before";
   }
@@ -2129,13 +2135,15 @@ function readParagraph(p, batch) {
   const lineHeightPx = parseFloat(cs.lineHeight);
   const styles = cs;
   const cis = styles.containIntrinsicBlockSize ?? styles.containIntrinsicHeight ?? "";
-  const pinIntrinsicSize = (styles.contentVisibility ?? "") === "auto" || cis !== "" && cis !== "none";
+  const keptInFlow = textFollowsBlockBefore || keptAfterInFlow;
+  const pinIntrinsicSize = !keptInFlow && ((styles.contentVisibility ?? "") === "auto" || cis !== "" && cis !== "none");
   return {
     runs,
     hardBreaks,
     generated: generatedByElement,
     keptGenerated,
     textFollowsBlockBefore,
+    blockBeforeHasText,
     specs,
     baseSpec,
     contentWidth,
@@ -2356,7 +2364,8 @@ function beginEnhancement(p, state) {
   }
   for (const side of state.scan.keptGenerated) {
     const inFlow2 = side === "before" && state.scan.textFollowsBlockBefore;
-    p.setAttribute(`data-justif-keep-${side}`, inFlow2 ? "in-flow" : "");
+    const mark = !inFlow2 ? "" : state.scan.blockBeforeHasText ? "in-flow-text" : "in-flow";
+    p.setAttribute(`data-justif-keep-${side}`, mark);
   }
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
@@ -3525,8 +3534,9 @@ function measureCorrections(pending, detailed) {
         const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
         if (kept === null) continue;
         const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
-        const inFlow2 = style.position !== "absolute" && style.position !== "fixed";
-        if (!generatedKeepsItsOwnLine(style) || kept === "in-flow" !== (side === "before" && inFlow2)) {
+        const inFlow2 = side === "before" && style.position !== "absolute" && style.position !== "fixed";
+        const hasText = style.content !== '""';
+        if (!generatedKeepsItsOwnLine(style) || kept.startsWith("in-flow") !== inFlow2 || inFlow2 && kept === "in-flow-text" !== hasText) {
           generatedChanged = true;
         }
       }

@@ -562,11 +562,14 @@ export function measureCorrections(
         const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
         if (kept === null) continue;
         const style = doc.defaultView!.getComputedStyle(paragraph, `::${side}`);
-        const inFlow = style.position !== "absolute" && style.position !== "fixed";
-        // the text's indent and ::first-letter were laid out for one or the other
+        const inFlow =
+          side === "before" && style.position !== "absolute" && style.position !== "fixed";
+        const hasText = style.content !== '""';
+        // the text's indent and ::first-letter were laid out for what the ::before was then
         if (
           !generatedKeepsItsOwnLine(style) ||
-          (kept === "in-flow") !== (side === "before" && inFlow)
+          kept.startsWith("in-flow") !== inFlow ||
+          (inFlow && (kept === "in-flow-text") !== hasText)
         ) {
           generatedChanged = true;
         }
