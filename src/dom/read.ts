@@ -689,7 +689,8 @@ function hardBreakBailReason(elStyle: CSSStyleDeclaration): string | null {
     return `<br> with position: ${elStyle.position}`;
   }
   // Firefox gives a <br>'s vertical margins space, whatever its display.
-  if (parseFloat(elStyle.marginTop) !== 0 || parseFloat(elStyle.marginBottom) !== 0) {
+  // an auto margin (read back as "auto" in Chromium and WebKit) takes no space
+  if ((parseFloat(elStyle.marginTop) || 0) !== 0 || (parseFloat(elStyle.marginBottom) || 0) !== 0) {
     return "<br> with a vertical margin";
   }
   return null;

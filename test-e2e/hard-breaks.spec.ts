@@ -216,6 +216,8 @@ test("a hard break with a non-inline display sets like a plain one", async ({ pa
       make("<br style='display:block;height:40px;padding:10px;border-top:5px solid'>"),
       make("<br style='display:flex'>"),
       make("<br style='display:list-item'>"),
+      make("<br style='margin:auto'>"),
+      make("<br style='display:block;margin:auto'>"),
     ];
     const floated = make("<br style='float:left'>");
     const positioned = make("<br style='position:absolute'>");
