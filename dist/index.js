@@ -1704,6 +1704,9 @@ function hardBreakBailReason(elStyle) {
   if (elStyle.position !== "static" && elStyle.position !== "relative") {
     return `<br> with position: ${elStyle.position}`;
   }
+  if (parseFloat(elStyle.marginTop) !== 0 || parseFloat(elStyle.marginBottom) !== 0) {
+    return "<br> with a vertical margin";
+  }
   return null;
 }
 function inlineInsets(elStyle, direction) {

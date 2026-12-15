@@ -679,6 +679,10 @@ function hardBreakBailReason(elStyle: CSSStyleDeclaration): string | null {
   if (elStyle.position !== "static" && elStyle.position !== "relative") {
     return `<br> with position: ${elStyle.position}`;
   }
+  // Firefox gives a <br>'s vertical margins space, whatever its display.
+  if (parseFloat(elStyle.marginTop) !== 0 || parseFloat(elStyle.marginBottom) !== 0) {
+    return "<br> with a vertical margin";
+  }
   return null;
 }
 

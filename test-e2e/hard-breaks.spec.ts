@@ -213,13 +213,17 @@ test("a hard break with a non-inline display sets like a plain one", async ({ pa
     const plain = make("<br>");
     const styled = [
       make("<br style='display:block'>"),
-      make("<br style='display:block;height:40px;margin:20px 0;padding:10px'>"),
+      make("<br style='display:block;height:40px;padding:10px;border-top:5px solid'>"),
       make("<br style='display:flex'>"),
       make("<br style='display:list-item'>"),
     ];
     const floated = make("<br style='float:left'>");
     const positioned = make("<br style='position:absolute'>");
-    const all = [plain, ...styled, floated, positioned];
+    const margined = [
+      make("<br style='margin-top:20px'>"),
+      make("<br style='display:block;margin-bottom:20px'>"),
+    ];
+    const all = [plain, ...styled, floated, positioned, ...margined];
     document.getElementById("host")!.append(...all);
     const nativeHeights = all.map((p) => p.getBoundingClientRect().height);
     const skips = new Map<HTMLElement, string>();
@@ -247,6 +251,7 @@ test("a hard break with a non-inline display sets like a plain one", async ({ pa
       plainLines: window.__justifLines(plain).lines.length,
       floatedSkip: skips.get(floated),
       positionedSkip: skips.get(positioned),
+      marginedSkips: margined.map((p) => skips.get(p)),
     };
     ctl.destroy();
     return output;
@@ -264,6 +269,10 @@ test("a hard break with a non-inline display sets like a plain one", async ({ pa
   }
   expect(result.floatedSkip).toBe("<br> with float: left");
   expect(result.positionedSkip).toBe("<br> with position: absolute");
+  expect(result.marginedSkips).toEqual([
+    "<br> with a vertical margin",
+    "<br> with a vertical margin",
+  ]);
 });
 
 test("a leading hard break consumes first-line indentation", async ({ page }) => {
