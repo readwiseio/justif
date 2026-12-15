@@ -1700,8 +1700,9 @@ function paintedInlineEdges(style, direction) {
 }
 function hardBreakBailReason(elStyle) {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
-  if (elStyle.display !== "inline" || elStyle.float !== "none" || elStyle.position !== "static" && elStyle.position !== "relative") {
-    return "non-inline-flow <br> (display/float/position)";
+  if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
+  if (elStyle.position !== "static" && elStyle.position !== "relative") {
+    return `<br> with position: ${elStyle.position}`;
   }
   return null;
 }
