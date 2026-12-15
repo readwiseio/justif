@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, excludeFlow, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-XFX4YCSF.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-XFX4YCSF.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -1536,35 +1536,6 @@ function floatInlineSizeOf(p) {
   return floatIntrusionOf(p)?.inlineSize ?? null;
 }
 
-// src/dom/break-probe.ts
-var drawsLine = /* @__PURE__ */new WeakMap();
-function nonInlineBreakDrawsLine(doc) {
-  const known = drawsLine.get(doc);
-  if (known !== void 0) return known;
-  if (doc.body === null) return false;
-  const host = doc.createElement("div");
-  host.style.cssText = PROBE_HOST_CSS;
-  const twoBreaks = display => {
-    const lines = doc.createElement("div");
-    lines.style.cssText = "font:10px/10px monospace";
-    const breaks = [doc.createElement("br"), doc.createElement("br")];
-    for (const br of breaks) br.style.display = display;
-    lines.append("x", ...breaks, "x");
-    host.append(lines);
-    return lines;
-  };
-  const nonInline = twoBreaks("block");
-  const plain = twoBreaks("inline");
-  doc.body.append(host);
-  try {
-    const result = Math.abs(nonInline.getBoundingClientRect().height - plain.getBoundingClientRect().height) < 1;
-    drawsLine.set(doc, result);
-    return result;
-  } finally {
-    host.remove();
-  }
-}
-
 // src/dom/read.ts
 function boxTransformed(style) {
   const scale = style.getPropertyValue("scale");
@@ -1727,17 +1698,11 @@ function paintedInlineEdges(style, direction) {
   };
   return shadowPaintedEdges(style.boxShadow, direction);
 }
-function makesLineContent(run) {
-  return run.atomic !== void 0 || textMakesBox(excludeFlow(run.text, 0, run.flowExclusion ?? null).flowText);
-}
 function hardBreakBailReason(elStyle) {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
   if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
   if (elStyle.position !== "static" && elStyle.position !== "relative") {
     return `<br> with position: ${elStyle.position}`;
-  }
-  if ((parseFloat(elStyle.marginTop) || 0) !== 0 || (parseFloat(elStyle.marginBottom) || 0) !== 0) {
-    return "<br> with a vertical margin";
   }
   return null;
 }
@@ -2168,13 +2133,6 @@ function readParagraph(p, batch) {
       }
       offset = runEnd;
     }
-  }
-  for (let i = 0; i < hardBreaks.length; i++) {
-    const hardBreak = hardBreaks[i];
-    if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
-    const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1].afterRun, hardBreak.afterRun);
-    if (lineRuns.some(makesLineContent) || nonInlineBreakDrawsLine(p.ownerDocument)) continue;
-    return "non-inline <br> that starts a line";
   }
   const contentWidth = fragments.contentWidth;
   const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);

@@ -26,7 +26,6 @@
  * Float intrusion is read by ./float-geometry.js and arrives through it.
  */
 
-import { excludeFlow } from "../core/flow-exclusion.js";
 import { textMakesBox } from "../core/text-scan.js";
 import {
   OUT_OF_FLOW,
@@ -45,7 +44,6 @@ import {
   firstLetterInnerStyle,
   leadingElementFloatOf,
 } from "./float-geometry.js";
-import { nonInlineBreakDrawsLine } from "./break-probe.js";
 import { fragmentBoxesOf } from "./geometry.js";
 import { ctxFontOf, type FontSpec, fontSpecOf } from "./measure.js";
 import type { ScanBatch } from "./scan-batch.js";
@@ -672,27 +670,14 @@ function paintedInlineEdges(style: CSSStyleDeclaration, direction: "ltr" | "rtl"
   return shadowPaintedEdges(style.boxShadow, direction);
 }
 
-/** Whether a run puts anything on its line besides a floated `::first-letter`. */
-function makesLineContent(run: StyledRun): boolean {
-  return (
-    run.atomic !== undefined ||
-    textMakesBox(excludeFlow(run.text, 0, run.flowExclusion ?? null).flowText)
-  );
-}
-
 /** Why this `<br>` cannot be modeled as a hard break, or null when it can. */
 function hardBreakBailReason(elStyle: CSSStyleDeclaration): string | null {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
-  // Engines ignore the display of a <br> that follows text on its line. A floated
-  // one trips the float scan, and WebKit drops the break of a positioned one.
+  // WebKit and Chromium ignore a <br>'s display. A floated one trips the float
+  // scan, and WebKit drops the break of a positioned one.
   if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
   if (elStyle.position !== "static" && elStyle.position !== "relative") {
     return `<br> with position: ${elStyle.position}`;
-  }
-  // Firefox gives a <br>'s vertical margins space, whatever its display.
-  // an auto margin (read back as "auto" in Chromium and WebKit) takes no space
-  if ((parseFloat(elStyle.marginTop) || 0) !== 0 || (parseFloat(elStyle.marginBottom) || 0) !== 0) {
-    return "<br> with a vertical margin";
   }
   return null;
 }
@@ -1440,14 +1425,6 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
       }
       offset = runEnd;
     }
-  }
-  // Firefox draws no line for a non-inline <br> with nothing before it on its line
-  for (let i = 0; i < hardBreaks.length; i++) {
-    const hardBreak = hardBreaks[i]!;
-    if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
-    const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1]!.afterRun, hardBreak.afterRun);
-    if (lineRuns.some(makesLineContent) || nonInlineBreakDrawsLine(p.ownerDocument)) continue;
-    return "non-inline <br> that starts a line";
   }
 
   const contentWidth = fragments.contentWidth;
