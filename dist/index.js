@@ -1698,6 +1698,14 @@ function paintedInlineEdges(style, direction) {
   };
   return shadowPaintedEdges(style.boxShadow, direction);
 }
+function makesLineContent(run) {
+  if (run.atomic !== void 0) return true;
+  const generated = [...(run.generatedStart ?? []), ...(run.generatedEnd ?? [])];
+  if (generated.some(g => textMakesBox(g.text))) return true;
+  const exclusion = run.flowExclusion;
+  const flowText = exclusion === void 0 ? run.text : run.text.slice(0, exclusion.start) + run.text.slice(exclusion.end);
+  return textMakesBox(flowText);
+}
 function hardBreakBailReason(elStyle) {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
   if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
@@ -2136,6 +2144,12 @@ function readParagraph(p, batch) {
       }
       offset = runEnd;
     }
+  }
+  for (let i = 0; i < hardBreaks.length; i++) {
+    const hardBreak = hardBreaks[i];
+    if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
+    const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1].afterRun, hardBreak.afterRun);
+    if (!lineRuns.some(makesLineContent)) return "non-inline <br> that starts a line";
   }
   const contentWidth = fragments.contentWidth;
   const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);

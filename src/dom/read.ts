@@ -670,11 +670,24 @@ function paintedInlineEdges(style: CSSStyleDeclaration, direction: "ltr" | "rtl"
   return shadowPaintedEdges(style.boxShadow, direction);
 }
 
+/** Whether a run puts anything on its line besides a floated `::first-letter`. */
+function makesLineContent(run: StyledRun): boolean {
+  if (run.atomic !== undefined) return true;
+  const generated = [...(run.generatedStart ?? []), ...(run.generatedEnd ?? [])];
+  if (generated.some((g) => textMakesBox(g.text))) return true;
+  const exclusion = run.flowExclusion;
+  const flowText =
+    exclusion === undefined
+      ? run.text
+      : run.text.slice(0, exclusion.start) + run.text.slice(exclusion.end);
+  return textMakesBox(flowText);
+}
+
 /** Why this `<br>` cannot be modeled as a hard break, or null when it can. */
 function hardBreakBailReason(elStyle: CSSStyleDeclaration): string | null {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
-  // Engines ignore a <br>'s display. A floated one trips the float scan,
-  // and WebKit drops the break of a positioned one.
+  // Engines ignore the display of a <br> that follows text on its line. A floated
+  // one trips the float scan, and WebKit drops the break of a positioned one.
   if (elStyle.float !== "none") return `<br> with float: ${elStyle.float}`;
   if (elStyle.position !== "static" && elStyle.position !== "relative") {
     return `<br> with position: ${elStyle.position}`;
@@ -1429,6 +1442,13 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
       }
       offset = runEnd;
     }
+  }
+  // Firefox draws no line for a non-inline <br> with nothing before it on its line
+  for (let i = 0; i < hardBreaks.length; i++) {
+    const hardBreak = hardBreaks[i]!;
+    if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
+    const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1]!.afterRun, hardBreak.afterRun);
+    if (!lineRuns.some(makesLineContent)) return "non-inline <br> that starts a line";
   }
 
   const contentWidth = fragments.contentWidth;
