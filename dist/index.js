@@ -2084,7 +2084,7 @@ function readParagraph(p, batch) {
   }
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
-    if ([...FIRST_LETTER_METRIC_PROPERTIES, ...FIRST_LINE_PAINT_PROPERTIES].some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property)) || FIRST_LINE_INITIAL_PAINT.some(_ref9 => {
+    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property))) || FIRST_LINE_PAINT_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property)) || FIRST_LINE_INITIAL_PAINT.some(_ref9 => {
       let property = _ref9[0],
         initial = _ref9[1];
       return firstLine.getPropertyValue(property) !== initial;

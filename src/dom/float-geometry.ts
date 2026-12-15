@@ -282,7 +282,7 @@ export const FIRST_LETTER_METRIC_PROPERTIES = [
 ] as const;
 
 /** The metric properties that are not inherited, with their initial values. */
-const FIRST_LETTER_INITIAL_VALUES: Partial<
+export const FIRST_LETTER_INITIAL_VALUES: Partial<
   Record<(typeof FIRST_LETTER_METRIC_PROPERTIES)[number], string>
 > = {
   "vertical-align": "baseline",

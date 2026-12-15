@@ -35,6 +35,7 @@ import {
   type GeneratedText,
 } from "./generated-content.js";
 import {
+  FIRST_LETTER_INITIAL_VALUES,
   FIRST_LETTER_METRIC_PROPERTIES,
   type FirstLetterFloatIntrusion,
   type FloatIntrusion,
@@ -1358,7 +1359,12 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
     if (
-      [...FIRST_LETTER_METRIC_PROPERTIES, ...FIRST_LINE_PAINT_PROPERTIES].some(
+      FIRST_LETTER_METRIC_PROPERTIES.some(
+        (property) =>
+          firstLine.getPropertyValue(property) !==
+          (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property)),
+      ) ||
+      FIRST_LINE_PAINT_PROPERTIES.some(
         (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
       ) ||
       FIRST_LINE_INITIAL_PAINT.some(

@@ -120,11 +120,8 @@ export function readGeneratedText(
   };
 }
 
-/** A paragraph's own pseudo-element that justif leaves to the author's rule: an
- * empty box that never shares a line with the text. Text in it would take the
- * paragraph's ::first-letter and the styles justif writes on the paragraph, and
- * a positioned ::after is drawn at the text's end, which the last line's end
- * margin moves. */
+/** A paragraph's own pseudo-element that justif leaves to the author's rule:
+ * an empty box that never shares a line with the text. */
 export function keepsParagraphGenerated(
   style: CSSStyleDeclaration,
   side: "before" | "after",

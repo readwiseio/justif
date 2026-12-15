@@ -674,7 +674,11 @@ test("a tinted or underlined paragraph with a block ::before and no ::first-line
 }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];
-    for (const rule of ["background-color: rgb(245, 245, 245)", "text-decoration: underline"]) {
+    for (const rule of [
+      "background-color: rgb(245, 245, 245)",
+      "text-decoration: underline",
+      "vertical-align: middle",
+    ]) {
       const host = document.createElement("div");
       host.id = `tinted-block-before-${out.length}`;
       host.innerHTML = `<style>#${host.id} p { ${rule} } #${host.id} p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
