@@ -725,6 +725,37 @@ test("a positioned ::before sits alike on a one-line and a multi-line paragraph 
   expect(result.oneLine).toBe(result.severalLines);
 });
 
+test("a kept block ::before that a class toggle hides is re-read on rescan", async ({ page }) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "kept-before-toggled";
+    host.innerHTML = `<style>#kept-before-toggled p { text-indent: 3em } #kept-before-toggled p::before { content: ''; display: block; height: 20px; border-top: 1px solid } #kept-before-toggled.plain p::before { display: none }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    const controller = window.__justif.justify([p]);
+    await controller.ready;
+    const keptBefore = p.hasAttribute("data-justif-keep-before");
+    host.classList.add("plain");
+    controller.rescan();
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const lines = window.__justifLines(p).lines;
+    const right = p.getBoundingClientRect().right;
+    const out = {
+      keptBefore,
+      keptAfterToggle: p.hasAttribute("data-justif-keep-before"),
+      overflow: Math.max(0, ...lines.map((line) => line.right - right)),
+    };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result.keptBefore).toBe(true);
+  expect(result.keptAfterToggle).toBe(false);
+  expect(result.overflow).toBeLessThanOrEqual(1);
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

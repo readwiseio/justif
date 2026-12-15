@@ -5549,7 +5549,14 @@ function createPatchPass(host) {
 // src/dom/reread.ts
 function styleKeyNow(p) {
   const style = getComputedStyle(p);
-  return `${paragraphStyleKey(style)} ${style.textIndent}`;
+  return `${paragraphStyleKey(style)} ${style.textIndent} ${keptGeneratedKey(p)}`;
+}
+function keptGeneratedKey(p) {
+  return ["before", "after"].map(side => {
+    const style = getComputedStyle(p, `::${side}`);
+    if (!keepsParagraphGenerated(style, side)) return "-";
+    return style.position === "absolute" || style.position === "fixed" ? "p" : "f";
+  }).join("");
 }
 function suppressTransitions(targets) {
   const unclassed = new Set(targets.filter(p => !p.hasAttribute("class")));
