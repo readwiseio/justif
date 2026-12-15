@@ -3734,7 +3734,7 @@ function createCorrectionPass(host) {
     if (host.drain.tracksViewport && !host.drain.viewportReady()) host.drain.seedNearViewport(batch);
     let active = batch.filter(entry => entry.p.isConnected);
     for (let pass = 0; active.length > 0; pass++) {
-      const detailed = active.map(entry => !host.drain.tracksViewport || host.queues.nearViewport.has(entry.p));
+      const detailed = active.map(entry => !host.drain.tracksViewport || !host.deferOffscreenCorrections || host.queues.nearViewport.has(entry.p));
       let outcomes;
       try {
         outcomes = measureCorrections(active.map(entry => entry.pending), detailed);
@@ -5726,6 +5726,9 @@ function createControllerContext(paragraphs, options, layout, operations) {
     owner,
     paragraphs,
     record,
+    get deferOffscreenCorrections() {
+      return options.deferOffscreenCorrections !== false;
+    },
     queues: createDrainQueues(),
     destroyed: false,
     layout,

@@ -59,6 +59,8 @@ export interface CorrectionHost {
    * `seedNearViewport` classifies a batch's viewport proximity directly, for
    * the window before IntersectionObserver has reported anything. */
   readonly drain: Pick<Drain, "tracksViewport" | "viewportReady" | "seedNearViewport">;
+  /** False when every paragraph is corrected as it is set, near or far. */
+  readonly deferOffscreenCorrections: boolean;
   /** `verifyElementFloats` takes a second look at the float geometry of the
    * paragraphs just corrected, from the layout the patch itself produced. */
   readonly floats: Pick<FloatTracking, "verifyElementFloats">;
@@ -140,10 +142,13 @@ export function createCorrectionPass(host: CorrectionHost) {
       // still cost ~0.1ms each in WebKit, which at hundreds of off-screen
       // paragraphs would dominate the drain. Far paragraphs are parked after
       // the one paragraph-level read their own measure needs, and the viewport
-      // observers promote them on approach. Without an IntersectionObserver
-      // everything is corrected directly.
+      // observers promote them on approach. Without an IntersectionObserver,
+      // or with deferOffscreenCorrections off, everything is corrected directly.
       const detailed = active.map(
-        (entry) => !host.drain.tracksViewport || host.queues.nearViewport.has(entry.p),
+        (entry) =>
+          !host.drain.tracksViewport ||
+          !host.deferOffscreenCorrections ||
+          host.queues.nearViewport.has(entry.p),
       );
       let outcomes: ParagraphOutcome[];
       try {
