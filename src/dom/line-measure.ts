@@ -127,7 +127,10 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
 function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
   const end = before.seg?.text ?? "";
   const start = after.seg?.text ?? "";
-  return end !== "" && start !== "" && !/\s$/.test(end) && !/^\s/.test(start);
+  if (end === "" || start === "") return false;
+  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
+  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
+  return !/\s$/.test(end) && !/^\s/.test(start);
 }
 
 /**
@@ -701,7 +704,7 @@ export function measureCorrections(
           // margin cannot reduce, sitting behind it. The writer leaves the
           // same slack (see WRAP_SAFETY_PAD_PX in render-segment.ts); this is what
           // keeps it once the correction has replaced the pad.
-          const objectSpare =
+          const junctionSpare =
             entries.some((entry) => entry.seg?.atomic !== undefined) ||
             textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry))
               ? OBJECT_WRAP_SPARE_PX
@@ -722,7 +725,7 @@ export function measureCorrections(
               physicalLayout -
               (availableWidth -
                 FLOAT_WRAP_SPARE_PX -
-                objectSpare +
+                junctionSpare +
                 rightHang -
                 physicalEndHang -
                 physicalPad +
@@ -757,7 +760,7 @@ export function measureCorrections(
             }
             const desiredEnd =
               (rtl ? -contentEnd : contentEnd) +
-              (rightHang + deliberateOverflow - objectSpare) * fragments.scale;
+              (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -774,7 +777,7 @@ export function measureCorrections(
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
-            // The object spare is NOT part of this: the spacing above already
+            // The junction spare is NOT part of this: the spacing above already
             // set the line that much short, so the advance this excludes is the
             // intentional hang alone. Counting the spare here too would take
             // the same slack out twice.
