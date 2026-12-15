@@ -254,18 +254,19 @@ export interface HardBreak {
 /** What a ::first-line rule can paint, which WebKit carries onto a set paragraph's first line. */
 const FIRST_LINE_PAINT_PROPERTIES = [
   "color",
-  "background-color",
-  "background-image",
-  "text-decoration-line",
-  "text-decoration-color",
-  "text-decoration-style",
-  "text-decoration-thickness",
   "text-shadow",
   "text-emphasis-style",
   "text-emphasis-color",
   "-webkit-text-fill-color",
   "-webkit-text-stroke-width",
   "-webkit-text-stroke-color",
+] as const;
+
+/** Paint a ::first-line rule can set that is not inherited, so it is compared with its initial value. */
+const FIRST_LINE_INITIAL_PAINT = [
+  ["background-color", "rgba(0, 0, 0, 0)"],
+  ["background-image", "none"],
+  ["text-decoration-line", "none"],
 ] as const;
 
 export interface ParagraphScan {
@@ -1359,6 +1360,9 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     if (
       [...FIRST_LETTER_METRIC_PROPERTIES, ...FIRST_LINE_PAINT_PROPERTIES].some(
         (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
+      ) ||
+      FIRST_LINE_INITIAL_PAINT.some(
+        ([property, initial]) => firstLine.getPropertyValue(property) !== initial,
       )
     ) {
       return "::first-line styling after the paragraph's block ::before";

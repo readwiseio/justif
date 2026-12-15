@@ -524,27 +524,33 @@ test("an empty block ::before that a later rule gives text, under a floated ::fi
   expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
 });
 
-test("a content-visibility paragraph with a block ::before gets no size placeholder that leaves the ::before out", async ({
+test("a content-visibility paragraph with a kept block ::before or ::after gets no size placeholder that leaves it out", async ({
   page,
 }) => {
-  const result = await page.evaluate(async (prose) => {
-    const host = document.createElement("div");
-    host.id = "placeholder-block-before";
-    host.innerHTML = `<style>#placeholder-block-before p::before { content: ''; display: block; height: 48px }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif;content-visibility:auto">${prose}</p>`;
-    document.body.append(host);
-    const p = host.querySelector("p")!;
-    const controller = window.__justif.justify([p]);
-    await controller.ready;
-    const out = {
-      enhanced: p.hasAttribute("data-justif"),
-      placeholder: p.style.getPropertyValue("contain-intrinsic-block-size"),
-    };
-    controller.destroy();
-    host.remove();
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const side of ["before", "after"]) {
+      const host = document.createElement("div");
+      host.id = `placeholder-block-${side}`;
+      host.innerHTML = `<style>#${host.id} p::${side} { content: ''; display: block; height: 48px }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif;content-visibility:auto">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const controller = window.__justif.justify([p]);
+      await controller.ready;
+      out.push({
+        side,
+        enhanced: p.hasAttribute("data-justif"),
+        placeholder: p.style.getPropertyValue("contain-intrinsic-block-size"),
+      });
+      controller.destroy();
+      host.remove();
+    }
     return out;
   }, prose);
-  expect(result.enhanced).toBe(true);
-  expect(result.placeholder).toBe("");
+  for (const result of results) {
+    expect(result.enhanced, result.side).toBe(true);
+    expect(result.placeholder, result.side).toBe("");
+  }
 });
 
 test("a paragraph whose own ::after is positioned stays native", async ({ page }) => {
@@ -661,6 +667,58 @@ test("after a paragraph's block ::before, an opening quote hangs alike on one li
   }, prose);
   expect(Math.abs(result.oneLine - result.severalLines), JSON.stringify(result)).toBeLessThan(0.5);
   expect(result.inlineIndents).toEqual(["", ""]);
+});
+
+test("a tinted or underlined paragraph with a block ::before and no ::first-line rule is set", async ({
+  page,
+}) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const rule of ["background-color: rgb(245, 245, 245)", "text-decoration: underline"]) {
+      const host = document.createElement("div");
+      host.id = `tinted-block-before-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p { ${rule} } #${host.id} p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({ rule, reason, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason, result.rule).toBe("");
+    expect(result.enhanced, result.rule).toBe(true);
+  }
+});
+
+test("a positioned ::before sits alike on a one-line and a multi-line paragraph that hang an opening quote", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "positioned-before-hang";
+    host.innerHTML = `<style>#positioned-before-hang p { position: relative; width: 400px; margin: 0; text-align: justify; font: 18px/1.5 Georgia, serif } #positioned-before-hang p::before { content: ''; position: absolute; width: 6px; height: 6px; background: red }</style><p>\u201cA short line.\u201d</p><p>\u201c${prose}\u201d</p>`;
+    document.body.append(host);
+    const [one, several] = Array.from(host.querySelectorAll("p"));
+    const controller = window.__justif.justify([one!, several!]);
+    await controller.ready;
+    const out = {
+      oneLine: getComputedStyle(one!, "::before").left,
+      severalLines: getComputedStyle(several!, "::before").left,
+    };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result.oneLine).toBe(result.severalLines);
 });
 
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {

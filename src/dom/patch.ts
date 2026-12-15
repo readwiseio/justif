@@ -279,8 +279,8 @@ export function createPatchPass(host: PatchHost) {
     const nativeIndent = oneLineNative
       ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0)
       : null;
-    // After a block ::before an inline text-indent would move the ::before, so a line that hangs is set instead
-    if (oneLineNative && !(state.scan.textFollowsBlockBefore && nativeIndent !== null)) {
+    // An inline text-indent would move a kept ::before, so a line that hangs is set instead
+    if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);
       // Avoid dismantling and rebuilding byte-identical native output. In
       // particular, restoreManagedOutput clears state.nativeIndent, so calling
