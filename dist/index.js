@@ -2108,11 +2108,15 @@ function readParagraph(p, batch) {
     }
   }
   const contentWidth = fragments.contentWidth;
+  const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  if (typeof authorIndent === "string") return authorIndent;
+  if (textFollowsBlockBefore && /each-line/.test(cs.textIndent) && (authorIndent.px !== 0 || authorIndent.pct !== null)) {
+    return `text-indent: ${cs.textIndent} after a block ::before`;
+  }
   const indent = textFollowsBlockBefore ? {
     px: 0,
     pct: null
-  } : readTextIndent(cs.textIndent, hardBreaks.length > 0);
-  if (typeof indent === "string") return indent;
+  } : authorIndent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
   const lineHeightPx = parseFloat(cs.lineHeight);
@@ -2343,7 +2347,10 @@ function beginEnhancement(p, state) {
   if (state.scan.floatIntrusion?.kind === "first-letter") {
     p.setAttribute("data-justif-dropcap", "");
   }
-  for (const side of state.scan.keptGenerated) p.setAttribute(`data-justif-keep-${side}`, "");
+  for (const side of state.scan.keptGenerated) {
+    const inFlow2 = side === "before" && state.scan.textFollowsBlockBefore;
+    p.setAttribute(`data-justif-keep-${side}`, inFlow2 ? "in-flow" : "");
+  }
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
   if (state.scan.justifyAll) {
@@ -3508,7 +3515,11 @@ function measureCorrections(pending, detailed) {
         if (generatedChanged) break;
       }
       for (const side of ["before", "after"]) {
-        if (paragraph.hasAttribute(`data-justif-keep-${side}`) && !generatedKeepsItsOwnLine(doc.defaultView.getComputedStyle(paragraph, `::${side}`))) {
+        const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
+        if (kept === null) continue;
+        const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
+        const inFlow2 = style.position !== "absolute" && style.position !== "fixed";
+        if (!generatedKeepsItsOwnLine(style) || kept === "in-flow" !== (side === "before" && inFlow2)) {
           generatedChanged = true;
         }
       }

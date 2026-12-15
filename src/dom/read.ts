@@ -1377,10 +1377,17 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const contentWidth = fragments.contentWidth;
 
-  const indent = textFollowsBlockBefore
-    ? { px: 0, pct: null }
-    : readTextIndent(cs.textIndent, hardBreaks.length > 0);
-  if (typeof indent === "string") return indent;
+  const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  if (typeof authorIndent === "string") return authorIndent;
+  // `each-line` still indents the text after a block ::before in WebKit
+  if (
+    textFollowsBlockBefore &&
+    /each-line/.test(cs.textIndent) &&
+    (authorIndent.px !== 0 || authorIndent.pct !== null)
+  ) {
+    return `text-indent: ${cs.textIndent} after a block ::before`;
+  }
+  const indent = textFollowsBlockBefore ? { px: 0, pct: null } : authorIndent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
 

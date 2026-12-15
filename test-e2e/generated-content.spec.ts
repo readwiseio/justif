@@ -375,6 +375,64 @@ test("text after a paragraph's block ::before is laid out as the browser does: n
   }
 });
 
+test("a keyword text-indent after a paragraph's block ::before stays native", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const indent of ["2em hanging", "2em each-line"]) {
+      const host = document.createElement("div");
+      host.id = `keyword-indent-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p { text-indent: ${indent} } #${host.id} p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({ indent, reason, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason, result.indent).toContain("text-indent");
+    expect(result.enhanced, result.indent).toBe(false);
+  }
+});
+
+test("a paragraph's block ::before that a later rule positions restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "block-before-positioned-later";
+    p.style.cssText =
+      "width:400px;margin:0;font:18px/1.5 Georgia,serif;text-align:justify;text-indent:3em";
+    p.textContent = prose;
+    const style = document.createElement("style");
+    style.textContent = `
+      #block-before-positioned-later::before { content:""; display:block; border-top:1px solid }
+      #block-before-positioned-later[data-justif]::before { position:absolute }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = { skip, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];
