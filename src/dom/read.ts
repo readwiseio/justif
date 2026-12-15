@@ -27,7 +27,11 @@
  */
 
 import { textMakesBox } from "../core/text-scan.js";
-import { readGeneratedText, type GeneratedText } from "./generated-content.js";
+import {
+  generatedKeepsItsOwnLine,
+  readGeneratedText,
+  type GeneratedText,
+} from "./generated-content.js";
 import {
   type FirstLetterFloatIntrusion,
   type FloatIntrusion,
@@ -249,6 +253,8 @@ export interface ParagraphScan {
   hardBreaks: HardBreak[];
   /** Scan-time pseudo state for each reconstructable inline element. */
   generated: ReadonlyMap<Element, readonly [GeneratedText | null, GeneratedText | null]>;
+  /** The paragraph's own pseudo-elements that sit on lines of their own, left to the author's rule. */
+  keptGenerated: readonly ("before" | "after")[];
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1029,9 +1035,16 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   };
 
   const baseSpec = indexSpec(cs, p);
-  for (const pseudo of ["::before", "::after"]) {
-    const generated = readGeneratedText(view.getComputedStyle(p, pseudo), cs, indexSpec);
-    if (generated !== null) return `generated content on the paragraph ${pseudo}`;
+  const keptGenerated: Array<"before" | "after"> = [];
+  for (const side of ["before", "after"] as const) {
+    const style = view.getComputedStyle(p, `::${side}`);
+    if (generatedKeepsItsOwnLine(style)) {
+      keptGenerated.push(side);
+      continue;
+    }
+    if (readGeneratedText(style, cs, indexSpec) !== null) {
+      return `generated content on the paragraph ::${side}`;
+    }
   }
 
   const runs: StyledRun[] = [];
@@ -1368,6 +1381,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     runs,
     hardBreaks,
     generated: generatedByElement,
+    keptGenerated,
     specs,
     baseSpec,
     contentWidth,

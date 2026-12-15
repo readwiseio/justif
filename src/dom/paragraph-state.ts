@@ -476,6 +476,8 @@ export function restoreManagedOutput(
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
   p.removeAttribute("data-justif-dropcap");
+  p.removeAttribute("data-justif-keep-before");
+  p.removeAttribute("data-justif-keep-after");
   state.lastPatch = "";
   state.enhanced = false;
   state.renderedFloat = null;
@@ -504,6 +506,7 @@ export function beginEnhancement(p: HTMLElement, state: ParaState): void {
   if (state.scan.floatIntrusion?.kind === "first-letter") {
     p.setAttribute("data-justif-dropcap", "");
   }
+  for (const side of state.scan.keptGenerated) p.setAttribute(`data-justif-keep-${side}`, "");
   // Recorded, since the enhancement is answerable for every declaration it leaves
   // on the author's element — as one group, because these two are one property.
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");

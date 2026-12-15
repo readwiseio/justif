@@ -879,6 +879,13 @@ function readGeneratedText(style, parent, indexSpec) {
     style: GENERATED_STYLE_PROPERTIES.map(property => style.getPropertyValue(property))
   };
 }
+function generatedKeepsItsOwnLine(style) {
+  if (style.display === "none" || style.content === "none" || style.content === "normal") {
+    return false;
+  }
+  if (style.position === "absolute" || style.position === "fixed") return true;
+  return style.float === "none" && !style.display.startsWith("inline") && style.display !== "contents" && style.display !== "ruby";
+}
 
 // src/dom/geometry.ts
 var FRAGMENT_WIDTH_TOLERANCE_PX = 0.5;
@@ -1890,9 +1897,16 @@ function readParagraph(p, batch) {
     return specs.length - 1;
   };
   const baseSpec = indexSpec(cs, p);
-  for (const pseudo of ["::before", "::after"]) {
-    const generated = readGeneratedText(view.getComputedStyle(p, pseudo), cs, indexSpec);
-    if (generated !== null) return `generated content on the paragraph ${pseudo}`;
+  const keptGenerated = [];
+  for (const side of ["before", "after"]) {
+    const style = view.getComputedStyle(p, `::${side}`);
+    if (generatedKeepsItsOwnLine(style)) {
+      keptGenerated.push(side);
+      continue;
+    }
+    if (readGeneratedText(style, cs, indexSpec) !== null) {
+      return `generated content on the paragraph ::${side}`;
+    }
   }
   const runs = [];
   const hardBreaks = [];
@@ -2099,6 +2113,7 @@ function readParagraph(p, batch) {
     runs,
     hardBreaks,
     generated: generatedByElement,
+    keptGenerated,
     specs,
     baseSpec,
     contentWidth,
@@ -2296,6 +2311,8 @@ function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
   p.removeAttribute("data-justif-dropcap");
+  p.removeAttribute("data-justif-keep-before");
+  p.removeAttribute("data-justif-keep-after");
   state.lastPatch = "";
   state.enhanced = false;
   state.renderedFloat = null;
@@ -2314,6 +2331,7 @@ function beginEnhancement(p, state) {
   if (state.scan.floatIntrusion?.kind === "first-letter") {
     p.setAttribute("data-justif-dropcap", "");
   }
+  for (const side of state.scan.keptGenerated) p.setAttribute(`data-justif-keep-${side}`, "");
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
   if (state.scan.justifyAll) {
@@ -2369,7 +2387,7 @@ var SHEET_TEXT =
 // one closer in — `!important`, or a nested inline the segments are cloned
 // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
 // in those cases; Chromium consults the block container and ignores it.
-'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]::before,[data-justif]::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break::after{content:"\u200B"}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:"\u200B" / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
+'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break::after{content:"\u200B"}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:"\u200B" / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
 var rootSheets = /* @__PURE__ */new WeakMap();
 function sheetInForce(root, sheet) {
   return "replaceSync" in sheet ? root.adoptedStyleSheets.includes(sheet) : sheet.isConnected && sheet.getRootNode() === root;
@@ -2981,6 +2999,8 @@ function restoreCloneAttributes(copy, source) {
 function restoreParagraphAttributes(copy, live) {
   copy.removeAttribute("data-justif");
   copy.removeAttribute("data-justif-dropcap");
+  copy.removeAttribute("data-justif-keep-before");
+  copy.removeAttribute("data-justif-keep-after");
   if (copy.classList.contains(NO_TRANSITION_CLASS)) {
     copy.classList.remove(NO_TRANSITION_CLASS);
     if (copy.classList.length === 0) copy.removeAttribute("class");
@@ -3133,6 +3153,8 @@ function cleanSelection(sel, native, fallbackPlain) {
       for (const copy of frag.querySelectorAll("[data-justif]")) {
         copy.removeAttribute("data-justif");
         copy.removeAttribute("data-justif-dropcap");
+        copy.removeAttribute("data-justif-keep-before");
+        copy.removeAttribute("data-justif-keep-after");
       }
     }
     removeGeneratedMetadata(frag);
@@ -3465,6 +3487,11 @@ function measureCorrections(pending, detailed) {
           }
         }
         if (generatedChanged) break;
+      }
+      for (const side of ["before", "after"]) {
+        if (paragraph.hasAttribute(`data-justif-keep-${side}`) && !generatedKeepsItsOwnLine(doc.defaultView.getComputedStyle(paragraph, `::${side}`))) {
+          generatedChanged = true;
+        }
       }
       if (generatedChanged) {
         outcomes.push({

@@ -157,6 +157,139 @@ test("unsupported generated content stays native with a reason", async ({ page }
   }
 });
 
+test("a paragraph whose own ::before and ::after are blocks or positioned is set, and keeps them as the author drew them", async ({
+  page,
+}) => {
+  const results = await page.evaluate(async (prose) => {
+    const cases = [
+      "p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid } p::after { content: 'End'; display: block; margin-top: 8px; text-align: center }",
+      "p { position: relative } p::before { content: ''; position: absolute; left: -12px; top: 0; width: 4px; height: 40px; background: rgb(0, 0, 255) }",
+    ];
+    const out: Array<Record<string, unknown>> = [];
+    for (const rule of cases) {
+      const host = document.createElement("div");
+      host.id = `paragraph-generated-${out.length}`;
+      host.innerHTML = `<style>${rule.replace(/(^|\} )p/g, `$1#${host.id} p`)}</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const boxes = () =>
+        (["::before", "::after"] as const).map((pseudo) => {
+          const style = getComputedStyle(p, pseudo);
+          return [
+            style.content,
+            style.display,
+            style.position,
+            style.width,
+            style.height,
+            style.marginTop,
+            style.marginBottom,
+            style.marginLeft,
+            style.borderTopWidth,
+          ].join(" ");
+        });
+      const authored = boxes();
+      const sheet = host.querySelector("style")!;
+      const height = () => p.getBoundingClientRect().height;
+      // What the pseudo-elements add to the paragraph's height, which justif's own line breaks must not change
+      const added = () => {
+        const withThem = height();
+        sheet.disabled = true;
+        const without = height();
+        sheet.disabled = false;
+        return withThem - without;
+      };
+      const addedNatively = added();
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({
+        reason,
+        enhanced: p.hasAttribute("data-justif"),
+        sameBoxes: JSON.stringify(boxes()) === JSON.stringify(authored),
+        heightDelta: Math.abs(added() - addedNatively),
+      });
+      controller.destroy();
+      out[out.length - 1]!.marksLeft = p
+        .getAttributeNames()
+        .filter((name) => name.startsWith("data-justif"));
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason).toBe("");
+    expect(result.enhanced).toBe(true);
+    expect(result.sameBoxes).toBe(true);
+    expect(result.heightDelta).toBeLessThan(1);
+    expect(result.marksLeft).toEqual([]);
+  }
+});
+
+test("a paragraph's block ::before that a later rule puts into the line restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "paragraph-block-generated";
+    p.style.cssText = "width:400px;margin:0;font:24px/38px Georgia,serif;text-align:justify";
+    p.textContent = prose;
+    const style = document.createElement("style");
+    style.textContent = `
+      #paragraph-block-generated::before { content:"XXXX"; display:block }
+      #paragraph-block-generated[data-justif]::before { display:inline }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = { skip, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
+});
+
+test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const rule of [
+      "content: 'Note: '",
+      "content: ''; display: inline-block; width: 20px",
+      "content: 'X'; float: left",
+    ]) {
+      const host = document.createElement("div");
+      host.id = `paragraph-inline-generated-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p::before { ${rule} }</style><p style="width:400px;margin:0;text-align:justify">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({ reason, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason).toBe("generated content on the paragraph ::before");
+    expect(result.enhanced).toBe(false);
+  }
+});
+
 test("single-character break opportunities are welded to their source text", async ({ page }) => {
   const result = await page.evaluate(async (prose) => {
     const p = document.createElement("p");

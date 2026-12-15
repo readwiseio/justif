@@ -24,7 +24,7 @@
  */
 
 import { describeError } from "../core/errors.js";
-import { GENERATED_STYLE_PROPERTIES } from "./generated-content.js";
+import { GENERATED_STYLE_PROPERTIES, generatedKeepsItsOwnLine } from "./generated-content.js";
 import {
   FRAGMENT_WIDTH_TOLERANCE_PX,
   type FragmentBoxes,
@@ -548,6 +548,14 @@ export function measureCorrections(
           }
         }
         if (generatedChanged) break;
+      }
+      for (const side of ["before", "after"] as const) {
+        if (
+          paragraph.hasAttribute(`data-justif-keep-${side}`) &&
+          !generatedKeepsItsOwnLine(doc.defaultView!.getComputedStyle(paragraph, `::${side}`))
+        ) {
+          generatedChanged = true;
+        }
       }
       if (generatedChanged) {
         outcomes.push({ status: "invalid", reason: "generated content changed after enhancement" });

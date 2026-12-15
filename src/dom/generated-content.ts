@@ -112,3 +112,18 @@ export function readGeneratedText(
     style: GENERATED_STYLE_PROPERTIES.map((property) => style.getPropertyValue(property)),
   };
 }
+
+/** A paragraph's own pseudo-element that never shares a line with its text:
+ * a block, or one taken out of flow. The author's rule draws it as before. */
+export function generatedKeepsItsOwnLine(style: CSSStyleDeclaration): boolean {
+  if (style.display === "none" || style.content === "none" || style.content === "normal") {
+    return false;
+  }
+  if (style.position === "absolute" || style.position === "fixed") return true;
+  return (
+    style.float === "none" &&
+    !style.display.startsWith("inline") &&
+    style.display !== "contents" &&
+    style.display !== "ruby"
+  );
+}
