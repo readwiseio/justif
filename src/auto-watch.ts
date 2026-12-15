@@ -53,6 +53,7 @@
 
 import { CSS_PROPERTIES, KNOWN_PROPERTIES, PROPERTY_SYNTAX } from "./auto-options.js";
 import { states } from "./dom/paragraph-state.js";
+import { keptGeneratedKey } from "./dom/reread.js";
 
 /** What the watcher does with what it notices. */
 export interface WatchHost {
@@ -444,6 +445,13 @@ export function createWatcher(host: WatchHost): Watcher | null {
       if (held?.has(property)) continue;
       if (baseline[index] === undefined) baseline[index] = value;
       else (next ??= baseline.slice())[index] = value;
+    }
+    // A kept ::before or ::after shapes the lines too; only marked paragraphs pay for reading it
+    if (p.hasAttribute("data-justif-keep-before") || p.hasAttribute("data-justif-keep-after")) {
+      const index = SCAN_PROPERTIES.length;
+      const value = keptGeneratedKey(p);
+      if (baseline[index] === undefined) baseline[index] = value;
+      else if (baseline[index] !== value) (next ??= baseline.slice())[index] = value;
     }
     return next;
   };

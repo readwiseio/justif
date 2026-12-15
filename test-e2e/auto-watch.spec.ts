@@ -265,6 +265,33 @@ test("a class toggle that moves the font re-justifies, and the page goes quiet",
     .toEqual({ size: "17px", family: "Georgia, serif" });
 });
 
+test("a class toggle that hides a kept block ::before re-reads the paragraph", async ({ page }) => {
+  await open(
+    page,
+    `<style>
+      .col p { width: 230px; font: 17px/1.45 Georgia, serif; text-align: justify; margin: 0 0 1em; text-indent: 3em }
+      .col p::before { content: ""; display: block; height: 20px; border-top: 1px solid }
+      .col.plain p::before { display: none }
+    </style>
+    <div class="col" id="col"><p id="p1">${PROSE}</p></div>
+    <script type="module" src="/dist/auto.js"></script>`,
+  );
+  await bootLive(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.getElementById("p1")!.getAttribute("data-justif-keep-before")),
+    )
+    .toBe("in-flow");
+  await countRescans(page);
+  await page.evaluate(() => document.getElementById("col")!.classList.add("plain"));
+  await expect.poll(() => rescans(page)).toEqual([["p1"]]);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.getElementById("p1")!.hasAttribute("data-justif-keep-before")),
+    )
+    .toBe(false);
+});
+
 test("a --justif-* change through the cascade regroups by itself", async ({ page }) => {
   await open(
     page,
