@@ -1048,7 +1048,9 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   let keptAfterInFlow = false;
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
-    if (generatedKeepsItsOwnLine(style)) {
+    const positioned = style.position === "absolute" || style.position === "fixed";
+    // A positioned ::after sits at the end of the text by default, which the last line's end margin moves
+    if (generatedKeepsItsOwnLine(style) && !(side === "after" && positioned)) {
       keptGenerated.push(side);
       const inFlow = style.position !== "absolute" && style.position !== "fixed";
       if (side === "before" && inFlow) {

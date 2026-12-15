@@ -541,6 +541,58 @@ test("a content-visibility paragraph with a block ::before gets no size placehol
   expect(result.placeholder).toBe("");
 });
 
+test("a paragraph whose own ::after is positioned stays native", async ({ page }) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "positioned-after";
+    host.innerHTML = `<style>#positioned-after p { position: relative } #positioned-after p::after { content: '\\00b6'; position: absolute; color: red }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    let reason = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, why: string) => {
+        reason = why;
+      },
+    });
+    await controller.ready;
+    const out = { reason, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result).toEqual({ reason: "generated content on the paragraph ::after", enhanced: false });
+});
+
+test("a paragraph's block ::after that a later rule positions restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "block-after-positioned-later";
+    p.style.cssText =
+      "width:400px;margin:0;font:18px/1.5 Georgia,serif;text-align:justify;position:relative";
+    p.textContent = prose;
+    const style = document.createElement("style");
+    style.textContent = `
+      #block-after-positioned-later::after { content:"End"; display:block }
+      #block-after-positioned-later[data-justif]::after { position:absolute }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = { skip, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

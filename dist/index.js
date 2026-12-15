@@ -1904,7 +1904,8 @@ function readParagraph(p, batch) {
   let keptAfterInFlow = false;
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
-    if (generatedKeepsItsOwnLine(style)) {
+    const positioned = style.position === "absolute" || style.position === "fixed";
+    if (generatedKeepsItsOwnLine(style) && !(side === "after" && positioned)) {
       keptGenerated.push(side);
       const inFlow2 = style.position !== "absolute" && style.position !== "fixed";
       if (side === "before" && inFlow2) {
@@ -3534,9 +3535,10 @@ function measureCorrections(pending, detailed) {
         const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
         if (kept === null) continue;
         const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
-        const inFlow2 = side === "before" && style.position !== "absolute" && style.position !== "fixed";
+        const positioned = style.position === "absolute" || style.position === "fixed";
+        const inFlow2 = side === "before" && !positioned;
         const hasText = style.content !== '""';
-        if (!generatedKeepsItsOwnLine(style) || kept.startsWith("in-flow") !== inFlow2 || inFlow2 && kept === "in-flow-text" !== hasText) {
+        if (!generatedKeepsItsOwnLine(style) || side === "after" && positioned || kept.startsWith("in-flow") !== inFlow2 || inFlow2 && kept === "in-flow-text" !== hasText) {
           generatedChanged = true;
         }
       }
