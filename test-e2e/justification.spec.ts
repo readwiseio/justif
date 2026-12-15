@@ -317,6 +317,64 @@ test("lastLineMinWidth never renders a shorter ending than OFF (real-text sweep)
   }
 });
 
+test("a max() text-indent re-resolves against the new measure on resize", async ({ page }) => {
+  const text =
+    "the quick brown fox jumps over the lazy dog while the small grey cat " +
+    "watches from the garden wall and the old man walks slowly down the long " +
+    "dusty road toward the quiet village where the children play beside the river.";
+  await page.evaluate(async (content) => {
+    const p = document.createElement("p");
+    p.id = "capped-indent";
+    p.setAttribute(
+      "style",
+      "width:300px; text-indent: max(-40px, -10%); padding-left: 40px; font-family: Georgia, serif",
+    );
+    p.textContent = content;
+    document.body.append(p);
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(p, { expansion: false });
+    await j.controller.ready;
+  }, text);
+  await waitForQuiescence(page, "#capped-indent");
+  const hang = () =>
+    page.evaluate(() => {
+      const p = document.getElementById("capped-indent")!;
+      const g = window.__justifLines(p);
+      return {
+        enhanced: p.hasAttribute("data-justif"),
+        indent: g.lines[0]!.left - g.lines[1]!.left,
+        overflow: Math.max(
+          ...g.lines.slice(0, -1).map((line) => Math.abs(line.right - g.contentRight)),
+        ),
+      };
+    });
+
+  const narrow = await hang();
+  await page.evaluate(() => {
+    document.getElementById("capped-indent")!.style.width = "500px";
+  });
+  await page.waitForFunction(() => {
+    const p = document.getElementById("capped-indent")!;
+    const g = window.__justifLines(p);
+    return g.lines[0]!.left - g.lines[1]!.left < -35;
+  });
+  await waitForQuiescence(page, "#capped-indent");
+  const wide = await hang();
+  await page.evaluate(() => {
+    window.__justif.controller!.destroy();
+    window.__justif.controller = null;
+    document.getElementById("capped-indent")!.remove();
+  });
+
+  expect(narrow.enhanced).toBe(true);
+  expect(narrow.indent).toBeCloseTo(-30, 0);
+  expect(narrow.overflow).toBeLessThan(1.5);
+  expect(wide.enhanced).toBe(true);
+  expect(wide.indent).toBeCloseTo(-40, 0);
+  expect(wide.overflow).toBeLessThan(1.5);
+});
+
 test("text-indent paragraphs: indented first line, all lines flush", async ({ page }) => {
   // Regression: the wrap-guarantee corrections compared an indented first
   // line against the full paragraph measure — positive indents left first
@@ -346,6 +404,13 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
       name: "hanging indent",
       style: "width:416px; text-indent: -24px; padding-left: 24px; font-family: Georgia, serif",
       delta: -24,
+    },
+    // A reader caps an oversized hanging indent at a share of the measure: 6% of 416px.
+    {
+      name: "capped hanging indent",
+      style:
+        "width:416px; text-indent: max(-200px, -6%); padding-left: 30px; font-family: Georgia, serif",
+      delta: -24.96,
     },
   ]) {
     await page.evaluate(

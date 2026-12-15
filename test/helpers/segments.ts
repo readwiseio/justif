@@ -116,7 +116,7 @@ export function scanOf(
     baseSpec: 0,
     contentWidth: 300,
     textIndent: 0,
-    textIndentPct: null,
+    widthRelativeIndent: null,
     lineHeightPx: null,
     pinIntrinsicSize: false,
     justifyAll: false,
