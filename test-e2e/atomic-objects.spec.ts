@@ -104,6 +104,58 @@ test("paragraphs with inline objects set flush, objects and all", async ({ page 
   }
 });
 
+test("a paragraph with an inline SVG of a set size is set, the SVG placed whole", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (plain) => {
+    const style = document.createElement("style");
+    style.textContent = `#p-svg { width: 356px; margin: 0; font: 17.6px/24.3px Georgia, serif; text-align: justify; }`;
+    document.head.append(style);
+    const p = document.createElement("p");
+    p.id = "p-svg";
+    p.innerHTML =
+      "A page boundary is a horizontal line the planner draws across the chunk, and " +
+      'the icon <svg viewBox="0 0 16 16" width="16" height="16"><rect width="14" height="14"></rect></svg> ' +
+      "sits in the flow of this paragraph, which runs on long enough to wrap over " +
+      "several lines and so give the justification something real to do.";
+    const host = document.getElementById("host")!;
+    host.replaceChildren(p);
+    host.scrollIntoView({ block: "center" });
+    let skipped: string | undefined;
+    const controller = window.__justif.justify([p], {
+      ...plain,
+      onSkip: (_paragraph: HTMLElement, reason: string) => {
+        skipped = reason;
+      },
+    });
+    await controller.ready;
+    const geometry = window.__justifObjectLines(p);
+    const svg = p.querySelector("svg")!.getBoundingClientRect();
+    const out = {
+      enhanced: p.hasAttribute("data-justif"),
+      skipped,
+      lines: geometry.lines,
+      contentRight: geometry.contentRight,
+      objects: geometry.objects.length,
+      svgBox: `${Math.round(svg.width)}x${Math.round(svg.height)}`,
+      svgCount: p.querySelectorAll("svg").length,
+    };
+    controller.destroy();
+    return out;
+  }, PLAIN);
+  expect(result.skipped, `left native: ${result.skipped}`).toBeUndefined();
+  expect(result.enhanced).toBe(true);
+  expect(result.objects).toBe(1);
+  expect(result.svgCount).toBe(1);
+  expect(result.svgBox).toBe("16x16");
+  expect(result.lines.length).toBeGreaterThan(2);
+  for (const [index, line] of result.lines.entries()) {
+    expect.soft(line.fragmented, `line ${index} was re-broken`).toBe(false);
+    if (index === result.lines.length - 1) continue;
+    expect.soft(Math.abs(line.right - result.contentRight), `line ${index}`).toBeLessThan(0.5);
+  }
+});
+
 test("objects set flush under the default microtypography too", async ({ page }) => {
   await openFixture(page);
   // Expansion is the one that would reach INTO an object: it renders as
