@@ -27,7 +27,12 @@
  */
 
 import { textMakesBox } from "../core/text-scan.js";
-import { readGeneratedText, type GeneratedText } from "./generated-content.js";
+import {
+  OUT_OF_FLOW,
+  readGeneratedText,
+  type GeneratedSnapshot,
+  type GeneratedText,
+} from "./generated-content.js";
 import {
   type FirstLetterFloatIntrusion,
   type FloatIntrusion,
@@ -248,7 +253,7 @@ export interface ParagraphScan {
   runs: StyledRun[];
   hardBreaks: HardBreak[];
   /** Scan-time pseudo state for each reconstructable inline element. */
-  generated: ReadonlyMap<Element, readonly [GeneratedText | null, GeneratedText | null]>;
+  generated: ReadonlyMap<Element, readonly [GeneratedSnapshot, GeneratedSnapshot]>;
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1036,10 +1041,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const runs: StyledRun[] = [];
   const hardBreaks: HardBreak[] = [];
-  const generatedByElement = new Map<
-    Element,
-    readonly [GeneratedText | null, GeneratedText | null]
-  >();
+  const generatedByElement = new Map<Element, readonly [GeneratedSnapshot, GeneratedSnapshot]>();
   let skip: string | null = null;
 
   let nextAtomicKey = 0;
@@ -1205,7 +1207,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
           skip = `${unsupported} on <${el.tagName.toLowerCase()}>`;
           return;
         }
-        generatedByElement.set(el, generated as [GeneratedText | null, GeneratedText | null]);
+        generatedByElement.set(el, generated as [GeneratedSnapshot, GeneratedSnapshot]);
         const insets = inlineInsets(elStyle, direction);
         const padded = insets.start > 0 || insets.end > 0;
         skip = inlineBailReason(el, elStyle, cs, padded);
@@ -1238,7 +1240,15 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
           skip = "generated content on an empty inline element";
           return;
         }
-        if (generated.some((value) => value !== null)) {
+        // Only elements holding a box are copied, so a positioned pseudo-element on one without would vanish
+        if (
+          generated.includes(OUT_OF_FLOW) &&
+          !runs.slice(before).some((run) => run.atomic !== undefined || textMakesBox(run.text))
+        ) {
+          skip = "positioned generated content on an element with no text";
+          return;
+        }
+        if (generated.some((value) => typeof value === "object" && value !== null)) {
           const first = runs[before];
           const last = runs[runs.length - 1];
           // Spaces at a generated boundary become interior source spaces,

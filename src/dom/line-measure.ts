@@ -24,7 +24,7 @@
  */
 
 import { describeError } from "../core/errors.js";
-import { GENERATED_STYLE_PROPERTIES } from "./generated-content.js";
+import { GENERATED_STYLE_PROPERTIES, OUT_OF_FLOW } from "./generated-content.js";
 import {
   FRAGMENT_WIDTH_TOLERANCE_PX,
   type FragmentBoxes,
@@ -533,7 +533,12 @@ export function measureCorrections(
             side === 0 ? "::before" : "::after",
           );
           const snapshot = snapshots[side]!;
-          if (snapshot === null) {
+          if (snapshot === OUT_OF_FLOW) {
+            if (actual.position !== "absolute" && actual.position !== "fixed") {
+              generatedChanged = true;
+              break;
+            }
+          } else if (snapshot === null) {
             if (actual.content !== "none" && actual.content !== "normal") {
               generatedChanged = true;
               break;

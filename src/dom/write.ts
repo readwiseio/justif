@@ -21,7 +21,12 @@
  * paragraph is handed to as a `PendingParagraph`.
  */
 
-import { GENERATED_STYLE_PROPERTIES, type GeneratedText } from "./generated-content.js";
+import {
+  GENERATED_STYLE_PROPERTIES,
+  OUT_OF_FLOW,
+  type GeneratedSnapshot,
+  type GeneratedText,
+} from "./generated-content.js";
 import type { AtomicBox } from "./read.js";
 import { disableTextAutosizing } from "./paragraph-state.js";
 import {
@@ -31,6 +36,9 @@ import {
   terminalSplit,
   WRAP_SAFETY_PAD_PX,
 } from "./render-segment.js";
+
+const inFlow = (snapshot: GeneratedSnapshot | undefined): snapshot is GeneratedText =>
+  typeof snapshot === "object" && snapshot !== null;
 
 /** Correct every line measuring above this window; lines shorter than it
  * are ragged by design (paragraph endings) and keep their provisional
@@ -468,7 +476,7 @@ export interface PendingParagraph {
   /** Reconstructed pseudo owners checked against the scan before correction. */
   generatedOwners: readonly {
     clone: HTMLElement;
-    snapshots: readonly [GeneratedText | null, GeneratedText | null];
+    snapshots: readonly [GeneratedSnapshot, GeneratedSnapshot];
   }[];
 }
 
@@ -486,10 +494,7 @@ export function writeParagraph(
    * transitions and image decode, drop listeners the page attached to it,
    * and blur anything focused inside it. */
   previousFloat?: Element | null,
-  generated: ReadonlyMap<
-    Element,
-    readonly [GeneratedText | null, GeneratedText | null]
-  > = new Map(),
+  generated: ReadonlyMap<Element, readonly [GeneratedSnapshot, GeneratedSnapshot]> = new Map(),
 ): PendingParagraph {
   const doc = p.ownerDocument;
   const root = p.getRootNode();
@@ -513,7 +518,7 @@ export function writeParagraph(
   const atomicBindings: Array<{ box: AtomicBox; clone: Element }> = [];
   const generatedOwners: Array<{
     clone: HTMLElement;
-    snapshots: readonly [GeneratedText | null, GeneratedText | null];
+    snapshots: readonly [GeneratedSnapshot, GeneratedSnapshot];
   }> = [];
 
   const fragment = doc.createDocumentFragment();
@@ -566,8 +571,9 @@ export function writeParagraph(
   const pinGenerated = (
     clone: HTMLElement,
     side: "before" | "after",
-    snapshot: GeneratedText | null,
+    snapshot: GeneratedSnapshot,
   ): void => {
+    if (snapshot === OUT_OF_FLOW) return;
     if (snapshot === null) {
       clone.classList.add(`justif-generated-${side}-none`);
       return;
@@ -585,7 +591,7 @@ export function writeParagraph(
       const src = chain[depth]!;
       const snapshots = generated.get(src);
       const parent = containerAt(depth);
-      if (snapshots?.[0] !== null && snapshots?.[0] !== undefined) {
+      if (inFlow(snapshots?.[0])) {
         parent.append(generatedWeld());
       }
       const clone = src.cloneNode(false) as HTMLElement;
