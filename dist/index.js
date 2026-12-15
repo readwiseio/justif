@@ -1189,9 +1189,12 @@ function physicalFloatSide(value, direction) {
   return null;
 }
 var FIRST_LETTER_METRIC_PROPERTIES = ["font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-kerning", "font-optical-sizing", "font-feature-settings", "font-variation-settings", "font-variant-alternates", "font-variant-caps", "font-variant-east-asian", "font-variant-emoji", "font-variant-ligatures", "font-variant-numeric", "font-variant-position", "font-synthesis", "line-height", "letter-spacing", "word-spacing", "text-transform", "vertical-align"];
+var FIRST_LETTER_INITIAL_VALUES = {
+  "vertical-align": "baseline"
+};
 var FIRST_LETTER_INLINE_BOX_PROPERTIES = ["margin-top", "margin-right", "margin-bottom", "margin-left", "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
 function nonFloatedFirstLetterChangesLayout(p, paragraphStyle, style, text) {
-  const differsFromParagraph = FIRST_LETTER_METRIC_PROPERTIES.some(property => style.getPropertyValue(property) !== paragraphStyle.getPropertyValue(property));
+  const differsFromParagraph = FIRST_LETTER_METRIC_PROPERTIES.some(property => style.getPropertyValue(property) !== (FIRST_LETTER_INITIAL_VALUES[property] ?? paragraphStyle.getPropertyValue(property)));
   const hasBox = FIRST_LETTER_INLINE_BOX_PROPERTIES.some(property => Math.abs(parseFloat(style.getPropertyValue(property)) || 0) > 1e-6);
   if (!differsFromParagraph && !hasBox) return false;
   const span = firstLetterRange(text);
