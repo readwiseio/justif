@@ -26,6 +26,7 @@
  * Float intrusion is read by ./float-geometry.js and arrives through it.
  */
 
+import { excludeFlow } from "../core/flow-exclusion.js";
 import { textMakesBox } from "../core/text-scan.js";
 import {
   OUT_OF_FLOW,
@@ -672,15 +673,10 @@ function paintedInlineEdges(style: CSSStyleDeclaration, direction: "ltr" | "rtl"
 
 /** Whether a run puts anything on its line besides a floated `::first-letter`. */
 function makesLineContent(run: StyledRun): boolean {
-  if (run.atomic !== undefined) return true;
-  const generated = [...(run.generatedStart ?? []), ...(run.generatedEnd ?? [])];
-  if (generated.some((g) => textMakesBox(g.text))) return true;
-  const exclusion = run.flowExclusion;
-  const flowText =
-    exclusion === undefined
-      ? run.text
-      : run.text.slice(0, exclusion.start) + run.text.slice(exclusion.end);
-  return textMakesBox(flowText);
+  return (
+    run.atomic !== undefined ||
+    textMakesBox(excludeFlow(run.text, 0, run.flowExclusion ?? null).flowText)
+  );
 }
 
 /** Why this `<br>` cannot be modeled as a hard break, or null when it can. */

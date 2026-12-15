@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, excludeFlow, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-XFX4YCSF.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-XFX4YCSF.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -1699,12 +1699,7 @@ function paintedInlineEdges(style, direction) {
   return shadowPaintedEdges(style.boxShadow, direction);
 }
 function makesLineContent(run) {
-  if (run.atomic !== void 0) return true;
-  const generated = [...(run.generatedStart ?? []), ...(run.generatedEnd ?? [])];
-  if (generated.some(g => textMakesBox(g.text))) return true;
-  const exclusion = run.flowExclusion;
-  const flowText = exclusion === void 0 ? run.text : run.text.slice(0, exclusion.start) + run.text.slice(exclusion.end);
-  return textMakesBox(flowText);
+  return run.atomic !== void 0 || textMakesBox(excludeFlow(run.text, 0, run.flowExclusion ?? null).flowText);
 }
 function hardBreakBailReason(elStyle) {
   if (elStyle.clear !== "none") return `<br> with clear: ${elStyle.clear}`;
