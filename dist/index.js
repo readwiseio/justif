@@ -1593,7 +1593,8 @@ function paragraphStyleKey(style) {
   // Grounds for keeping a paragraph native, and so for reconsidering one.
   style.display, style.whiteSpace, style.textTransform, style.writingMode, style.lineHeight, style.minWidth, style.contain].join(" ");
 }
-var REJECT_TAGS = /* @__PURE__ */new Set(["WBR", "IMG", "PICTURE", "VIDEO", "AUDIO", "CANVAS", "IFRAME", "OBJECT", "EMBED", "INPUT", "BUTTON", "SELECT", "TEXTAREA", "TABLE", "HR", "SVG"]);
+var REJECT_TAGS = /* @__PURE__ */new Set(["WBR", "IMG", "PICTURE", "VIDEO", "AUDIO", "CANVAS", "IFRAME", "OBJECT", "EMBED", "INPUT", "BUTTON", "SELECT", "TEXTAREA", "TABLE", "HR"]);
+var ATOMIC_TAGS = /* @__PURE__ */new Set(["MATH", "SVG"]);
 var ATOMIC_DISPLAYS = /* @__PURE__ */new Set(["inline-block", "inline-flex", "inline-grid", "inline-table", "inline flow-root", "inline math", "math"]);
 var UNCLONEABLE = 'canvas,iframe,video,audio,object,embed,input,button,select,textarea,slot,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
 var ATOMIC_PINNED_PROPERTIES = ["white-space", "letter-spacing", "word-spacing", "font-stretch", "font-kerning", "text-align", "text-align-last", "hanging-punctuation", "hyphens", "overflow-wrap", "word-break", "line-break"];
@@ -1736,7 +1737,7 @@ function holdsSizingImage(el) {
 }
 function readAtomicBox(el, elStyle, paragraph, scale) {
   const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
-  const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || el.tagName.toUpperCase() === "MATH");
+  const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
   if (elStyle.float !== "none") return "floated element is not a leading direct child";

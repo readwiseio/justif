@@ -326,9 +326,10 @@ export function paragraphStyleKey(style: CSSStyleDeclaration): string {
  * Replaced elements are here for a reason atomic boxes do not fix: their
  * intrinsic size can resolve LATER. Measured, an `<img>` with no declared
  * dimensions is 0px wide before its bytes arrive and 40px after, in all three
- * engines — a scan-time advance that a later load invalidates. `<math>` is
- * absent because a rendered formula IS measurable at scan time; it becomes an
- * atomic box below.
+ * engines — a scan-time advance that a later load invalidates. `<math>` and
+ * inline `<svg>` are absent because both ARE measurable at scan time: a
+ * formula is rendered, and an SVG's box comes from its own attributes and CSS,
+ * never from bytes. Both become atomic boxes below.
  */
 const REJECT_TAGS = new Set([
   "WBR",
@@ -346,8 +347,10 @@ const REJECT_TAGS = new Set([
   "TEXTAREA",
   "TABLE",
   "HR",
-  "SVG",
 ]);
+
+/** Elements that are one atomic box by tag, whatever `display` they report. */
+const ATOMIC_TAGS = new Set(["MATH", "SVG"]);
 
 /**
  * Computed `display` values that make an element an inline-level ATOMIC box:
@@ -746,7 +749,7 @@ export function holdsSizingImage(el: Element): boolean {
  * Reads one atomic box, or says why this element is not one.
  *
  * Two shapes qualify. An IN-FLOW atomic inline (`display: inline-block` and
- * relatives, plus `<math>`) is one line-layout object: measured across
+ * relatives, plus `<math>` and inline `<svg>`) is one line-layout object: measured across
  * Chromium, Firefox and WebKit, its border box is exactly its advance — a
  * nowrap segment holding text, such an object and more text measures its
  * three parts to the pixel — and every engine offers a break on both sides of
@@ -767,7 +770,8 @@ function readAtomicBox(
 ): AtomicBox | string | null {
   const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic =
-    !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || el.tagName.toUpperCase() === "MATH");
+    !outOfFlow &&
+    (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
   if (elStyle.float !== "none") return "floated element is not a leading direct child";
