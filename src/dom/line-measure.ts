@@ -123,7 +123,7 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
   return best;
 }
 
-/** Whether the paragraph is taller than its modelled lines, so the engine broke one. */
+/** Whether the paragraph is taller than its modelled lines: the engine broke one, or a column break falls inside it. */
 function tallerThanItsLines(
   style: CSSStyleDeclaration | undefined,
   fragments: { rects: readonly DOMRect[]; scale: number },
@@ -478,8 +478,9 @@ function distributeAdjustment(
  */
 export function measureCorrections(
   pending: readonly PendingParagraph[],
-  /** Whether each paragraph also needs detailed line correction. Width is
-   * always validated, including for far-offscreen entries. */
+  /** Whether each paragraph is near the viewport. A far one is corrected line
+   * by line only when it is taller than its modelled lines. Width is always
+   * validated, including for far-offscreen entries. */
   detailed?: readonly boolean[],
 ): ParagraphOutcome[] {
   const outcomes: ParagraphOutcome[] = [];

@@ -139,9 +139,10 @@ export function createCorrectionPass(host: CorrectionHost) {
       // rects of a content-visibility-skipped paragraph read as zeros but
       // still cost ~0.1ms each in WebKit, which at hundreds of off-screen
       // paragraphs would dominate the drain. Far paragraphs are parked after
-      // the one paragraph-level read their own measure needs, and the viewport
-      // observers promote them on approach. Without an IntersectionObserver
-      // everything is corrected directly.
+      // the one paragraph-level read their own measure needs, unless they are
+      // taller than their modelled lines, and the viewport observers promote
+      // them on approach. Without an IntersectionObserver everything is
+      // corrected directly.
       const detailed = active.map(
         (entry) => !host.drain.tracksViewport || host.queues.nearViewport.has(entry.p),
       );
