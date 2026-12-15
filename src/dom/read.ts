@@ -326,14 +326,14 @@ export function paragraphStyleKey(style: CSSStyleDeclaration): string {
  * Replaced elements are here for a reason atomic boxes do not fix: their
  * intrinsic size can resolve LATER. Measured, an `<img>` with no declared
  * dimensions is 0px wide before its bytes arrive and 40px after, in all three
- * engines — a scan-time advance that a later load invalidates. `<math>` and
- * inline `<svg>` are absent because both ARE measurable at scan time: a
- * formula is rendered, and an SVG's box comes from its own attributes and CSS,
- * never from bytes. Both become atomic boxes below.
+ * engines — a scan-time advance that a later load invalidates. `<math>`,
+ * inline `<svg>` and `<img>` are absent: a formula is rendered and an SVG's
+ * box comes from its own attributes and CSS, so both are measurable at scan
+ * time, and an `<img>` is once it has its size (see imageStillSizing). All
+ * three become atomic boxes below.
  */
 const REJECT_TAGS = new Set([
   "WBR",
-  "IMG",
   "PICTURE",
   "VIDEO",
   "AUDIO",
@@ -350,7 +350,7 @@ const REJECT_TAGS = new Set([
 ]);
 
 /** Elements that are one atomic box by tag, whatever `display` they report. */
-const ATOMIC_TAGS = new Set(["MATH", "SVG"]);
+const ATOMIC_TAGS = new Set(["MATH", "SVG", "IMG"]);
 
 /**
  * Computed `display` values that make an element an inline-level ATOMIC box:
@@ -399,8 +399,9 @@ const UNCLONEABLE =
  * text autosizing is suppressed both while objects are measured and on the
  * segment that holds the clone.)
  */
-/** The size an inline SVG was measured at, pinned on its clone with the rest. */
-const SVG_PINNED_PROPERTIES = ["width", "height"] as const;
+/** The size an inline SVG or image was measured at, pinned on its clone with the rest. */
+const REPLACED_PINNED_PROPERTIES = ["width", "height"] as const;
+const REPLACED_TAGS = new Set(["SVG", "IMG"]);
 
 const ATOMIC_PINNED_PROPERTIES = [
   "white-space",
@@ -741,9 +742,18 @@ export const IMAGE_STILL_LOADING = "holds an image that is still loading";
  * loaded (or failed) nor been given both a width and a height attribute, which
  * size an image before its bytes do.
  */
+/** An image whose box can still change: no declared size, and no loaded
+ * picture yet. WebKit calls an image complete before its load has started, so
+ * a natural width of 0 counts as not loaded. */
+function imageStillSizing(img: HTMLImageElement): boolean {
+  if (img.hasAttribute("width") && img.hasAttribute("height")) return false;
+  return !img.complete || img.naturalWidth === 0;
+}
+
 export function holdsSizingImage(el: Element): boolean {
+  if (el.tagName.toUpperCase() === "IMG" && imageStillSizing(el as HTMLImageElement)) return true;
   for (const img of el.querySelectorAll("img")) {
-    if (!img.complete && !(img.hasAttribute("width") && img.hasAttribute("height"))) return true;
+    if (imageStillSizing(img)) return true;
   }
   return false;
 }
@@ -752,7 +762,7 @@ export function holdsSizingImage(el: Element): boolean {
  * Reads one atomic box, or says why this element is not one.
  *
  * Two shapes qualify. An IN-FLOW atomic inline (`display: inline-block` and
- * relatives, plus `<math>` and inline `<svg>`) is one line-layout object: measured across
+ * relatives, plus `<math>`, inline `<svg>` and `<img>`) is one line-layout object: measured across
  * Chromium, Firefox and WebKit, its border box is exactly its advance — a
  * nowrap segment holding text, such an object and more text measures its
  * three parts to the pixel — and every engine offers a break on both sides of
@@ -822,9 +832,9 @@ function readAtomicBox(
     rendered: null,
     style: [
       ...ATOMIC_PINNED_PROPERTIES,
-      // An SVG sized by a selector through its parent loses that size once its
-      // clone sits in a segment, and falls back to 300 by 150; pin the box it had.
-      ...(el.tagName.toUpperCase() === "SVG" ? SVG_PINNED_PROPERTIES : []),
+      // An SVG or image sized by a selector through its parent loses that size once
+      // its clone sits in a segment; pin the box it had.
+      ...(REPLACED_TAGS.has(el.tagName.toUpperCase()) ? REPLACED_PINNED_PROPERTIES : []),
     ]
       .map((property) => [property, elStyle.getPropertyValue(property)] as const)
       .filter(([, value]) => value !== ""),

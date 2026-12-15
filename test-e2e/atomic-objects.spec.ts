@@ -202,6 +202,64 @@ test("an inline SVG sized only by the paragraph's own CSS keeps that size once s
   expect(result.after, "the SVG's size once the paragraph is set").toBe(result.before);
 });
 
+test("a paragraph with a loaded inline image is set, the image placed whole at its size", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (plain) => {
+    const style = document.createElement("style");
+    style.textContent = `#p-img { width: 356px; margin: 0; font: 17.6px/24.3px Georgia, serif; text-align: justify; }`;
+    document.head.append(style);
+    const canvas = document.createElement("canvas");
+    canvas.width = 14;
+    canvas.height = 24;
+    canvas.getContext("2d")!.fillRect(0, 0, 14, 24);
+    const p = document.createElement("p");
+    p.id = "p-img";
+    p.innerHTML =
+      "A page boundary is a horizontal line the planner draws across the chunk, and " +
+      `the knight <img alt="" src="${canvas.toDataURL()}"> ` +
+      "sits in the flow of this paragraph, which runs on long enough to wrap over " +
+      "several lines and so give the justification something real to do.";
+    const host = document.getElementById("host")!;
+    host.replaceChildren(p);
+    host.scrollIntoView({ block: "center" });
+    const img = p.querySelector("img")!;
+    await img.decode();
+    const before = img.getBoundingClientRect();
+    let skipped: string | undefined;
+    const controller = window.__justif.justify([p], {
+      ...plain,
+      onSkip: (_paragraph: HTMLElement, reason: string) => {
+        skipped = reason;
+      },
+    });
+    await controller.ready;
+    const geometry = window.__justifObjectLines(p);
+    const after = p.querySelector("img")!.getBoundingClientRect();
+    const out = {
+      enhanced: p.hasAttribute("data-justif"),
+      skipped,
+      lines: geometry.lines,
+      contentRight: geometry.contentRight,
+      objects: geometry.objects.length,
+      before: `${before.width}x${before.height}`,
+      after: `${after.width}x${after.height}`,
+    };
+    controller.destroy();
+    return out;
+  }, PLAIN);
+  expect(result.skipped, `left native: ${result.skipped}`).toBeUndefined();
+  expect(result.enhanced).toBe(true);
+  expect(result.objects).toBe(1);
+  expect(result.after, "the image's size once set").toBe(result.before);
+  expect(result.lines.length).toBeGreaterThan(2);
+  for (const [index, line] of result.lines.entries()) {
+    expect.soft(line.fragmented, `line ${index} was re-broken`).toBe(false);
+    if (index === result.lines.length - 1) continue;
+    expect.soft(Math.abs(line.right - result.contentRight), `line ${index}`).toBeLessThan(0.5);
+  }
+});
+
 test("objects set flush under the default microtypography too", async ({ page }) => {
   await openFixture(page);
   // Expansion is the one that would reach INTO an object: it renders as
