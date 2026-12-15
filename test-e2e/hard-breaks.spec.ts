@@ -199,6 +199,85 @@ test("hidden hard breaks are ignored while clear behavior stays native", async (
   expect(result.clearSkip).toContain("clear");
 });
 
+test("a hard break with a non-inline display sets like a plain one", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "firefox",
+    "the app runs WebKit and Chromium; Firefox lays some of these out differently",
+  );
+  const result = await page.evaluate(async () => {
+    const style = document.createElement("style");
+    style.textContent = ".br-block { display: block; }";
+    document.head.append(style);
+    const make = (html: string): HTMLParagraphElement => {
+      const p = document.createElement("p");
+      p.style.cssText = "width:240px;line-height:24px;margin:0;text-align:justify";
+      p.innerHTML = html;
+      return p;
+    };
+    const prose =
+      "Alpha beta gamma delta epsilon zeta eta<br%>theta iota kappa lambda mu nu xi omicron " +
+      "pi rho sigma tau upsilon<br%>phi chi psi omega.";
+    const shapes = [
+      ...[
+        "<br style='display:block'>",
+        "<br style='display:block;height:40px;padding:10px;border-top:5px solid'>",
+        "<br style='display:flex'>",
+        "<br style='display:list-item'>",
+      ].map((br) => [prose.replaceAll("<br%>", br), prose.replaceAll("<br%>", "<br>")]),
+      // calibre's blank line: `.calibreN { display: block }` on a pair of <br>s
+      ...[
+        "Stimmler's experiment is as follows:<br%><br%>",
+        "Alpha beta gamma.<br%><br%>Delta epsilon zeta eta theta iota kappa lambda.",
+        "<br%>Alpha beta gamma delta epsilon zeta eta theta.",
+      ].map((html) => [
+        html.replaceAll("<br%>", "<br class='br-block'>"),
+        html.replaceAll("<br%>", "<br>"),
+      ]),
+    ];
+    const pairs = shapes.map(([block, plain]) => ({ block: make(block!), plain: make(plain!) }));
+    const floated = make(prose.replaceAll("<br%>", "<br style='float:left'>"));
+    const positioned = make(prose.replaceAll("<br%>", "<br style='position:absolute'>"));
+    const all = [...pairs.flatMap(({ block, plain }) => [block, plain]), floated, positioned];
+    document.getElementById("host")!.append(...all);
+    const native = new Map<HTMLElement, number>(
+      all.map((p) => [p, p.getBoundingClientRect().height]),
+    );
+    const skips = new Map<HTMLElement, string>();
+    const ctl = window.__justif.justify(all, {
+      lastLineMinWidth: 0,
+      onSkip: (paragraph: HTMLElement, reason: string) => skips.set(paragraph, reason),
+    } as object);
+    await ctl.ready;
+    const set = (p: HTMLElement) => ({
+      enhanced: p.hasAttribute("data-justif"),
+      skip: skips.get(p),
+      native: native.get(p),
+      height: p.getBoundingClientRect().height,
+      lines: p.hasAttribute("data-justif") ? window.__justifLines(p).lines.length : 0,
+      segments: [...p.querySelectorAll(".justif-seg")].map((s) => s.textContent).join("|"),
+      breaks: p.querySelectorAll("br").length,
+    });
+    const output = {
+      pairs: pairs.map(({ block, plain }) => ({ block: set(block), plain: set(plain) })),
+      floatedSkip: skips.get(floated),
+      positionedSkip: skips.get(positioned),
+    };
+    ctl.destroy();
+    style.remove();
+    return output;
+  });
+
+  for (const { block, plain } of result.pairs) {
+    expect(plain.enhanced).toBe(true);
+    expect(block).toEqual(plain);
+  }
+  expect(result.floatedSkip).toBe("<br> with float: left");
+  expect(result.positionedSkip).toBe("<br> with position: absolute");
+});
+
 test("a leading hard break consumes first-line indentation", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const p = document.createElement("p");
