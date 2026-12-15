@@ -1900,11 +1900,15 @@ function readParagraph(p, batch) {
   const baseSpec = indexSpec(cs, p);
   const keptGenerated = [];
   let textFollowsBlockBefore = false;
+  let blockBeforeHasText = false;
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
-      textFollowsBlockBefore || (textFollowsBlockBefore = side === "before" && style.position !== "absolute" && style.position !== "fixed");
+      if (side === "before" && style.position !== "absolute" && style.position !== "fixed") {
+        textFollowsBlockBefore = true;
+        blockBeforeHasText = style.content !== '""';
+      }
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -2078,6 +2082,9 @@ function readParagraph(p, batch) {
   const textWithGenerated = runs.map(run => [...(run.generatedStart ?? []).map(generated => generated.text), run.text, ...(run.generatedEnd ?? []).map(generated => generated.text)].join("")).join("");
   if (textWithGenerated !== text && !textSupported(textWithGenerated, direction)) {
     return "unsupported generated text direction or script";
+  }
+  if (blockBeforeHasText && mayHaveFirstLetterRule(p, batch) && view.getComputedStyle(p, "::first-letter").float !== "none") {
+    return "floated ::first-letter on the paragraph's block ::before";
   }
   const floatDetails = textFollowsBlockBefore ? null : floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
   if (typeof floatDetails === "string") return floatDetails;

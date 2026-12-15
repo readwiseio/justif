@@ -433,6 +433,36 @@ test("a paragraph's block ::before that a later rule positions restores native l
   expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
 });
 
+test("a floated ::first-letter on a paragraph's block ::before with text stays native", async ({
+  page,
+}) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const content of ["'Chapter One'", "'\\2766'"]) {
+      const host = document.createElement("div");
+      host.id = `first-letter-on-before-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p::first-letter { float: left; font-size: 3em; line-height: 1 } #${host.id} p::before { content: ${content}; display: block; text-align: center }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({ content, reason, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason, result.content).toContain("::first-letter");
+    expect(result.enhanced, result.content).toBe(false);
+  }
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

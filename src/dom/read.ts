@@ -43,7 +43,7 @@ import {
 } from "./float-geometry.js";
 import { fragmentBoxesOf } from "./geometry.js";
 import { ctxFontOf, type FontSpec, fontSpecOf } from "./measure.js";
-import type { ScanBatch } from "./scan-batch.js";
+import { mayHaveFirstLetterRule, type ScanBatch } from "./scan-batch.js";
 
 /** A font actually used by text inside an opaque atomic object. The object
  * remains opaque to line breaking; this is only enough information to await
@@ -1042,12 +1042,15 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   const keptGenerated: Array<"before" | "after"> = [];
   // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
   let textFollowsBlockBefore = false;
+  let blockBeforeHasText = false;
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
-      textFollowsBlockBefore ||=
-        side === "before" && style.position !== "absolute" && style.position !== "fixed";
+      if (side === "before" && style.position !== "absolute" && style.position !== "fixed") {
+        textFollowsBlockBefore = true;
+        blockBeforeHasText = style.content !== '""';
+      }
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -1333,6 +1336,14 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return "unsupported generated text direction or script";
   }
 
+  // A floated ::first-letter lands on the block ::before's text and still reaches down beside the paragraph's
+  if (
+    blockBeforeHasText &&
+    mayHaveFirstLetterRule(p, batch) &&
+    view.getComputedStyle(p, "::first-letter").float !== "none"
+  ) {
+    return "floated ::first-letter on the paragraph's block ::before";
+  }
   const floatDetails = textFollowsBlockBefore
     ? null
     : floatDetailsOf(
