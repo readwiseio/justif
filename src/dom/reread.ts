@@ -29,6 +29,7 @@ import {
   restoreManagedOutput,
   states,
 } from "./paragraph-state.js";
+import { hidesParagraphGenerated, keepsParagraphGenerated } from "./generated-content.js";
 import {
   holdsSizingImage,
   paragraphStyleKey,
@@ -46,7 +47,18 @@ import {
  */
 export function styleKeyNow(p: HTMLElement): string {
   const style = getComputedStyle(p);
-  return `${paragraphStyleKey(style)} ${style.textIndent}`;
+  return `${paragraphStyleKey(style)} ${style.textIndent} ${keptGeneratedKey(p)}`;
+}
+
+// A kept ::before takes the text's indent and ::first-letter, so hiding or moving one needs a re-read
+export function keptGeneratedKey(p: HTMLElement): string {
+  return (["before", "after"] as const)
+    .map((side) => {
+      const style = getComputedStyle(p, `::${side}`);
+      if (!keepsParagraphGenerated(style, side)) return hidesParagraphGenerated(style) ? "h" : "-";
+      return style.position === "absolute" || style.position === "fixed" ? "p" : "f";
+    })
+    .join("");
 }
 
 /**

@@ -119,3 +119,27 @@ export function readGeneratedText(
     style: GENERATED_STYLE_PROPERTIES.map((property) => style.getPropertyValue(property)),
   };
 }
+
+/** A paragraph's own pseudo-element that justif leaves to the author's rule:
+ * an empty box that never shares a line with the text. */
+export function keepsParagraphGenerated(
+  style: CSSStyleDeclaration,
+  side: "before" | "after",
+): boolean {
+  if (style.display === "none" || style.content !== '""') return false;
+  if (style.position === "absolute" || style.position === "fixed") return side === "before";
+  return (
+    style.float === "none" &&
+    !style.display.startsWith("inline") &&
+    style.display !== "contents" &&
+    style.display !== "ruby"
+  );
+}
+
+/** A paragraph's own pseudo-element the author has switched off: hidden with
+ * content, or given a box with no content. Watched, so showing it re-reads. */
+export function hidesParagraphGenerated(style: CSSStyleDeclaration): boolean {
+  const noContent = style.content === "none" || style.content === "normal";
+  if (style.display === "none") return !noContent;
+  return noContent && !style.display.startsWith("inline") && style.display !== "contents";
+}

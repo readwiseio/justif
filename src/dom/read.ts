@@ -29,11 +29,15 @@
 import { textMakesBox } from "../core/text-scan.js";
 import {
   OUT_OF_FLOW,
+  hidesParagraphGenerated,
+  keepsParagraphGenerated,
   readGeneratedText,
   type GeneratedSnapshot,
   type GeneratedText,
 } from "./generated-content.js";
 import {
+  FIRST_LETTER_INITIAL_VALUES,
+  FIRST_LETTER_METRIC_PROPERTIES,
   type FirstLetterFloatIntrusion,
   type FloatIntrusion,
   floatDetailsOf,
@@ -249,11 +253,35 @@ export interface HardBreak {
   afterRun: number;
 }
 
+/** What a ::first-line rule can paint, which WebKit carries onto a set paragraph's first line. */
+const FIRST_LINE_PAINT_PROPERTIES = [
+  "color",
+  "text-shadow",
+  "text-emphasis-style",
+  "text-emphasis-color",
+  "-webkit-text-fill-color",
+  "-webkit-text-stroke-width",
+  "-webkit-text-stroke-color",
+] as const;
+
+/** Paint a ::first-line rule can set that is not inherited, so it is compared with its initial value. */
+const FIRST_LINE_INITIAL_PAINT = [
+  ["background-color", "rgba(0, 0, 0, 0)"],
+  ["background-image", "none"],
+  ["text-decoration-line", "none"],
+] as const;
+
 export interface ParagraphScan {
   runs: StyledRun[];
   hardBreaks: HardBreak[];
   /** Scan-time pseudo state for each reconstructable inline element. */
   generated: ReadonlyMap<Element, readonly [GeneratedSnapshot, GeneratedSnapshot]>;
+  /** The paragraph's own pseudo-elements that sit on lines of their own, left to the author's rule. */
+  keptGenerated: readonly ("before" | "after")[];
+  /** The paragraph's own pseudo-elements the author has switched off, watched so showing one re-reads. */
+  hiddenGenerated: readonly ("before" | "after")[];
+  /** Whether a kept ::before is in flow, taking the paragraph's text-indent and ::first-letter. */
+  textFollowsBlockBefore: boolean;
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1034,9 +1062,27 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   };
 
   const baseSpec = indexSpec(cs, p);
-  for (const pseudo of ["::before", "::after"]) {
-    const generated = readGeneratedText(view.getComputedStyle(p, pseudo), cs, indexSpec);
-    if (generated !== null) return `generated content on the paragraph ${pseudo}`;
+  const keptGenerated: Array<"before" | "after"> = [];
+  const hiddenGenerated: Array<"before" | "after"> = [];
+  // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
+  let textFollowsBlockBefore = false;
+  let keptAfterInFlow = false;
+  for (const side of ["before", "after"] as const) {
+    const style = view.getComputedStyle(p, `::${side}`);
+    const positioned = style.position === "absolute" || style.position === "fixed";
+    if (keepsParagraphGenerated(style, side)) {
+      keptGenerated.push(side);
+      if (side === "before" && !positioned) textFollowsBlockBefore = true;
+      if (side === "after" && !positioned) keptAfterInFlow = true;
+      continue;
+    }
+    if (hidesParagraphGenerated(style)) {
+      hiddenGenerated.push(side);
+      continue;
+    }
+    if (readGeneratedText(style, cs, indexSpec) !== null) {
+      return `generated content on the paragraph ::${side}`;
+    }
   }
 
   const runs: StyledRun[] = [];
@@ -1317,13 +1363,38 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return "unsupported generated text direction or script";
   }
 
-  const floatDetails = floatDetailsOf(
-    p,
-    elementFloat === null ? text : (p.textContent ?? ""),
-    cs,
-    fragments.rects.length,
-    batch,
-  );
+  // ::first-line styles the block ::before's line natively, but WebKit styles the set text's first line too
+  if (textFollowsBlockBefore) {
+    const firstLine = view.getComputedStyle(p, "::first-line");
+    if (
+      FIRST_LETTER_METRIC_PROPERTIES.some(
+        (property) =>
+          firstLine.getPropertyValue(property) !==
+          (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property)),
+      ) ||
+      FIRST_LINE_PAINT_PROPERTIES.some(
+        (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
+      ) ||
+      FIRST_LINE_INITIAL_PAINT.some(
+        ([property, initial]) => firstLine.getPropertyValue(property) !== initial,
+      )
+    ) {
+      return "::first-line styling after the paragraph's block ::before";
+    }
+  }
+  // The float geometry starts at the paragraph's content top, which a block ::before pushes the float below
+  if (textFollowsBlockBefore && elementFloat !== null) {
+    return "leading floated element after the paragraph's block ::before";
+  }
+  const floatDetails = textFollowsBlockBefore
+    ? null
+    : floatDetailsOf(
+        p,
+        elementFloat === null ? text : (p.textContent ?? ""),
+        cs,
+        fragments.rects.length,
+        batch,
+      );
   // The measurement failure comes first: a `floatDetailsOf` string is a
   // reason of its own, and reporting it as a conflict with the element float
   // would send the author after a ::first-letter that never measured.
@@ -1359,8 +1430,17 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const contentWidth = fragments.contentWidth;
 
-  const indent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
-  if (typeof indent === "string") return indent;
+  const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  if (typeof authorIndent === "string") return authorIndent;
+  // `each-line` still indents the text after a block ::before in WebKit
+  if (
+    textFollowsBlockBefore &&
+    /each-line/.test(cs.textIndent) &&
+    (authorIndent.px !== 0 || authorIndent.pct !== null)
+  ) {
+    return `text-indent: ${cs.textIndent} after a block ::before`;
+  }
+  const indent = textFollowsBlockBefore ? { px: 0, pct: null } : authorIndent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
 
@@ -1371,13 +1451,18 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     containIntrinsicHeight?: string;
   };
   const cis = styles.containIntrinsicBlockSize ?? styles.containIntrinsicHeight ?? "";
+  // The placeholder counts lines only, so a kept in-flow pseudo-element's height would be missing from it
+  const keptInFlow = textFollowsBlockBefore || keptAfterInFlow;
   const pinIntrinsicSize =
-    (styles.contentVisibility ?? "") === "auto" || (cis !== "" && cis !== "none");
+    !keptInFlow && ((styles.contentVisibility ?? "") === "auto" || (cis !== "" && cis !== "none"));
 
   return {
     runs,
     hardBreaks,
     generated: generatedByElement,
+    keptGenerated,
+    hiddenGenerated,
+    textFollowsBlockBefore,
     specs,
     baseSpec,
     contentWidth,

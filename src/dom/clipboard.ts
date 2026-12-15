@@ -236,6 +236,8 @@ function restoreCloneAttributes(copy: Element, source: Element): void {
 function restoreParagraphAttributes(copy: Element, live: HTMLElement): void {
   copy.removeAttribute("data-justif");
   copy.removeAttribute("data-justif-dropcap");
+  copy.removeAttribute("data-justif-keep-before");
+  copy.removeAttribute("data-justif-keep-after");
   if (copy.classList.contains(NO_TRANSITION_CLASS)) {
     copy.classList.remove(NO_TRANSITION_CLASS);
     if (copy.classList.length === 0) copy.removeAttribute("class");
@@ -440,6 +442,8 @@ function cleanSelection(
       for (const copy of frag.querySelectorAll("[data-justif]")) {
         copy.removeAttribute("data-justif");
         copy.removeAttribute("data-justif-dropcap");
+        copy.removeAttribute("data-justif-keep-before");
+        copy.removeAttribute("data-justif-keep-after");
       }
     }
     removeGeneratedMetadata(frag);

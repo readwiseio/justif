@@ -102,7 +102,8 @@ const SHEET_TEXT =
   '.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}' +
   '.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}' +
   '.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}' +
-  "[data-justif]::before,[data-justif]::after{content:none!important}" +
+  "[data-justif]:not([data-justif-keep-before])::before," +
+  "[data-justif]:not([data-justif-keep-after])::after{content:none!important}" +
   ".justif-generated-before-none::before{content:none!important}" +
   ".justif-generated-after-none::after{content:none!important}" +
   GENERATED_RESET_RULE +

@@ -24,7 +24,12 @@
  */
 
 import { describeError } from "../core/errors.js";
-import { GENERATED_STYLE_PROPERTIES, OUT_OF_FLOW } from "./generated-content.js";
+import {
+  GENERATED_STYLE_PROPERTIES,
+  OUT_OF_FLOW,
+  hidesParagraphGenerated,
+  keepsParagraphGenerated,
+} from "./generated-content.js";
 import {
   FRAGMENT_WIDTH_TOLERANCE_PX,
   type FragmentBoxes,
@@ -553,6 +558,21 @@ export function measureCorrections(
           }
         }
         if (generatedChanged) break;
+      }
+      for (const side of ["before", "after"] as const) {
+        const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
+        if (kept === null) continue;
+        const style = doc.defaultView!.getComputedStyle(paragraph, `::${side}`);
+        const positioned = style.position === "absolute" || style.position === "fixed";
+        const inFlow = side === "before" && !positioned;
+        // the text's indent and ::first-letter were laid out for what the pseudo-element was then
+        const changed =
+          kept === "hidden"
+            ? !hidesParagraphGenerated(style)
+            : !keepsParagraphGenerated(style, side) || (kept === "in-flow") !== inFlow;
+        if (changed) {
+          generatedChanged = true;
+        }
       }
       if (generatedChanged) {
         outcomes.push({ status: "invalid", reason: "generated content changed after enhancement" });

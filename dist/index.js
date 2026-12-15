@@ -880,6 +880,16 @@ function readGeneratedText(style, parent, indexSpec) {
     style: GENERATED_STYLE_PROPERTIES.map(property => style.getPropertyValue(property))
   };
 }
+function keepsParagraphGenerated(style, side) {
+  if (style.display === "none" || style.content !== '""') return false;
+  if (style.position === "absolute" || style.position === "fixed") return side === "before";
+  return style.float === "none" && !style.display.startsWith("inline") && style.display !== "contents" && style.display !== "ruby";
+}
+function hidesParagraphGenerated(style) {
+  const noContent = style.content === "none" || style.content === "normal";
+  if (style.display === "none") return !noContent;
+  return noContent && !style.display.startsWith("inline") && style.display !== "contents";
+}
 
 // src/dom/geometry.ts
 var FRAGMENT_WIDTH_TOLERANCE_PX = 0.5;
@@ -1584,6 +1594,8 @@ function clearAtomicRendered(scan) {
     if (run.atomic !== void 0) run.atomic.rendered = null;
   }
 }
+var FIRST_LINE_PAINT_PROPERTIES = ["color", "text-shadow", "text-emphasis-style", "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color"];
+var FIRST_LINE_INITIAL_PAINT = [["background-color", "rgba(0, 0, 0, 0)"], ["background-image", "none"], ["text-decoration-line", "none"]];
 function paragraphStyleKey(style) {
   const spec = fontSpecOf(style);
   return [
@@ -1891,9 +1903,26 @@ function readParagraph(p, batch) {
     return specs.length - 1;
   };
   const baseSpec = indexSpec(cs, p);
-  for (const pseudo of ["::before", "::after"]) {
-    const generated = readGeneratedText(view.getComputedStyle(p, pseudo), cs, indexSpec);
-    if (generated !== null) return `generated content on the paragraph ${pseudo}`;
+  const keptGenerated = [];
+  const hiddenGenerated = [];
+  let textFollowsBlockBefore = false;
+  let keptAfterInFlow = false;
+  for (const side of ["before", "after"]) {
+    const style = view.getComputedStyle(p, `::${side}`);
+    const positioned = style.position === "absolute" || style.position === "fixed";
+    if (keepsParagraphGenerated(style, side)) {
+      keptGenerated.push(side);
+      if (side === "before" && !positioned) textFollowsBlockBefore = true;
+      if (side === "after" && !positioned) keptAfterInFlow = true;
+      continue;
+    }
+    if (hidesParagraphGenerated(style)) {
+      hiddenGenerated.push(side);
+      continue;
+    }
+    if (readGeneratedText(style, cs, indexSpec) !== null) {
+      return `generated content on the paragraph ::${side}`;
+    }
   }
   const runs = [];
   const hardBreaks = [];
@@ -2063,7 +2092,20 @@ function readParagraph(p, batch) {
   if (textWithGenerated !== text && !textSupported(textWithGenerated, direction)) {
     return "unsupported generated text direction or script";
   }
-  const floatDetails = floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
+  if (textFollowsBlockBefore) {
+    const firstLine = view.getComputedStyle(p, "::first-line");
+    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== (FIRST_LETTER_INITIAL_VALUES[property] ?? cs.getPropertyValue(property))) || FIRST_LINE_PAINT_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property)) || FIRST_LINE_INITIAL_PAINT.some(_ref9 => {
+      let property = _ref9[0],
+        initial = _ref9[1];
+      return firstLine.getPropertyValue(property) !== initial;
+    })) {
+      return "::first-line styling after the paragraph's block ::before";
+    }
+  }
+  if (textFollowsBlockBefore && elementFloat !== null) {
+    return "leading floated element after the paragraph's block ::before";
+  }
+  const floatDetails = textFollowsBlockBefore ? null : floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
   if (typeof floatDetails === "string") return floatDetails;
   if (fragments.scale !== 1 && (elementFloat !== null || floatDetails !== null)) {
     return "float in a scaled or zoomed paragraph";
@@ -2092,18 +2134,29 @@ function readParagraph(p, batch) {
     }
   }
   const contentWidth = fragments.contentWidth;
-  const indent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
-  if (typeof indent === "string") return indent;
+  const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  if (typeof authorIndent === "string") return authorIndent;
+  if (textFollowsBlockBefore && /each-line/.test(cs.textIndent) && (authorIndent.px !== 0 || authorIndent.pct !== null)) {
+    return `text-indent: ${cs.textIndent} after a block ::before`;
+  }
+  const indent = textFollowsBlockBefore ? {
+    px: 0,
+    pct: null
+  } : authorIndent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
   const lineHeightPx = parseFloat(cs.lineHeight);
   const styles = cs;
   const cis = styles.containIntrinsicBlockSize ?? styles.containIntrinsicHeight ?? "";
-  const pinIntrinsicSize = (styles.contentVisibility ?? "") === "auto" || cis !== "" && cis !== "none";
+  const keptInFlow = textFollowsBlockBefore || keptAfterInFlow;
+  const pinIntrinsicSize = !keptInFlow && ((styles.contentVisibility ?? "") === "auto" || cis !== "" && cis !== "none");
   return {
     runs,
     hardBreaks,
     generated: generatedByElement,
+    keptGenerated,
+    hiddenGenerated,
+    textFollowsBlockBefore,
     specs,
     baseSpec,
     contentWidth,
@@ -2138,9 +2191,9 @@ function restoreStyleAttribute(el, style) {
 }
 var TEXT_AUTOSIZING_DECLARATIONS = [["-webkit-text-size-adjust", "100%"], ["text-size-adjust", "100%"]];
 function disableTextAutosizing(el) {
-  for (const _ref9 of TEXT_AUTOSIZING_DECLARATIONS) {
-    const property = _ref9[0];
-    const value = _ref9[1];
+  for (const _ref0 of TEXT_AUTOSIZING_DECLARATIONS) {
+    const property = _ref0[0];
+    const value = _ref0[1];
     el.style.setProperty(property, value, "important");
   }
 }
@@ -2155,8 +2208,8 @@ function suppressAutosizingForScan(paragraphs) {
       el,
       style,
       // No attribute, no inline declarations to put back.
-      author: style === null ? null : TEXT_AUTOSIZING_DECLARATIONS.map(_ref0 => {
-        let property = _ref0[0];
+      author: style === null ? null : TEXT_AUTOSIZING_DECLARATIONS.map(_ref1 => {
+        let property = _ref1[0];
         return [el.style.getPropertyValue(property), el.style.getPropertyPriority(property)];
       })
     });
@@ -2170,15 +2223,15 @@ function suppressAutosizingForScan(paragraphs) {
     }
   }
   return () => {
-    for (const _ref1 of saved) {
-      const el = _ref1.el;
-      const style = _ref1.style;
-      const author = _ref1.author;
+    for (const _ref10 of saved) {
+      const el = _ref10.el;
+      const style = _ref10.style;
+      const author = _ref10.author;
       if (author !== null) {
-        for (const _ref10 of TEXT_AUTOSIZING_DECLARATIONS.entries()) {
-          const index = _ref10[0];
-          var _ref10$ = _ref10[1];
-          const property = _ref10$[0];
+        for (const _ref11 of TEXT_AUTOSIZING_DECLARATIONS.entries()) {
+          const index = _ref11[0];
+          var _ref11$ = _ref11[1];
+          const property = _ref11$[0];
           const _author$index = author[index],
             value = _author$index[0],
             priority = _author$index[1];
@@ -2201,18 +2254,18 @@ function maskAuthorStyles(p, state, declarations, priority) {
   if (priority === void 0) {
     priority = "";
   }
-  const authored = declarations.map(_ref11 => {
-    let property = _ref11[0];
+  const authored = declarations.map(_ref12 => {
+    let property = _ref12[0];
     return {
       author: p.style.getPropertyValue(property),
       authorPriority: p.style.getPropertyPriority(property)
     };
   });
-  for (const _ref12 of declarations.entries()) {
-    const index = _ref12[0];
-    var _ref12$ = _ref12[1];
-    const property = _ref12$[0];
-    const value = _ref12$[1];
+  for (const _ref13 of declarations.entries()) {
+    const index = _ref13[0];
+    var _ref13$ = _ref13[1];
+    const property = _ref13$[0];
+    const value = _ref13$[1];
     const existing = state.masked.find(mask => mask.property === property);
     if (existing === void 0) {
       state.masked.push({
@@ -2301,6 +2354,8 @@ function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
   p.removeAttribute("data-justif-dropcap");
+  p.removeAttribute("data-justif-keep-before");
+  p.removeAttribute("data-justif-keep-after");
   state.lastPatch = "";
   state.enhanced = false;
   state.renderedFloat = null;
@@ -2319,6 +2374,11 @@ function beginEnhancement(p, state) {
   if (state.scan.floatIntrusion?.kind === "first-letter") {
     p.setAttribute("data-justif-dropcap", "");
   }
+  for (const side of state.scan.keptGenerated) {
+    const inFlow2 = side === "before" && state.scan.textFollowsBlockBefore;
+    p.setAttribute(`data-justif-keep-${side}`, inFlow2 ? "in-flow" : "");
+  }
+  for (const side of state.scan.hiddenGenerated) p.setAttribute(`data-justif-keep-${side}`, "hidden");
   maskAuthorStyles(p, state, TEXT_AUTOSIZING_DECLARATIONS, "important");
   maskAuthorStyle(p, state, "text-align", state.scan.direction === "rtl" ? "right" : "left");
   if (state.scan.justifyAll) {
@@ -2375,7 +2435,7 @@ var SHEET_TEXT =
 // one closer in — `!important`, or a nested inline the segments are cloned
 // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
 // in those cases; Chromium consults the block container and ignores it.
-'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]::before,[data-justif]::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break::after{content:"\u200B"}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:"\u200B" / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
+'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break::after{content:"\u200B"}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:"\u200B" / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
 var rootSheets = /* @__PURE__ */new WeakMap();
 function sheetInForce(root, sheet) {
   return "replaceSync" in sheet ? root.adoptedStyleSheets.includes(sheet) : sheet.isConnected && sheet.getRootNode() === root;
@@ -2668,8 +2728,8 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   let floatSource = null;
   const segments = contents.filter(content => !("kind" in content));
   const floatBaseStyle = new Map(segments.find(segment => segment.floatedStyle !== void 0)?.floatedStyle ?? []);
-  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref13 => {
-    let property = _ref13[0];
+  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref14 => {
+    let property = _ref14[0];
     return property;
   })));
   let lastWasHardBreak = false;
@@ -2736,9 +2796,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
         floatSource = doc.createElement("span");
         floatSource.className = "justif-float-source";
         disableTextAutosizing(floatSource);
-        for (const _ref14 of segment.floatedStyle ?? []) {
-          const property = _ref14[0];
-          const value = _ref14[1];
+        for (const _ref15 of segment.floatedStyle ?? []) {
+          const property = _ref15[0];
+          const value = _ref15[1];
           floatSource.style.setProperty(property, value);
         }
         container.append(floatSource);
@@ -2763,9 +2823,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       disableTextAutosizing(el2);
       const clone = segment.atomic.box.source.cloneNode(true);
       noteClone(clone, segment.atomic.box.source);
-      for (const _ref15 of segment.atomic.box.style) {
-        const property = _ref15[0];
-        const value = _ref15[1];
+      for (const _ref16 of segment.atomic.box.style) {
+        const property = _ref16[0];
+        const value = _ref16[1];
         clone.style?.setProperty(property, value);
       }
       atomicBindings.push({
@@ -2857,9 +2917,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   }
   if (heldSelection !== null) restoreSelection(p, heldSelection);
   if (heldFocus !== null) restoreFocus(heldFocus, focusClone);
-  for (const _ref16 of atomicBindings) {
-    const box = _ref16.box;
-    const clone = _ref16.clone;
+  for (const _ref17 of atomicBindings) {
+    const box = _ref17.box;
+    const clone = _ref17.clone;
     box.rendered = clone;
   }
   return {
@@ -2988,6 +3048,8 @@ function restoreCloneAttributes(copy, source) {
 function restoreParagraphAttributes(copy, live) {
   copy.removeAttribute("data-justif");
   copy.removeAttribute("data-justif-dropcap");
+  copy.removeAttribute("data-justif-keep-before");
+  copy.removeAttribute("data-justif-keep-after");
   if (copy.classList.contains(NO_TRANSITION_CLASS)) {
     copy.classList.remove(NO_TRANSITION_CLASS);
     if (copy.classList.length === 0) copy.removeAttribute("class");
@@ -3062,9 +3124,9 @@ function cleanSelection(sel, native, fallbackPlain) {
   const managed = /* @__PURE__ */new Set();
   let authorNbsp = false;
   for (const participant of clipboardParticipants) {
-    for (const _ref17 of participant.enhanced()) {
-      const p = _ref17[0];
-      const scan = _ref17[1];
+    for (const _ref18 of participant.enhanced()) {
+      const p = _ref18[0];
+      const scan = _ref18[1];
       if (!sel.containsNode(p, true)) continue;
       managed.add(p);
       if (scan.authorHasNbsp) authorNbsp = true;
@@ -3122,17 +3184,17 @@ function cleanSelection(sel, native, fallbackPlain) {
     removeVoidJoints(frag);
     if (owner !== null || pairs === null) cleanTextIn(frag);else {
       const managedCopies = /* @__PURE__ */new Set();
-      for (const _ref18 of pairs) {
-        const copy = _ref18[0];
-        const live = _ref18[1];
+      for (const _ref19 of pairs) {
+        const copy = _ref19[0];
+        const live = _ref19[1];
         if (managed.has(live)) managedCopies.add(copy);
       }
       cleanTextIn(frag, text => managedAncestor(text, managedCopies) !== null);
     }
     if (pairs !== null) {
-      for (const _ref19 of pairs) {
-        const copy = _ref19[0];
-        const live = _ref19[1];
+      for (const _ref20 of pairs) {
+        const copy = _ref20[0];
+        const live = _ref20[1];
         const source = cloneSources.get(live);
         if (source !== void 0) restoreCloneAttributes(copy, source);else if (managed.has(live)) restoreParagraphAttributes(copy, live);
       }
@@ -3140,6 +3202,8 @@ function cleanSelection(sel, native, fallbackPlain) {
       for (const copy of frag.querySelectorAll("[data-justif]")) {
         copy.removeAttribute("data-justif");
         copy.removeAttribute("data-justif-dropcap");
+        copy.removeAttribute("data-justif-keep-before");
+        copy.removeAttribute("data-justif-keep-after");
       }
     }
     removeGeneratedMetadata(frag);
@@ -3232,9 +3296,9 @@ function fragmentForLine(rects, lineRect, rtl) {
   return best;
 }
 function foreignMutated(entries) {
-  return entries.some(_ref20 => {
-    let el = _ref20.el,
-      seg = _ref20.seg;
+  return entries.some(_ref21 => {
+    let el = _ref21.el,
+      seg = _ref21.seg;
     if (seg === null) return false;
     if (seg.atomic !== void 0) {
       let elements = 0;
@@ -3455,9 +3519,9 @@ function measureCorrections(pending, detailed) {
         continue;
       }
       let generatedChanged = false;
-      for (const _ref21 of generatedOwners) {
-        const clone = _ref21.clone;
-        const snapshots = _ref21.snapshots;
+      for (const _ref22 of generatedOwners) {
+        const clone = _ref22.clone;
+        const snapshots = _ref22.snapshots;
         for (let side = 0; side < 2; side++) {
           const actual = doc.defaultView.getComputedStyle(clone, side === 0 ? "::before" : "::after");
           const snapshot = snapshots[side];
@@ -3477,6 +3541,17 @@ function measureCorrections(pending, detailed) {
           }
         }
         if (generatedChanged) break;
+      }
+      for (const side of ["before", "after"]) {
+        const kept = paragraph.getAttribute(`data-justif-keep-${side}`);
+        if (kept === null) continue;
+        const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
+        const positioned = style.position === "absolute" || style.position === "fixed";
+        const inFlow2 = side === "before" && !positioned;
+        const changed = kept === "hidden" ? !hidesParagraphGenerated(style) : !keepsParagraphGenerated(style, side) || kept === "in-flow" !== inFlow2;
+        if (changed) {
+          generatedChanged = true;
+        }
       }
       if (generatedChanged) {
         outcomes.push({
@@ -3523,8 +3598,8 @@ function measureCorrections(pending, detailed) {
         if (entries.length === 0) continue;
         if (foreignMutated(entries)) {
           if (!sawInk) {
-            sawInk = entries.some(_ref22 => {
-              let el = _ref22.el;
+            sawInk = entries.some(_ref23 => {
+              let el = _ref23.el;
               return el.getBoundingClientRect().width > 0;
             });
           }
@@ -3858,8 +3933,8 @@ function createDrain(host) {
     const width = root.clientWidth || window.innerWidth;
     const height = root.clientHeight || window.innerHeight;
     const margin = width / 2;
-    for (const _ref23 of batch) {
-      const p = _ref23.p;
+    for (const _ref24 of batch) {
+      const p = _ref24.p;
       const r = p.getBoundingClientRect();
       if (r.bottom >= -margin && r.top <= height + margin && r.right >= -margin && r.left <= width + margin) {
         nearViewport.add(p);
@@ -3946,9 +4021,9 @@ function createDrain(host) {
         }
         if (top < entry.top) entry.above = p;else entry.below ?? (entry.below = p);
       }
-      for (const _ref24 of byScroller) {
-        const scroller = _ref24[0];
-        const entry = _ref24[1];
+      for (const _ref25 of byScroller) {
+        const scroller = _ref25[0];
+        const entry = _ref25[1];
         const anchor = entry.anchor ?? entry.above ?? entry.below;
         if (anchor === void 0) continue;
         anchors.push({
@@ -3989,14 +4064,14 @@ function createDrain(host) {
       }
     }
     if (wrote) {
-      const deltas = anchors.map(_ref25 => {
-        let scroller = _ref25.scroller,
-          anchor = _ref25.anchor,
-          offset = _ref25.offset;
+      const deltas = anchors.map(_ref26 => {
+        let scroller = _ref26.scroller,
+          anchor = _ref26.anchor,
+          offset = _ref26.offset;
         return anchor.getBoundingClientRect().top - scrollerTop(scroller) - offset;
       });
-      anchors.forEach((_ref26, i) => {
-        let scroller = _ref26.scroller;
+      anchors.forEach((_ref27, i) => {
+        let scroller = _ref27.scroller;
         if (Math.abs(deltas[i]) > 0.5) scroller.scrollBy(0, deltas[i]);
       });
     }
@@ -4042,9 +4117,9 @@ function createDrain(host) {
     }
   };
   const onWidths = widths => {
-    for (const _ref27 of widths) {
-      const el = _ref27[0];
-      const observed = _ref27[1];
+    for (const _ref28 of widths) {
+      const el = _ref28[0];
+      const observed = _ref28[1];
       const state = host.ownedState(el);
       if (state === void 0 || state.observedInline === observed) continue;
       state.observedInline = observed;
@@ -4153,9 +4228,9 @@ function createFloatTracking(host) {
   };
   const verifyElementFloats = batch => {
     let queued = false;
-    for (const _ref28 of batch) {
-      const p = _ref28.p;
-      const pending = _ref28.pending;
+    for (const _ref29 of batch) {
+      const p = _ref29.p;
+      const pending = _ref29.pending;
       const state = host.ownedState(p);
       const intrusion = state?.scan.floatIntrusion;
       if (state === void 0 || intrusion === null || intrusion === void 0) continue;
@@ -4226,15 +4301,15 @@ function createFloatTracking(host) {
       }] : [];
     });
     let changed = false;
-    for (const _ref29 of candidates) {
-      const p = _ref29.p;
-      const state = _ref29.state;
-      host.queues.drop(p);
-      if (restoreManagedOutput(p, state)) changed = true;
-    }
     for (const _ref30 of candidates) {
       const p = _ref30.p;
       const state = _ref30.state;
+      host.queues.drop(p);
+      if (restoreManagedOutput(p, state)) changed = true;
+    }
+    for (const _ref31 of candidates) {
+      const p = _ref31.p;
+      const state = _ref31.state;
       const next = floatIntrusionOf(p, state.scan.runs.map(run => run.text).join(""), state.scan.floatIntrusion ?? void 0);
       if (next === null) {
         declineRestored(p, "could not remeasure paragraph float after font change");
@@ -4420,8 +4495,8 @@ var unmeasured;
 function unmeasuredProtrusion() {
   if (unmeasured !== void 0) return unmeasured;
   const considered = new Set(opticalCandidates);
-  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref31 => {
-    let ch = _ref31[0];
+  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref32 => {
+    let ch = _ref32[0];
     return !considered.has(ch);
   }));
   return unmeasured;
@@ -4638,9 +4713,9 @@ function createMetricsPass(host) {
       spacing = _host$layout2.spacing,
       protrusionCtx = _host$layout2.protrusionCtx;
     collectDomMeasurements(() => {
-      for (const _ref32 of entries) {
-        const scan = _ref32.scan;
-        const specByKey = _ref32.specByKey;
+      for (const _ref33 of entries) {
+        const scan = _ref33.scan;
+        const specByKey = _ref33.specByKey;
         if (!scan.specs.some(requiresDomMeasurement)) continue;
         const known = domTextsByScan.get(scan);
         if (known !== void 0) {
@@ -5297,9 +5372,9 @@ function noteClosingDecor(ctx, runIndex) {
   }
 }
 function attachClosingDecorations(ctx) {
-  for (const _ref33 of ctx.lastSegForRun) {
-    const runIndex = _ref33[0];
-    const segIndex = _ref33[1];
+  for (const _ref34 of ctx.lastSegForRun) {
+    const runIndex = _ref34[0];
+    const segIndex = _ref34[1];
     const seg = ctx.segments[segIndex];
     const end = ctx.runEdges[runIndex].end;
     seg.decorPx = (seg.decorPx ?? 0) + end.advancePx;
@@ -5427,9 +5502,10 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
-    if (layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth)) {
+    const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
+    const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
+    if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);
-      const nativeIndent = nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0);
       if (!state.enhanced && nativeIndent === state.nativeIndent) {
         return {
           changed: false,
@@ -5486,7 +5562,14 @@ function createPatchPass(host) {
 // src/dom/reread.ts
 function styleKeyNow(p) {
   const style = getComputedStyle(p);
-  return `${paragraphStyleKey(style)} ${style.textIndent}`;
+  return `${paragraphStyleKey(style)} ${style.textIndent} ${keptGeneratedKey(p)}`;
+}
+function keptGeneratedKey(p) {
+  return ["before", "after"].map(side => {
+    const style = getComputedStyle(p, `::${side}`);
+    if (!keepsParagraphGenerated(style, side)) return hidesParagraphGenerated(style) ? "h" : "-";
+    return style.position === "absolute" || style.position === "fixed" ? "p" : "f";
+  }).join("");
 }
 function suppressTransitions(targets) {
   const unclassed = new Set(targets.filter(p => !p.hasAttribute("class")));
@@ -5520,12 +5603,12 @@ function createRereadPass(host) {
       // written this property since, so what computes IS their current value.
       mask => mask.inKey && p.style.getPropertyValue(mask.property) === mask.ours);
       if (lifting.length === 0) continue;
-      for (const _ref34 of lifting) {
-        const property = _ref34.property;
-        const ours = _ref34.ours;
-        const oursPriority = _ref34.oursPriority;
-        const author = _ref34.author;
-        const authorPriority = _ref34.authorPriority;
+      for (const _ref35 of lifting) {
+        const property = _ref35.property;
+        const ours = _ref35.ours;
+        const oursPriority = _ref35.oursPriority;
+        const author = _ref35.author;
+        const authorPriority = _ref35.authorPriority;
         if (author === "") p.style.removeProperty(property);else p.style.setProperty(property, author, authorPriority);
         undo.push(() => p.style.setProperty(property, ours, oursPriority));
       }
@@ -5736,9 +5819,9 @@ function collectFontProbes(scans, hyphenating) {
       if (hyphenating || run.text.includes("\xAD")) sampleFor(font).chars.add("-");
     }
   }
-  return [...fontSample].map(_ref35 => {
-    let font = _ref35[0],
-      s = _ref35[1];
+  return [...fontSample].map(_ref36 => {
+    let font = _ref36[0],
+      s = _ref36[1];
     return {
       font,
       sample: s.chars.size === 0 ? " " : [...s.chars].join(""),
@@ -5899,9 +5982,9 @@ function resolveOptions(options) {
   };
   const requestedProtrusion = options.protrusion;
   const protrusionOption = typeof requestedProtrusion === "boolean" || typeof requestedProtrusion === "object" && requestedProtrusion !== null ? requestedProtrusion : true;
-  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref36 => {
-    let character = _ref36[0],
-      codes = _ref36[1];
+  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref37 => {
+    let character = _ref37[0],
+      codes = _ref37[1];
     return [character, {
       ...codes
     }];
@@ -6013,9 +6096,9 @@ var reconcilingOthers = false;
 function clearFontCaches(unlessCurrentFor) {
   const now = fontSetNow();
   const last = fontsAtLastClear;
-  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref37, i) => {
-    let face = _ref37[0],
-      status = _ref37[1];
+  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref38, i) => {
+    let face = _ref38[0],
+      status = _ref38[1];
     return last[i][0] === face && last[i][1] === status;
   }) && probesMatchLastClear(unlessCurrentFor)) {
     return;
@@ -6302,9 +6385,9 @@ function justify(targets, options) {
       endScanBatch(scanBatch);
       restoreScanStyles();
     }
-    for (const _ref38 of pendingSkips.splice(0)) {
-      const p = _ref38.p;
-      const reason = _ref38.reason;
+    for (const _ref39 of pendingSkips.splice(0)) {
+      const p = _ref39.p;
+      const reason = _ref39.reason;
       emitSkip(p, reason);
     }
     commit(scannable);
