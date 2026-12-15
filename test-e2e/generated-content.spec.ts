@@ -121,7 +121,6 @@ test("unsupported generated content stays native with a reason", async ({ page }
       ["a::after", "content: counter(example)"],
       ["a::after", 'content: "two words"'],
       ["a::before", 'content: "X"; display: inline-block'],
-      ["a::before", 'content: "X"; position: absolute'],
       ["a::before", 'content: ""; background: red'],
       ["p::before", 'content: "X"'],
       ["a::after", 'content: "X"; margin-left: 3px'],
@@ -155,6 +154,59 @@ test("unsupported generated content stays native with a reason", async ({ page }
     expect(result.enhanced).toBe(false);
     expect(result.unchanged).toBe(true);
   }
+});
+
+test("a link whose ::before and ::after are positioned absolutely is set, and its copy keeps them as the author placed them", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "out-of-flow-generated";
+    host.innerHTML = `<style>
+      #out-of-flow-generated p { width: 400px; text-align: justify; font: 18px/1.5 Georgia, serif; }
+      #out-of-flow-generated a { position: relative; }
+      #out-of-flow-generated a::before, #out-of-flow-generated a::after { content: ""; position: absolute; z-index: -1; }
+      #out-of-flow-generated a::before { width: max(100%, 40px); height: max(100%, 40px); left: 50%; top: 50%; transform: translate(-50%, -50%); }
+      #out-of-flow-generated a::after { width: 12px; height: 20px; left: -2px; top: -2px; background: rgb(200, 200, 255); }
+    </style><p>${prose}<a href="#n1">1</a> ${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    const html = p.innerHTML;
+    const pseudoBoxes = () => {
+      const link = p.querySelector("a")!;
+      return (["::before", "::after"] as const).map((pseudo) => {
+        const style = getComputedStyle(link, pseudo);
+        return {
+          content: style.content,
+          position: style.position,
+          width: style.width,
+          height: style.height,
+          transform: style.transform,
+        };
+      });
+    };
+    const authored = pseudoBoxes();
+    let reason = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, why: string) => {
+        reason = why;
+      },
+    });
+    await controller.ready;
+    const set = {
+      enhanced: p.hasAttribute("data-justif"),
+      reason,
+      links: p.querySelectorAll("a").length,
+      boxes: pseudoBoxes(),
+    };
+    controller.destroy();
+    return { authored, set, restored: p.innerHTML === html };
+  }, prose);
+  expect(result.set.reason).toBe("");
+  expect(result.set.enhanced).toBe(true);
+  expect(result.set.links).toBe(1);
+  expect(result.set.boxes).toEqual(result.authored);
+  expect(result.restored).toBe(true);
 });
 
 test("single-character break opportunities are welded to their source text", async ({ page }) => {

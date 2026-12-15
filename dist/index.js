@@ -836,6 +836,7 @@ function measure(spec) {
 }
 
 // src/dom/generated-content.ts
+var OUT_OF_FLOW = /* @__PURE__ */Symbol("out-of-flow");
 var GENERATED_STYLE_PROPERTIES = ["content", "unicode-bidi", "white-space", "padding-left", "padding-right", "border-left-width", "border-left-style", "border-right-width", "border-right-style", "font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-variation-settings", "font-feature-settings", "font-variant-alternates", "font-variant-caps", "font-variant-east-asian", "font-variant-emoji", "font-variant-ligatures", "font-variant-numeric", "font-variant-position", "letter-spacing", "word-spacing", "line-height"];
 function contentString(value) {
   if (!/^"(?:[^"\\\n\r]|\\(?:[0-9a-fA-F]{1,6}\s?|[^\n\r]))*"$/.test(value)) {
@@ -852,7 +853,7 @@ function readGeneratedText(style, parent, indexSpec) {
     return null;
   }
   if (style.position === "absolute" || style.position === "fixed") {
-    return "unsupported generated layout";
+    return OUT_OF_FLOW;
   }
   const text = contentString(style.content);
   if (text === null) return "unsupported generated content";
@@ -2017,7 +2018,7 @@ function readParagraph(p, batch) {
           skip = "generated content on an empty inline element";
           return;
         }
-        if (generated.some(value => value !== null)) {
+        if (generated.some(value => typeof value === "object" && value !== null)) {
           const first = runs[before];
           const last = runs[runs.length - 1];
           if (first === void 0 || last === void 0 || runs.length === before || !textMakesBox(first.text) || !textMakesBox(last.text) || /^\s/.test(first.text) || /\s$/.test(last.text) || hardBreaks.some(br => br.ancestors.includes(el))) {
@@ -2354,6 +2355,7 @@ function terminalSplit(text) {
 var WRAP_SAFETY_PAD_PX = 1.5;
 
 // src/dom/write.ts
+var inFlow = snapshot => typeof snapshot === "object" && snapshot !== null;
 var CORRECTION_WINDOW_PX = -3;
 var FLOAT_WRAP_SPARE_PX = 0.25;
 var OBJECT_WRAP_SPARE_PX = 0.25;
@@ -2614,6 +2616,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     }
   };
   const pinGenerated = (clone, side, snapshot) => {
+    if (snapshot === OUT_OF_FLOW) return;
     if (snapshot === null) {
       clone.classList.add(`justif-generated-${side}-none`);
       return;
@@ -2630,7 +2633,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       const src = chain[depth];
       const snapshots = generated.get(src);
       const parent = containerAt(depth);
-      if (snapshots?.[0] !== null && snapshots?.[0] !== void 0) {
+      if (inFlow(snapshots?.[0])) {
         parent.append(generatedWeld());
       }
       const clone = src.cloneNode(false);
@@ -2647,7 +2650,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       stack.push({
         src,
         clone,
-        weldAfter: snapshots?.[1] != null
+        weldAfter: inFlow(snapshots?.[1])
       });
     }
     return containerAt(chain.length);
@@ -3454,7 +3457,12 @@ function measureCorrections(pending, detailed) {
         for (let side = 0; side < 2; side++) {
           const actual = doc.defaultView.getComputedStyle(clone, side === 0 ? "::before" : "::after");
           const snapshot = snapshots[side];
-          if (snapshot === null) {
+          if (snapshot === OUT_OF_FLOW) {
+            if (actual.position !== "absolute" && actual.position !== "fixed") {
+              generatedChanged = true;
+              break;
+            }
+          } else if (snapshot === null) {
             if (actual.content !== "none" && actual.content !== "normal") {
               generatedChanged = true;
               break;
