@@ -250,6 +250,17 @@ export interface HardBreak {
   afterRun: number;
 }
 
+const FIRST_LINE_METRICS = [
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "font-variant",
+  "letter-spacing",
+  "word-spacing",
+  "text-transform",
+] as const;
+
 export interface ParagraphScan {
   runs: StyledRun[];
   hardBreaks: HardBreak[];
@@ -1343,6 +1354,17 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return "unsupported generated text direction or script";
   }
 
+  // ::first-line styles the block ::before's line natively, but WebKit styles the set text's first line too
+  if (textFollowsBlockBefore) {
+    const firstLine = view.getComputedStyle(p, "::first-line");
+    if (
+      FIRST_LINE_METRICS.some(
+        (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
+      )
+    ) {
+      return "::first-line styling after the paragraph's block ::before";
+    }
+  }
   // The float geometry starts at the paragraph's content top, which a block ::before pushes the float below
   if (textFollowsBlockBefore && elementFloat !== null) {
     return "leading floated element after the paragraph's block ::before";

@@ -1591,6 +1591,7 @@ function clearAtomicRendered(scan) {
     if (run.atomic !== void 0) run.atomic.rendered = null;
   }
 }
+var FIRST_LINE_METRICS = ["font-family", "font-size", "font-style", "font-weight", "font-variant", "letter-spacing", "word-spacing", "text-transform"];
 function paragraphStyleKey(style) {
   const spec = fontSpecOf(style);
   return [
@@ -2086,6 +2087,12 @@ function readParagraph(p, batch) {
   const textWithGenerated = runs.map(run => [...(run.generatedStart ?? []).map(generated => generated.text), run.text, ...(run.generatedEnd ?? []).map(generated => generated.text)].join("")).join("");
   if (textWithGenerated !== text && !textSupported(textWithGenerated, direction)) {
     return "unsupported generated text direction or script";
+  }
+  if (textFollowsBlockBefore) {
+    const firstLine = view.getComputedStyle(p, "::first-line");
+    if (FIRST_LINE_METRICS.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property))) {
+      return "::first-line styling after the paragraph's block ::before";
+    }
   }
   if (textFollowsBlockBefore && elementFloat !== null) {
     return "leading floated element after the paragraph's block ::before";

@@ -593,6 +593,29 @@ test("a paragraph's block ::after that a later rule positions restores native la
   expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
 });
 
+test("::first-line styling after a paragraph's block ::before stays native", async ({ page }) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "first-line-after-block-before";
+    host.innerHTML = `<style>#first-line-after-block-before p::first-line { font-variant: small-caps; letter-spacing: 1px } #first-line-after-block-before p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    let reason = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, why: string) => {
+        reason = why;
+      },
+    });
+    await controller.ready;
+    const out = { reason, enhanced: p.hasAttribute("data-justif") };
+    controller.destroy();
+    host.remove();
+    return out;
+  }, prose);
+  expect(result.reason).toContain("::first-line");
+  expect(result.enhanced).toBe(false);
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];
