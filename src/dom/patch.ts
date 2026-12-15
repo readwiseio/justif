@@ -272,13 +272,16 @@ export function createPatchPass(host: PatchHost) {
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
 
-    if (
+    const oneLineNative =
       layout.visualLineCount === 1 &&
       state.scan.hardBreaks.length === 0 &&
-      oneLineStaysNative(layout, paragraphMinWidth)
-    ) {
+      oneLineStaysNative(layout, paragraphMinWidth);
+    const nativeIndent = oneLineNative
+      ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0)
+      : null;
+    // After a block ::before an inline text-indent would move the ::before, so a line that hangs is set instead
+    if (oneLineNative && !(state.scan.textFollowsBlockBefore && nativeIndent !== null)) {
       host.queues.drop(p);
-      const nativeIndent = nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0);
       // Avoid dismantling and rebuilding byte-identical native output. In
       // particular, restoreManagedOutput clears state.nativeIndent, so calling
       // it before this comparison made every resize tick look like a relayout

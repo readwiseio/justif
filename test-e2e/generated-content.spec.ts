@@ -317,7 +317,6 @@ test("text after a paragraph's block ::before is laid out as the browser does: n
     const cases = [
       { rule: "p { text-indent: 3em }", text: prose },
       { rule: "p::first-letter { float: left; font-size: 3em; line-height: 1 }", text: prose },
-      { rule: "p { text-indent: 2em }", text: "\u201cA short line.\u201d" },
     ];
     const out = [];
     for (const { rule, text } of cases) {
@@ -601,26 +600,67 @@ test("a paragraph's block ::after that a later rule positions restores native la
 });
 
 test("::first-line styling after a paragraph's block ::before stays native", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const rule of [
+      'font-feature-settings: "liga" 0',
+      "color: rgb(255, 0, 0)",
+      "text-decoration: underline",
+    ]) {
+      const host = document.createElement("div");
+      host.id = `first-line-after-block-before-${out.length}`;
+      host.innerHTML = `<style>#${host.id} p::first-line { ${rule} } #${host.id} p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({ rule, reason, enhanced: p.hasAttribute("data-justif") });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason, result.rule).toContain("::first-line");
+    expect(result.enhanced, result.rule).toBe(false);
+  }
+});
+
+test("after a paragraph's block ::before, an opening quote hangs alike on one line and on several", async ({
+  page,
+}) => {
   const result = await page.evaluate(async (prose) => {
     const host = document.createElement("div");
-    host.id = "first-line-after-block-before";
-    host.innerHTML = `<style>#first-line-after-block-before p::first-line { font-feature-settings: "liga" 0 } #first-line-after-block-before p::before { content: ''; display: block; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${prose}</p>`;
+    host.id = "quote-hang-after-block-before";
+    host.innerHTML = `<style>#quote-hang-after-block-before p { width: 400px; margin: 0; text-align: justify; font: 18px/1.5 Georgia, serif } #quote-hang-after-block-before p::before { content: ''; display: block; border-top: 1px solid }</style><p>\u201cA short line.\u201d</p><p>\u201c${prose}\u201d</p>`;
     document.body.append(host);
-    const p = host.querySelector("p")!;
-    let reason = "";
-    const controller = window.__justif.justify([p], {
-      onSkip: (_p: HTMLElement, why: string) => {
-        reason = why;
-      },
-    });
+    const [one, several] = Array.from(host.querySelectorAll("p"));
+    const controller = window.__justif.justify([one!, several!]);
     await controller.ready;
-    const out = { reason, enhanced: p.hasAttribute("data-justif") };
+    const quoteLeft = (p: HTMLElement) => {
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const node = walker.nextNode()!;
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.setEnd(node, 1);
+      return range.getBoundingClientRect().left - p.getBoundingClientRect().left;
+    };
+    const out = {
+      oneLine: quoteLeft(one!),
+      severalLines: quoteLeft(several!),
+      inlineIndents: [one!.style.textIndent, several!.style.textIndent],
+    };
     controller.destroy();
     host.remove();
     return out;
   }, prose);
-  expect(result.reason).toContain("::first-line");
-  expect(result.enhanced).toBe(false);
+  expect(Math.abs(result.oneLine - result.severalLines), JSON.stringify(result)).toBeLessThan(0.5);
+  expect(result.inlineIndents).toEqual(["", ""]);
 });
 
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {

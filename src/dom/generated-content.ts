@@ -120,13 +120,17 @@ export function readGeneratedText(
   };
 }
 
-/** A paragraph's own pseudo-element that never shares a line with its text:
- * a block, or one taken out of flow. The author's rule draws it as before. */
-export function generatedKeepsItsOwnLine(style: CSSStyleDeclaration): boolean {
-  if (style.display === "none" || style.content === "none" || style.content === "normal") {
-    return false;
-  }
-  if (style.position === "absolute" || style.position === "fixed") return true;
+/** A paragraph's own pseudo-element that justif leaves to the author's rule: an
+ * empty box that never shares a line with the text. Text in it would take the
+ * paragraph's ::first-letter and the styles justif writes on the paragraph, and
+ * a positioned ::after is drawn at the text's end, which the last line's end
+ * margin moves. */
+export function keepsParagraphGenerated(
+  style: CSSStyleDeclaration,
+  side: "before" | "after",
+): boolean {
+  if (style.display === "none" || style.content !== '""') return false;
+  if (style.position === "absolute" || style.position === "fixed") return side === "before";
   return (
     style.float === "none" &&
     !style.display.startsWith("inline") &&

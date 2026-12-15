@@ -29,7 +29,7 @@
 import { textMakesBox } from "../core/text-scan.js";
 import {
   OUT_OF_FLOW,
-  generatedKeepsItsOwnLine,
+  keepsParagraphGenerated,
   readGeneratedText,
   type GeneratedSnapshot,
   type GeneratedText,
@@ -250,6 +250,23 @@ export interface HardBreak {
   ancestors: readonly Element[];
   afterRun: number;
 }
+
+/** What a ::first-line rule can paint, which WebKit carries onto a set paragraph's first line. */
+const FIRST_LINE_PAINT_PROPERTIES = [
+  "color",
+  "background-color",
+  "background-image",
+  "text-decoration-line",
+  "text-decoration-color",
+  "text-decoration-style",
+  "text-decoration-thickness",
+  "text-shadow",
+  "text-emphasis-style",
+  "text-emphasis-color",
+  "-webkit-text-fill-color",
+  "-webkit-text-stroke-width",
+  "-webkit-text-stroke-color",
+] as const;
 
 export interface ParagraphScan {
   runs: StyledRun[];
@@ -1047,13 +1064,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
     const positioned = style.position === "absolute" || style.position === "fixed";
-    // Only an empty box is kept: text would take ::first-letter and the styles justif writes on the paragraph.
-    // A positioned ::after sits at the end of the text by default, which the last line's end margin moves
-    if (
-      generatedKeepsItsOwnLine(style) &&
-      style.content === '""' &&
-      !(side === "after" && positioned)
-    ) {
+    if (keepsParagraphGenerated(style, side)) {
       keptGenerated.push(side);
       if (side === "before" && !positioned) textFollowsBlockBefore = true;
       if (side === "after" && !positioned) keptAfterInFlow = true;
@@ -1346,7 +1357,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
     if (
-      FIRST_LETTER_METRIC_PROPERTIES.some(
+      [...FIRST_LETTER_METRIC_PROPERTIES, ...FIRST_LINE_PAINT_PROPERTIES].some(
         (property) => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property),
       )
     ) {

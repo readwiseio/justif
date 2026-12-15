@@ -880,11 +880,9 @@ function readGeneratedText(style, parent, indexSpec) {
     style: GENERATED_STYLE_PROPERTIES.map(property => style.getPropertyValue(property))
   };
 }
-function generatedKeepsItsOwnLine(style) {
-  if (style.display === "none" || style.content === "none" || style.content === "normal") {
-    return false;
-  }
-  if (style.position === "absolute" || style.position === "fixed") return true;
+function keepsParagraphGenerated(style, side) {
+  if (style.display === "none" || style.content !== '""') return false;
+  if (style.position === "absolute" || style.position === "fixed") return side === "before";
   return style.float === "none" && !style.display.startsWith("inline") && style.display !== "contents" && style.display !== "ruby";
 }
 
@@ -1591,6 +1589,7 @@ function clearAtomicRendered(scan) {
     if (run.atomic !== void 0) run.atomic.rendered = null;
   }
 }
+var FIRST_LINE_PAINT_PROPERTIES = ["color", "background-color", "background-image", "text-decoration-line", "text-decoration-color", "text-decoration-style", "text-decoration-thickness", "text-shadow", "text-emphasis-style", "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color"];
 function paragraphStyleKey(style) {
   const spec = fontSpecOf(style);
   return [
@@ -1904,7 +1903,7 @@ function readParagraph(p, batch) {
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
     const positioned = style.position === "absolute" || style.position === "fixed";
-    if (generatedKeepsItsOwnLine(style) && style.content === '""' && !(side === "after" && positioned)) {
+    if (keepsParagraphGenerated(style, side)) {
       keptGenerated.push(side);
       if (side === "before" && !positioned) textFollowsBlockBefore = true;
       if (side === "after" && !positioned) keptAfterInFlow = true;
@@ -2084,7 +2083,7 @@ function readParagraph(p, batch) {
   }
   if (textFollowsBlockBefore) {
     const firstLine = view.getComputedStyle(p, "::first-line");
-    if (FIRST_LETTER_METRIC_PROPERTIES.some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property))) {
+    if ([...FIRST_LETTER_METRIC_PROPERTIES, ...FIRST_LINE_PAINT_PROPERTIES].some(property => firstLine.getPropertyValue(property) !== cs.getPropertyValue(property))) {
       return "::first-line styling after the paragraph's block ::before";
     }
   }
@@ -2310,7 +2309,6 @@ function clearNativeHang(p, state) {
   return true;
 }
 function nativeHangIndent(state, hangPx) {
-  if (state.scan.textFollowsBlockBefore) return null;
   if (hangPx < state.scan.specs[state.scan.baseSpec].sizePx * 0.04) {
     return null;
   }
@@ -3533,7 +3531,7 @@ function measureCorrections(pending, detailed) {
         const style = doc.defaultView.getComputedStyle(paragraph, `::${side}`);
         const positioned = style.position === "absolute" || style.position === "fixed";
         const inFlow2 = side === "before" && !positioned;
-        if (!generatedKeepsItsOwnLine(style) || style.content !== '""' || side === "after" && positioned || kept === "in-flow" !== inFlow2) {
+        if (!keepsParagraphGenerated(style, side) || kept === "in-flow" !== inFlow2) {
           generatedChanged = true;
         }
       }
@@ -5486,9 +5484,10 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
-    if (layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth)) {
+    const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
+    const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
+    if (oneLineNative && !(state.scan.textFollowsBlockBefore && nativeIndent !== null)) {
       host.queues.drop(p);
-      const nativeIndent = nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0);
       if (!state.enhanced && nativeIndent === state.nativeIndent) {
         return {
           changed: false,
