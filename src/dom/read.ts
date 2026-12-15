@@ -45,6 +45,7 @@ import {
   firstLetterInnerStyle,
   leadingElementFloatOf,
 } from "./float-geometry.js";
+import { nonInlineBreakStartsALine } from "./break-probe.js";
 import { fragmentBoxesOf } from "./geometry.js";
 import { ctxFontOf, type FontSpec, fontSpecOf } from "./measure.js";
 import type { ScanBatch } from "./scan-batch.js";
@@ -1445,7 +1446,8 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     const hardBreak = hardBreaks[i]!;
     if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
     const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1]!.afterRun, hardBreak.afterRun);
-    if (!lineRuns.some(makesLineContent)) return "non-inline <br> that starts a line";
+    if (lineRuns.some(makesLineContent) || nonInlineBreakStartsALine(p.ownerDocument)) continue;
+    return "non-inline <br> that starts a line";
   }
 
   const contentWidth = fragments.contentWidth;

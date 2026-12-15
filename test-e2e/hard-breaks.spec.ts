@@ -277,7 +277,7 @@ test("a hard break with a non-inline display sets like a plain one", async ({ pa
   ]);
 });
 
-test("a non-inline hard break with nothing before it on its line stays native", async ({
+test("a non-inline hard break that starts a line is set only where it lays out like a plain one", async ({
   page,
 }) => {
   const result = await page.evaluate(async () => {
@@ -287,7 +287,7 @@ test("a non-inline hard break with nothing before it on its line stays native", 
       .br-dropcap::first-letter { float: left; font-size: 60px; line-height: 1; }
     `;
     document.head.append(style);
-    const make = (html: string, className = ""): HTMLParagraphElement => {
+    const make = (html: string, className: string): HTMLParagraphElement => {
       const p = document.createElement("p");
       p.className = className;
       p.style.cssText = "width:240px;line-height:24px;margin:0";
@@ -295,51 +295,49 @@ test("a non-inline hard break with nothing before it on its line stays native", 
       return p;
     };
     const B = "<br class='br-block'>";
-    const lineStarting = [
-      make(`Alpha beta${B}${B}gamma delta.`),
-      make(`Alpha beta${B}\n${B}\ngamma delta.`),
-      make(`${B}Alpha beta gamma.`),
-      make(`Alpha beta<br>${B}gamma delta.`),
-      make(`<i>Alpha beta${B}</i>${B}gamma delta.`),
-      make(`X${B}alpha beta gamma.`, "br-dropcap"),
+    const shapes: [html: string, className: string][] = [
+      [`Alpha beta${B}${B}gamma delta.`, ""],
+      [`Alpha beta${B}\n${B}\ngamma delta.`, ""],
+      [`${B}Alpha beta gamma.`, ""],
+      [`Alpha beta<br>${B}gamma delta.`, ""],
+      [`<i>Alpha beta${B}</i>${B}gamma delta.`, ""],
+      [`Stimmler's experiment is as follows:${B}${B}`, ""],
+      [`X${B}alpha beta gamma.`, "br-dropcap"],
     ];
-    const afterText = make(`Alpha beta${B}<br>gamma delta.`);
-    const afterTextPlain = make("Alpha beta<br><br>gamma delta.");
-    const afterDropcapText = make(`Xy${B}alpha beta gamma.`, "br-dropcap");
-    const all = [...lineStarting, afterText, afterTextPlain, afterDropcapText];
+    const pairs = shapes.map(([html, className]) => ({
+      block: make(html, className),
+      plain: make(html.replaceAll(B, "<br>"), className),
+    }));
+    const all = pairs.flatMap(({ block, plain }) => [block, plain]);
     document.getElementById("host")!.append(...all);
+    const native = new Map(all.map((p) => [p, p.getBoundingClientRect().height]));
     const skips = new Map<HTMLElement, string>();
     const ctl = window.__justif.justify(all, {
       lastLineMinWidth: 0,
       onSkip: (paragraph: HTMLElement, reason: string) => skips.set(paragraph, reason),
     } as object);
     await ctl.ready;
-    const output = {
-      lineStartingSkips: lineStarting.map((p) => skips.get(p)),
-      afterText: {
-        enhanced: afterText.hasAttribute("data-justif"),
-        lines: window.__justifLines(afterText).lines.length,
-        height: afterText.getBoundingClientRect().height,
-      },
-      afterTextPlain: {
-        enhanced: afterTextPlain.hasAttribute("data-justif"),
-        lines: window.__justifLines(afterTextPlain).lines.length,
-        height: afterTextPlain.getBoundingClientRect().height,
-      },
-      afterDropcapText: {
-        enhanced: afterDropcapText.hasAttribute("data-justif"),
-        skip: skips.get(afterDropcapText),
-      },
-    };
+    const set = (p: HTMLElement) => ({
+      enhanced: p.hasAttribute("data-justif"),
+      skip: skips.get(p),
+      lines: p.hasAttribute("data-justif") ? window.__justifLines(p).lines.length : 0,
+      height: p.getBoundingClientRect().height,
+    });
+    const output = pairs.map(({ block, plain }) => ({
+      laysOutLikePlain: Math.abs(native.get(block)! - native.get(plain)!) < 0.5,
+      block: set(block),
+      plain: set(plain),
+    }));
     ctl.destroy();
     style.remove();
     return output;
   });
 
-  expect(result.lineStartingSkips).toEqual(Array(6).fill("non-inline <br> that starts a line"));
-  expect(result.afterTextPlain.enhanced).toBe(true);
-  expect(result.afterText).toEqual(result.afterTextPlain);
-  expect(result.afterDropcapText).toEqual({ enhanced: true, skip: undefined });
+  for (const pair of result) {
+    expect(pair.plain.enhanced).toBe(true);
+    if (pair.laysOutLikePlain) expect(pair.block).toEqual(pair.plain);
+    else expect(pair.block.skip).toBe("non-inline <br> that starts a line");
+  }
 });
 
 test("a leading hard break consumes first-line indentation", async ({ page }) => {

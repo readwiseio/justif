@@ -1536,6 +1536,35 @@ function floatInlineSizeOf(p) {
   return floatIntrusionOf(p)?.inlineSize ?? null;
 }
 
+// src/dom/break-probe.ts
+var drawsLine = /* @__PURE__ */new WeakMap();
+function nonInlineBreakStartsALine(doc) {
+  const known = drawsLine.get(doc);
+  if (known !== void 0) return known;
+  if (doc.body === null) return false;
+  const host = doc.createElement("div");
+  host.style.cssText = PROBE_HOST_CSS;
+  const twoBreaks = display => {
+    const lines = doc.createElement("div");
+    lines.style.cssText = "font:10px/10px monospace";
+    const breaks = [doc.createElement("br"), doc.createElement("br")];
+    for (const br of breaks) br.style.display = display;
+    lines.append("x", ...breaks, "x");
+    host.append(lines);
+    return lines;
+  };
+  const nonInline = twoBreaks("block");
+  const plain = twoBreaks("inline");
+  doc.body.append(host);
+  try {
+    const result = Math.abs(nonInline.getBoundingClientRect().height - plain.getBoundingClientRect().height) < 1;
+    drawsLine.set(doc, result);
+    return result;
+  } finally {
+    host.remove();
+  }
+}
+
 // src/dom/read.ts
 function boxTransformed(style) {
   const scale = style.getPropertyValue("scale");
@@ -2144,7 +2173,8 @@ function readParagraph(p, batch) {
     const hardBreak = hardBreaks[i];
     if (view.getComputedStyle(hardBreak.source).display === "inline") continue;
     const lineRuns = runs.slice(i === 0 ? 0 : hardBreaks[i - 1].afterRun, hardBreak.afterRun);
-    if (!lineRuns.some(makesLineContent)) return "non-inline <br> that starts a line";
+    if (lineRuns.some(makesLineContent) || nonInlineBreakStartsALine(p.ownerDocument)) continue;
+    return "non-inline <br> that starts a line";
   }
   const contentWidth = fragments.contentWidth;
   const authorIndent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
