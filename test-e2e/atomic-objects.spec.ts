@@ -628,6 +628,53 @@ test("a line the engine re-breaks is set from its own widths", async ({ page }) 
   expect(result.worstWordSpacing).toBeLessThan(20);
 });
 
+test("a corrected line keeps its tail where two text segments meet with no space", async ({
+  page,
+}) => {
+  // A break is allowed before `´` even with no space, between two segments the
+  // engine lays out as separate boxes. A line corrected to its measure exactly
+  // can then lose its tail to the boxes' rounding.
+  await openFixture(page);
+  const ragged = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.replaceChildren();
+    const math = "\u03c9<i>\u00b4</i><sub>B</sub>(<i>X</i>)";
+    const html =
+      `In particular, if we assume that ${math} has a constant sign for <i>X</i> \u2264 <i>K</i>, ` +
+      `then ${math} has the same sign, and the detection heuristic is a perturbation ` +
+      `in the tails to probe fragility by checking ${math} at any level of ${math}.`;
+    const paragraphs: HTMLElement[] = [];
+    for (let width = 300; width <= 700; width += 1) {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:20px/28px Georgia,serif;margin:0`;
+      p.innerHTML = html;
+      host.append(p);
+      paragraphs.push(p);
+    }
+    const controller = window.__justif.justify(paragraphs, {
+      hyphenate: window.__justif.hyphenateEnUS,
+      protrusion: {},
+    } as object);
+    await controller.ready;
+    for (const p of paragraphs) {
+      p.scrollIntoView();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const out = paragraphs.flatMap((p) => {
+      const geometry = window.__justifLines(p);
+      const short = geometry.lines
+        .slice(0, -1)
+        .filter((line) => geometry.contentRight - line.right > 1.5);
+      return short.length > 0 ? [`${p.style.width}: "${short[0]!.texts.join("")}"`] : [];
+    });
+    controller.destroy();
+    return out;
+  });
+
+  expect(ragged).toEqual([]);
+});
+
 test("an object resized while its paragraph is layout-skipped is re-priced on reveal", async ({
   page,
 }) => {

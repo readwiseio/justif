@@ -3315,6 +3315,11 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
+function unspacedJunction(before, after) {
+  const end = before.seg?.text ?? "";
+  const start = after.seg?.text ?? "";
+  return end !== "" && start !== "" && !/\s$/.test(end) && !/^\s/.test(start);
+}
 function foreignMutated(entries) {
   return entries.some(_ref22 => {
     let el = _ref22.el,
@@ -3647,7 +3652,7 @@ function measureCorrections(pending, detailed) {
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
           const physicalFit = besideFloat || split;
-          const objectSpare = entries.some(entry => entry.seg?.atomic !== void 0) ? OBJECT_WRAP_SPARE_PX : 0;
+          const objectSpare = entries.some(entry => entry.seg?.atomic !== void 0) || textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1], entry)) ? OBJECT_WRAP_SPARE_PX : 0;
           const physicalLayout = layout - ownMargins;
           let adjustmentPx;
           if (physicalFit) {

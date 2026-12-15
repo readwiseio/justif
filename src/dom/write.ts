@@ -48,14 +48,14 @@ export const CORRECTION_WINDOW_PX = -(2 * WRAP_SAFETY_PAD_PX);
  * exactly-equal later nowrap fragment after device-pixel rounding. */
 export const FLOAT_WRAP_SPARE_PX = 0.25;
 /**
- * Layout slack a corrected line keeps when it holds an ATOMIC OBJECT.
+ * Layout slack a corrected line keeps when the engine can still break inside it.
  *
- * Every other line can be set to its measure exactly, because once corrected
- * there is nowhere inside it the engine may break: its spaces live inside
- * nowrap segments. An object's own two junctions are the exception — they sit
- * BETWEEN segments, where nowrap cannot reach and only a word joiner forbids
- * the break — so such a line is the one that can still lose its tail to a
- * rounding unit. Measured: a corrected line came out 0.0167px (Firefox's
+ * A line's spaces live inside nowrap segments, so once corrected the engine can
+ * break it only BETWEEN segments, where nowrap cannot reach: at an atomic
+ * object's two junctions, or where two text segments meet with no space and
+ * the line-break rules allow a break (before `´`, after `—`). Such a line can
+ * lose its tail to a rounding unit; every other line is set to its measure
+ * exactly. Measured: a corrected line came out 0.0167px (Firefox's
  * 1/60px layout unit, left behind when a spacing correction rounds to nothing)
  * over its 440px measure, and Firefox moved everything after the formula to
  * the next line; a quarter pixel of margin put it back.
