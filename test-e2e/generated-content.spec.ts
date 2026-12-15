@@ -121,7 +121,6 @@ test("unsupported generated content stays native with a reason", async ({ page }
       ["a::after", "content: counter(example)"],
       ["a::after", 'content: "two words"'],
       ["a::before", 'content: "X"; display: inline-block'],
-      ["a::before", 'content: "X"; position: absolute'],
       ["a::before", 'content: ""; background: red'],
       ["p::before", 'content: "X"'],
       ["a::after", 'content: "X"; margin-left: 3px'],
@@ -155,6 +154,59 @@ test("unsupported generated content stays native with a reason", async ({ page }
     expect(result.enhanced).toBe(false);
     expect(result.unchanged).toBe(true);
   }
+});
+
+test("a link whose ::before and ::after are positioned absolutely is set, and its copy keeps them as the author placed them", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.createElement("div");
+    host.id = "out-of-flow-generated";
+    host.innerHTML = `<style>
+      #out-of-flow-generated p { width: 400px; text-align: justify; font: 18px/1.5 Georgia, serif; }
+      #out-of-flow-generated a { position: relative; }
+      #out-of-flow-generated a::before, #out-of-flow-generated a::after { content: ""; position: absolute; z-index: -1; }
+      #out-of-flow-generated a::before { width: max(100%, 40px); height: max(100%, 40px); left: 50%; top: 50%; transform: translate(-50%, -50%); }
+      #out-of-flow-generated a::after { width: 12px; height: 20px; left: -2px; top: -2px; background: rgb(200, 200, 255); }
+    </style><p>${prose}<a href="#n1">1</a> ${prose}</p>`;
+    document.body.append(host);
+    const p = host.querySelector("p")!;
+    const html = p.innerHTML;
+    const pseudoBoxes = () => {
+      const link = p.querySelector("a")!;
+      return (["::before", "::after"] as const).map((pseudo) => {
+        const style = getComputedStyle(link, pseudo);
+        return {
+          content: style.content,
+          position: style.position,
+          width: style.width,
+          height: style.height,
+          transform: style.transform,
+        };
+      });
+    };
+    const authored = pseudoBoxes();
+    let reason = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, why: string) => {
+        reason = why;
+      },
+    });
+    await controller.ready;
+    const set = {
+      enhanced: p.hasAttribute("data-justif"),
+      reason,
+      links: p.querySelectorAll("a").length,
+      boxes: pseudoBoxes(),
+    };
+    controller.destroy();
+    return { authored, set, restored: p.innerHTML === html };
+  }, prose);
+  expect(result.set.reason).toBe("");
+  expect(result.set.enhanced).toBe(true);
+  expect(result.set.links).toBe(1);
+  expect(result.set.boxes).toEqual(result.authored);
+  expect(result.restored).toBe(true);
 });
 
 test("a paragraph whose own ::before and ::after are blocks or positioned is set, and keeps them as the author drew them", async ({
@@ -496,6 +548,127 @@ test("an overriding important pseudo rule restores native layout", async ({ page
     style.textContent = `
       #important-generated a::before { content:"A" }
       #important-generated[data-justif] a::before { content:"XXXXXXXX"!important }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    const html = p.innerHTML;
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = {
+      skip,
+      enhanced: p.hasAttribute("data-justif"),
+      restored: p.innerHTML === html,
+    };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({
+    skip: "generated content changed after enhancement",
+    enhanced: false,
+    restored: true,
+  });
+});
+
+test("a link with a positioned ::after keeps one box when a line ends after it", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const style = document.createElement("style");
+    style.textContent = `
+      .line-end-marker a { position: relative }
+      .line-end-marker a::before, .line-end-marker a::after { content: ""; position: absolute; z-index: -1 }
+      .line-end-marker a::before { width: max(100%, 40px); height: max(100%, 40px); left: 50%; top: 50%; transform: translate(-50%, -50%) }
+      .line-end-marker a::after { width: 10px; height: 10px; left: 0; top: 0 }
+    `;
+    document.head.append(style);
+    let html = "";
+    prose
+      .trim()
+      .split(" ")
+      .forEach((word, index) => {
+        html += word + (index % 3 === 2 ? `<a href="#n${index}">${index}</a>` : "") + " ";
+      });
+    let set = 0;
+    let lineEnds = 0;
+    const split: string[] = [];
+    for (let width = 260; width <= 440; width += 4) {
+      const host = document.createElement("div");
+      host.className = "line-end-marker";
+      host.innerHTML = `<p style="width:${width}px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif">${html}${html}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const controller = window.__justif.justify([p]);
+      await controller.ready;
+      if (p.hasAttribute("data-justif")) set++;
+      const right = p.getBoundingClientRect().right;
+      for (const link of p.querySelectorAll("a")) {
+        const boxes = link.getClientRects();
+        if (Math.abs(boxes[0]!.right - right) < 2) lineEnds++;
+        if (boxes.length !== 1) split.push(`${link.textContent} at ${width}px`);
+      }
+      controller.destroy();
+      host.remove();
+    }
+    return { set, lineEnds, split: split.slice(0, 5), splitCount: split.length };
+  }, prose);
+  expect(result.set, "paragraphs set").toBeGreaterThan(0);
+  expect(result.lineEnds, "links ending a line").toBeGreaterThan(0);
+  expect(result.split, "links split into more than one box").toEqual([]);
+});
+
+test("an element drawn only by a positioned pseudo-element stays native", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const inner of ["", "<b></b>", " ", "\u00ad"]) {
+      const host = document.createElement("div");
+      host.id = `icon-case-${out.length}`;
+      host.innerHTML = `<style>#${host.id} .icon { position: relative } #${host.id} .icon::before { content: ""; position: absolute; width: 16px; height: 16px; background: red }</style><p style="width:400px;text-align:justify">${prose}<span class="icon">${inner}</span> ${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const html = p.innerHTML;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({
+        reason,
+        enhanced: p.hasAttribute("data-justif"),
+        icons: p.querySelectorAll(".icon").length,
+        unchanged: html === p.innerHTML,
+      });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason).toContain("generated");
+    expect(result.enhanced).toBe(false);
+    expect(result.icons).toBe(1);
+    expect(result.unchanged).toBe(true);
+  }
+});
+
+test("a positioned pseudo-element that a later rule puts back in flow restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "positioned-generated";
+    p.style.cssText = "width:400px;margin:0;font:24px/38px Georgia,serif;text-align:justify";
+    p.innerHTML = `<a>Boundary</a> ${prose}`;
+    const style = document.createElement("style");
+    style.textContent = `
+      #positioned-generated a::before { content:"XXXX"; position:absolute }
+      #positioned-generated[data-justif] a::before { position:static }
     `;
     document.head.append(style);
     document.getElementById("host")!.replaceChildren(p);

@@ -8,6 +8,13 @@ export interface GeneratedText {
   style: readonly string[];
 }
 
+/** An absolutely or fixed positioned pseudo-element: it takes no room in the
+ * line, so justif leaves it to the author's rule on the copy. */
+export const OUT_OF_FLOW: unique symbol = Symbol("out-of-flow");
+
+/** What a scan records for one side of an inline element. */
+export type GeneratedSnapshot = GeneratedText | typeof OUT_OF_FLOW | null;
+
 /** Layout-affecting generated-content values pinned onto reconstructed
  * pseudo-elements. Content is included because selector state may change
  * after the paragraph has been scanned. */
@@ -59,12 +66,12 @@ export function readGeneratedText(
   style: CSSStyleDeclaration,
   parent: CSSStyleDeclaration,
   indexSpec: (style: CSSStyleDeclaration) => number,
-): GeneratedText | string | null {
+): GeneratedSnapshot | string {
   if (style.display === "none" || style.content === "none" || style.content === "normal") {
     return null;
   }
   if (style.position === "absolute" || style.position === "fixed") {
-    return "unsupported generated layout";
+    return OUT_OF_FLOW;
   }
   const text = contentString(style.content);
   if (text === null) return "unsupported generated content";
