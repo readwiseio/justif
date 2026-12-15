@@ -258,6 +258,71 @@ test("a paragraph's block ::before that a later rule puts into the line restores
   expect(result).toEqual({ skip: "generated content changed after enhancement", enhanced: false });
 });
 
+test("text after a paragraph's block ::before is laid out as the browser does: no indent, drop cap or hang", async ({
+  page,
+}) => {
+  const results = await page.evaluate(async (prose) => {
+    const cases = [
+      { rule: "p { text-indent: 3em }", text: prose },
+      { rule: "p::first-letter { float: left; font-size: 3em; line-height: 1 }", text: prose },
+      { rule: "p { text-indent: 2em }", text: "\u201cA short line.\u201d" },
+    ];
+    const out = [];
+    for (const { rule, text } of cases) {
+      const host = document.createElement("div");
+      host.id = `text-after-block-${out.length}`;
+      host.innerHTML = `<style>#${host.id} ${rule} #${host.id} p::before { content: ''; display: block; width: 25%; margin: 0 auto 12px; border-top: 1px solid }</style><p style="width:400px;margin:0;text-align:justify;font:18px/1.5 Georgia,serif"></p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      p.textContent = text;
+      const firstLine = () => {
+        const range = document.createRange();
+        range.setStart(p.firstChild ?? p, 0);
+        range.setEnd(p.firstChild ?? p, 1);
+        const box = range.getBoundingClientRect();
+        return {
+          left: Math.abs(Math.round(box.left - p.getBoundingClientRect().left)),
+          height: Math.round(box.height),
+        };
+      };
+      const native = firstLine();
+      const controller = window.__justif.justify([p]);
+      await controller.ready;
+      const lines = window.__justifLines(p).lines;
+      const rect = p.getBoundingClientRect();
+      const first = p.querySelector(".justif-seg") ?? p;
+      const firstBox = first.getBoundingClientRect();
+      out.push({
+        rule,
+        nativeFirstLetter: native,
+        setFirstLeft: Math.abs(Math.round(firstBox.left - rect.left)),
+        firstLineRightGap: lines.length > 1 ? Math.round(rect.right - lines[0]!.right) : 0,
+        dropcap: p.hasAttribute("data-justif-dropcap"),
+        inlineIndent: p.style.textIndent,
+      });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(
+      result.nativeFirstLetter.left,
+      `${result.rule}: the browser starts the text at the edge`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      result.setFirstLeft,
+      `${result.rule}: justif starts the text at the edge`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      result.firstLineRightGap,
+      `${result.rule}: the first line reaches the right edge`,
+    ).toBeLessThanOrEqual(1);
+    expect(result.dropcap, `${result.rule}: no drop cap`).toBe(false);
+    expect(result.inlineIndent, `${result.rule}: no indent written on the paragraph`).toBe("");
+  }
+});
+
 test("a paragraph whose own ::before shares the first line stays native", async ({ page }) => {
   const results = await page.evaluate(async (prose) => {
     const out = [];

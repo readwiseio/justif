@@ -1898,10 +1898,12 @@ function readParagraph(p, batch) {
   };
   const baseSpec = indexSpec(cs, p);
   const keptGenerated = [];
+  let textFollowsBlockBefore = false;
   for (const side of ["before", "after"]) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
+      textFollowsBlockBefore || (textFollowsBlockBefore = side === "before" && style.position !== "absolute" && style.position !== "fixed");
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -2072,7 +2074,7 @@ function readParagraph(p, batch) {
   if (textWithGenerated !== text && !textSupported(textWithGenerated, direction)) {
     return "unsupported generated text direction or script";
   }
-  const floatDetails = floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
+  const floatDetails = textFollowsBlockBefore ? null : floatDetailsOf(p, elementFloat === null ? text : p.textContent ?? "", cs, fragments.rects.length, batch);
   if (typeof floatDetails === "string") return floatDetails;
   if (fragments.scale !== 1 && (elementFloat !== null || floatDetails !== null)) {
     return "float in a scaled or zoomed paragraph";
@@ -2101,7 +2103,10 @@ function readParagraph(p, batch) {
     }
   }
   const contentWidth = fragments.contentWidth;
-  const indent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  const indent = textFollowsBlockBefore ? {
+    px: 0,
+    pct: null
+  } : readTextIndent(cs.textIndent, hardBreaks.length > 0);
   if (typeof indent === "string") return indent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
@@ -2114,6 +2119,7 @@ function readParagraph(p, batch) {
     hardBreaks,
     generated: generatedByElement,
     keptGenerated,
+    textFollowsBlockBefore,
     specs,
     baseSpec,
     contentWidth,
@@ -2282,6 +2288,7 @@ function clearNativeHang(p, state) {
   return true;
 }
 function nativeHangIndent(state, hangPx) {
+  if (state.scan.textFollowsBlockBefore) return null;
   if (hangPx < state.scan.specs[state.scan.baseSpec].sizePx * 0.04) {
     return null;
   }

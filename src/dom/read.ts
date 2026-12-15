@@ -255,6 +255,8 @@ export interface ParagraphScan {
   generated: ReadonlyMap<Element, readonly [GeneratedText | null, GeneratedText | null]>;
   /** The paragraph's own pseudo-elements that sit on lines of their own, left to the author's rule. */
   keptGenerated: readonly ("before" | "after")[];
+  /** Whether a kept ::before is in flow, taking the paragraph's text-indent and ::first-letter. */
+  textFollowsBlockBefore: boolean;
   specs: FontSpec[];
   /** Spec index of the paragraph element itself. */
   baseSpec: number;
@@ -1036,10 +1038,14 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const baseSpec = indexSpec(cs, p);
   const keptGenerated: Array<"before" | "after"> = [];
+  // A block ::before is the paragraph's first formatted line, so text-indent and ::first-letter apply to it, not the text
+  let textFollowsBlockBefore = false;
   for (const side of ["before", "after"] as const) {
     const style = view.getComputedStyle(p, `::${side}`);
     if (generatedKeepsItsOwnLine(style)) {
       keptGenerated.push(side);
+      textFollowsBlockBefore ||=
+        side === "before" && style.position !== "absolute" && style.position !== "fixed";
       continue;
     }
     if (readGeneratedText(style, cs, indexSpec) !== null) {
@@ -1320,13 +1326,15 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     return "unsupported generated text direction or script";
   }
 
-  const floatDetails = floatDetailsOf(
-    p,
-    elementFloat === null ? text : (p.textContent ?? ""),
-    cs,
-    fragments.rects.length,
-    batch,
-  );
+  const floatDetails = textFollowsBlockBefore
+    ? null
+    : floatDetailsOf(
+        p,
+        elementFloat === null ? text : (p.textContent ?? ""),
+        cs,
+        fragments.rects.length,
+        batch,
+      );
   // The measurement failure comes first: a `floatDetailsOf` string is a
   // reason of its own, and reporting it as a conflict with the element float
   // would send the author after a ::first-letter that never measured.
@@ -1362,7 +1370,9 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
 
   const contentWidth = fragments.contentWidth;
 
-  const indent = readTextIndent(cs.textIndent, hardBreaks.length > 0);
+  const indent = textFollowsBlockBefore
+    ? { px: 0, pct: null }
+    : readTextIndent(cs.textIndent, hardBreaks.length > 0);
   if (typeof indent === "string") return indent;
   const textIndentPct = indent.pct;
   const textIndent = textIndentPct !== null ? textIndentPct * contentWidth : indent.px;
@@ -1382,6 +1392,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     hardBreaks,
     generated: generatedByElement,
     keptGenerated,
+    textFollowsBlockBefore,
     specs,
     baseSpec,
     contentWidth,

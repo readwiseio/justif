@@ -414,6 +414,8 @@ export function clearNativeHang(p: HTMLElement, state: ParaState): boolean {
  * replaces it. The same computed hang is used by the enhanced path.
  */
 export function nativeHangIndent(state: ParaState, hangPx: number): number | null {
+  // An inline text-indent would indent the block ::before, not the text
+  if (state.scan.textFollowsBlockBefore) return null;
   // This hang costs an inline style on the author's own element, so it has to
   // earn it: measured protrusion gives most letters a fraction of a pixel, which
   // no reader can see at a line start but which would rewrite the style
