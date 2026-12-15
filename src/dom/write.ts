@@ -27,9 +27,6 @@ import {
   type GeneratedSnapshot,
   type GeneratedText,
 } from "./generated-content.js";
-
-const inFlow = (snapshot: GeneratedSnapshot | undefined): snapshot is GeneratedText =>
-  typeof snapshot === "object" && snapshot !== null;
 import type { AtomicBox } from "./read.js";
 import { disableTextAutosizing } from "./paragraph-state.js";
 import {
@@ -39,6 +36,9 @@ import {
   terminalSplit,
   WRAP_SAFETY_PAD_PX,
 } from "./render-segment.js";
+
+const inFlow = (snapshot: GeneratedSnapshot | undefined): snapshot is GeneratedText =>
+  typeof snapshot === "object" && snapshot !== null;
 
 /** Correct every line measuring above this window; lines shorter than it
  * are ragged by design (paragraph endings) and keep their provisional

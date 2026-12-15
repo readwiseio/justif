@@ -376,6 +376,80 @@ test("an overriding important pseudo rule restores native layout", async ({ page
   });
 });
 
+test("an element drawn only by a positioned pseudo-element stays native", async ({ page }) => {
+  const results = await page.evaluate(async (prose) => {
+    const out = [];
+    for (const inner of ["", "<b></b>", " ", "\u00ad"]) {
+      const host = document.createElement("div");
+      host.id = `icon-case-${out.length}`;
+      host.innerHTML = `<style>#${host.id} .icon { position: relative } #${host.id} .icon::before { content: ""; position: absolute; width: 16px; height: 16px; background: red }</style><p style="width:400px;text-align:justify">${prose}<span class="icon">${inner}</span> ${prose}</p>`;
+      document.body.append(host);
+      const p = host.querySelector("p")!;
+      const html = p.innerHTML;
+      let reason = "";
+      const controller = window.__justif.justify([p], {
+        onSkip: (_p: HTMLElement, why: string) => {
+          reason = why;
+        },
+      });
+      await controller.ready;
+      out.push({
+        reason,
+        enhanced: p.hasAttribute("data-justif"),
+        icons: p.querySelectorAll(".icon").length,
+        unchanged: html === p.innerHTML,
+      });
+      controller.destroy();
+      host.remove();
+    }
+    return out;
+  }, prose);
+  for (const result of results) {
+    expect(result.reason).toContain("generated");
+    expect(result.enhanced).toBe(false);
+    expect(result.icons).toBe(1);
+    expect(result.unchanged).toBe(true);
+  }
+});
+
+test("a positioned pseudo-element that a later rule puts back in flow restores native layout", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async (prose) => {
+    const p = document.createElement("p");
+    p.id = "positioned-generated";
+    p.style.cssText = "width:400px;margin:0;font:24px/38px Georgia,serif;text-align:justify";
+    p.innerHTML = `<a>Boundary</a> ${prose}`;
+    const style = document.createElement("style");
+    style.textContent = `
+      #positioned-generated a::before { content:"XXXX"; position:absolute }
+      #positioned-generated[data-justif] a::before { position:static }
+    `;
+    document.head.append(style);
+    document.getElementById("host")!.replaceChildren(p);
+    const html = p.innerHTML;
+    let skip = "";
+    const controller = window.__justif.justify([p], {
+      onSkip: (_p: HTMLElement, reason: string) => {
+        skip = reason;
+      },
+    });
+    await controller.ready;
+    const result = {
+      skip,
+      enhanced: p.hasAttribute("data-justif"),
+      restored: p.innerHTML === html,
+    };
+    controller.destroy();
+    return result;
+  }, prose);
+  expect(result).toEqual({
+    skip: "generated content changed after enhancement",
+    enhanced: false,
+    restored: true,
+  });
+});
+
 test("generated welds do not inherit author letter spacing", async ({ page }) => {
   const result = await page.evaluate(async (prose) => {
     const p = document.createElement("p");

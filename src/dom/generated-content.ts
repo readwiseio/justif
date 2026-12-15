@@ -1,12 +1,5 @@
 /** Generated text stays on the author's pseudo-element. Only its fixed
  * advance enters the model; source text and cloned ancestry remain intact. */
-/** An absolutely or fixed positioned pseudo-element: it takes no room in the
- * line, so justif leaves it to the author's rule on the copy. */
-export const OUT_OF_FLOW: unique symbol = Symbol("out-of-flow");
-
-/** What a scan records for one side of an inline element. */
-export type GeneratedSnapshot = GeneratedText | typeof OUT_OF_FLOW | null;
-
 export interface GeneratedText {
   text: string;
   spec: number;
@@ -14,6 +7,13 @@ export interface GeneratedText {
   /** Computed values that determine the generated box measured above. */
   style: readonly string[];
 }
+
+/** An absolutely or fixed positioned pseudo-element: it takes no room in the
+ * line, so justif leaves it to the author's rule on the copy. */
+export const OUT_OF_FLOW: unique symbol = Symbol("out-of-flow");
+
+/** What a scan records for one side of an inline element. */
+export type GeneratedSnapshot = GeneratedText | typeof OUT_OF_FLOW | null;
 
 /** Layout-affecting generated-content values pinned onto reconstructed
  * pseudo-elements. Content is included because selector state may change

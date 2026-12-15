@@ -2018,6 +2018,10 @@ function readParagraph(p, batch) {
           skip = "generated content on an empty inline element";
           return;
         }
+        if (generated.includes(OUT_OF_FLOW) && !runs.slice(before).some(run => run.atomic !== void 0 || textMakesBox(run.text))) {
+          skip = "positioned generated content on an element with no text";
+          return;
+        }
         if (generated.some(value => typeof value === "object" && value !== null)) {
           const first = runs[before];
           const last = runs[runs.length - 1];

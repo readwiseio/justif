@@ -28,6 +28,7 @@
 
 import { textMakesBox } from "../core/text-scan.js";
 import {
+  OUT_OF_FLOW,
   readGeneratedText,
   type GeneratedSnapshot,
   type GeneratedText,
@@ -1237,6 +1238,14 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
           )
         ) {
           skip = "generated content on an empty inline element";
+          return;
+        }
+        // Only elements holding a box are copied, so a positioned pseudo-element on one without would vanish
+        if (
+          generated.includes(OUT_OF_FLOW) &&
+          !runs.slice(before).some((run) => run.atomic !== undefined || textMakesBox(run.text))
+        ) {
+          skip = "positioned generated content on an element with no text";
           return;
         }
         if (generated.some((value) => typeof value === "object" && value !== null)) {
