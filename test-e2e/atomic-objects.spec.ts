@@ -628,6 +628,60 @@ test("a line the engine re-breaks is set from its own widths", async ({ page }) 
   expect(result.worstWordSpacing).toBeLessThan(20);
 });
 
+test("a corrected line keeps its tail where two text segments meet with no space", async ({
+  page,
+}) => {
+  // A break is allowed before `´` with no space, and after a hyphen before a
+  // no-break space, between two segments the engine lays out as separate boxes.
+  // A line corrected to its measure exactly can then lose its tail to rounding.
+  await openFixture(page);
+  const ragged = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.replaceChildren();
+    const math = "\u03c9<i>\u00b4</i><sub>B</sub>(<i>X</i>)";
+    // A break is allowed after a hyphen even when the space after it is a no-break one
+    const texts = [
+      `In particular, if we assume that ${math} has a constant sign for <i>X</i> \u2264 <i>K</i>, ` +
+        `then ${math} has the same sign, and the detection heuristic is a perturbation ` +
+        `in the tails to probe fragility by checking ${math} at any level of ${math}.`,
+      "In the years of the <i>pre-</i> and <i>post-</i> war boom, the <i>anti-</i> fragile and " +
+        "the <i>semi-</i> detached houses of the <b>1914\u2013</b> to <b>1918\u2013</b> era stood " +
+        "beside the <i>well-</i> and <i>ill-</i> kept gardens of the town.",
+    ];
+    const paragraphs: HTMLElement[] = [];
+    for (const html of texts) {
+      for (let width = 300; width <= 700; width += 1) {
+        const p = document.createElement("p");
+        p.style.cssText = `width:${width}px;font:20px/28px Georgia,serif;margin:0`;
+        p.innerHTML = html;
+        host.append(p);
+        paragraphs.push(p);
+      }
+    }
+    const controller = window.__justif.justify(paragraphs, {
+      hyphenate: window.__justif.hyphenateEnUS,
+      protrusion: {},
+    } as object);
+    await controller.ready;
+    for (const p of paragraphs) {
+      p.scrollIntoView();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const out = paragraphs.flatMap((p) => {
+      const geometry = window.__justifLines(p);
+      const short = geometry.lines
+        .slice(0, -1)
+        .filter((line) => geometry.contentRight - line.right > 1.5);
+      return short.length > 0 ? [`${p.style.width}: "${short[0]!.texts.join("")}"`] : [];
+    });
+    controller.destroy();
+    return out;
+  });
+
+  expect(ragged).toEqual([]);
+});
+
 test("with deferOffscreenCorrections off, a far paragraph is corrected as it is set", async ({
   page,
 }) => {

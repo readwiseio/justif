@@ -123,6 +123,16 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
   return best;
 }
 
+/** Whether two text segments of one line meet with no space between them. */
+function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
+  const end = before.seg?.text ?? "";
+  const start = after.seg?.text ?? "";
+  if (end === "" || start === "") return false;
+  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
+  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
+  return !/\s$/.test(end) && !/^\s/.test(start);
+}
+
 /**
  * Whether third-party code (a browser extension, an annotation tool) has
  * restructured any of this line's segments. The measurements below index
@@ -687,15 +697,18 @@ export function measureCorrections(
           // beside a float is: physically, against the measure, with slack
           // enough that the engine takes the tail back.
           const physicalFit = besideFloat || split;
-          // A line holding an object is set a sliver short of its measure: its
-          // interior is the only interior the engine can still break, and it
-          // breaks there on the cumulative advance at the junction — which an
-          // end margin cannot reduce, sitting behind it. The writer leaves the
+          // A line the engine can still break inside is set a sliver short of
+          // its measure: an object's junctions, or two text segments meeting
+          // with no space (a break is allowed before `´`, after `—`). It breaks
+          // there on the cumulative advance at the junction — which an end
+          // margin cannot reduce, sitting behind it. The writer leaves the
           // same slack (see WRAP_SAFETY_PAD_PX in render-segment.ts); this is what
           // keeps it once the correction has replaced the pad.
-          const objectSpare = entries.some((entry) => entry.seg?.atomic !== undefined)
-            ? OBJECT_WRAP_SPARE_PX
-            : 0;
+          const junctionSpare =
+            entries.some((entry) => entry.seg?.atomic !== undefined) ||
+            textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry))
+              ? OBJECT_WRAP_SPARE_PX
+              : 0;
           // Set lines should PAINT at the modeled edge too. The former
           // margin-only correction made their layout advance fit but left
           // Firefox's Georgia glyphs visibly 2–3px outside the column. Away
@@ -712,7 +725,7 @@ export function measureCorrections(
               physicalLayout -
               (availableWidth -
                 FLOAT_WRAP_SPARE_PX -
-                objectSpare +
+                junctionSpare +
                 rightHang -
                 physicalEndHang -
                 physicalPad +
@@ -747,7 +760,7 @@ export function measureCorrections(
             }
             const desiredEnd =
               (rtl ? -contentEnd : contentEnd) +
-              (rightHang + deliberateOverflow - objectSpare) * fragments.scale;
+              (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -764,7 +777,7 @@ export function measureCorrections(
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
-            // The object spare is NOT part of this: the spacing above already
+            // The junction spare is NOT part of this: the spacing above already
             // set the line that much short, so the advance this excludes is the
             // intentional hang alone. Counting the spare here too would take
             // the same slack out twice.

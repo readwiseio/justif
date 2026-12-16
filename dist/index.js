@@ -3315,6 +3315,13 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
+function unspacedJunction(before, after) {
+  const end = before.seg?.text ?? "";
+  const start = after.seg?.text ?? "";
+  if (end === "" || start === "") return false;
+  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\xA0")) return true;
+  return !/\s$/.test(end) && !/^\s/.test(start);
+}
 function foreignMutated(entries) {
   return entries.some(_ref22 => {
     let el = _ref22.el,
@@ -3647,11 +3654,11 @@ function measureCorrections(pending, detailed) {
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
           const physicalFit = besideFloat || split;
-          const objectSpare = entries.some(entry => entry.seg?.atomic !== void 0) ? OBJECT_WRAP_SPARE_PX : 0;
+          const junctionSpare = entries.some(entry => entry.seg?.atomic !== void 0) || textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1], entry)) ? OBJECT_WRAP_SPARE_PX : 0;
           const physicalLayout = layout - ownMargins;
           let adjustmentPx;
           if (physicalFit) {
-            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX - objectSpare + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
+            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX - junctionSpare + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
           } else {
             const fragment = fragmentForLine(fragments.rects, lineRect, rtl === true);
             const contentEnd = contentEndOf(fragment, fragments, rtl === true);
@@ -3665,7 +3672,7 @@ function measureCorrections(pending, detailed) {
                 continue;
               }
             }
-            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow - objectSpare) * fragments.scale;
+            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -3679,7 +3686,7 @@ function measureCorrections(pending, detailed) {
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
-            // The object spare is NOT part of this: the spacing above already
+            // The junction spare is NOT part of this: the spacing above already
             // set the line that much short, so the advance this excludes is the
             // intentional hang alone. Counting the spare here too would take
             // the same slack out twice.
