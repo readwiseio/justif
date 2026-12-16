@@ -228,6 +228,13 @@ interface JustifyOptions {
      */
     observeResize?: boolean;
     /**
+     * Leave the measured corrections of paragraphs far from the viewport until
+     * they come near (default true). With `false` every paragraph is corrected
+     * as it is set: for a reader that pages through a layout it planned up
+     * front, where a correction landing on a page already shown moves its text.
+     */
+    deferOffscreenCorrections?: boolean;
+    /**
      * Called after a paragraph's rendered layout changes — initial
      * enhancement, resize re-layout, promotion from a native one-line state,
      * restoration when it fits on one line again, refresh, and re-measures
