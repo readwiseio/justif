@@ -5025,7 +5025,8 @@ function setWidth(para, line) {
   const brk = items[line.end];
   const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
   const track = cumTrackY[line.end] - cumTrackY[line.start];
-  const glue = cumY[line.end] - cumY[line.start] - track;
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end] - hangStretch - cumY[line.start] - track;
   return cumW[line.end] - cumW[line.start] + hyphen - line.leftHang - line.rightHang + (
   // a line with no glue keeps its natural width, however large the ratio that would have filled it
   glue > 0.01 ? line.glueRatio * glue : 0) + line.trackRatio * track;

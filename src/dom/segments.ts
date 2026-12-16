@@ -90,7 +90,9 @@ function setWidth(para: ParagraphItems, line: Line): number {
   const brk = items[line.end];
   const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
   const track = cumTrackY[line.end]! - cumTrackY[line.start]!;
-  const glue = cumY[line.end]! - cumY[line.start]! - track;
+  // the end box's hang flex belongs to the whitespace it absorbed, which does not stretch (see lineMetrics)
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end]! - hangStretch - cumY[line.start]! - track;
   return (
     cumW[line.end]! -
     cumW[line.start]! +
