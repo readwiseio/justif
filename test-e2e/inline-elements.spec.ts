@@ -816,5 +816,7 @@ test("an author rule matching every span leaves justif's own spans inline", asyn
   expect(result.plain.enhanced).toBe(true);
   expect(result.plain.hyphens).toBeGreaterThan(0);
   expect(result.verse).toEqual(result.plain);
+  expect(result.plainDrop.enhanced).toBe(true);
+  expect(result.plainDrop.carriers).toBeGreaterThan(0);
   expect(result.verseDrop).toEqual(result.plainDrop);
 });
