@@ -346,7 +346,9 @@ export function buildRenderSegments(
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
-      jointBreak: lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line),
+      // a forced break would also take the author's centred or end-aligned text-align-last
+      jointBreak:
+        scan.forcedBreakAtStart && lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line),
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: undefined,

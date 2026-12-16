@@ -2185,6 +2185,7 @@ function readParagraph(p, batch) {
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
+    forcedBreakAtStart: ["auto", "start", "justify", direction === "rtl" ? "right" : "left"].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
     authorHasNbsp: /[\u00A0\u202F]/.test(p.textContent ?? "")
@@ -5131,7 +5132,8 @@ function buildRenderSegments(scan, runsMetrics, runEdges, para, lines, lineOffse
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
-      jointBreak: lineIndex > 0 && runsTogether(para, lines[lineIndex - 1], line),
+      // a forced break would also take the author's centred or end-aligned text-align-last
+      jointBreak: scan.forcedBreakAtStart && lineIndex > 0 && runsTogether(para, lines[lineIndex - 1], line),
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: void 0,

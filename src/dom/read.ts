@@ -302,6 +302,8 @@ export interface ParagraphScan {
    * preserve `text-align: justify-all` in computed style are recognized
    * directly too. */
   justifyAll: boolean;
+  /** The engine sets a forced line break at the start edge: `text-align-last` names no other alignment. */
+  forcedBreakAtStart: boolean;
   /** Paragraph direction. "rtl" only for PURE-RTL paragraphs (Hebrew/
    * Arabic with no strong-LTR content — see textSupported); anything
    * mixed bails to native rendering before a scan exists. */
@@ -1495,6 +1497,12 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
+    forcedBreakAtStart: [
+      "auto",
+      "start",
+      "justify",
+      direction === "rtl" ? "right" : "left",
+    ].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
     authorHasNbsp: /[\u00A0\u202F]/.test(p.textContent ?? ""),

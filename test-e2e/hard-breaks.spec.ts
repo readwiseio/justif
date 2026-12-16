@@ -523,3 +523,35 @@ test("short lines keep their breaks when the next line would fit beside them", a
   expect(result.set).toBeGreaterThan(result.total / 2);
   expect(result.merged).toEqual([]);
 });
+
+test("a centred text-align-last moves only the paragraph's real last line", async ({ page }) => {
+  const shifted = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const paragraphs: HTMLElement[] = [];
+    for (let width = 40; width <= 120; width += 2) {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;margin:0 0 8px;font:20px/1.4 Georgia,serif;text-align:justify;text-align-last:center`;
+      p.textContent =
+        "practicing, 10–12, 13, 64, 67, 72, 85, 197; chess bots, 11; Chessly, 28, 62, 229";
+      host.append(p);
+      paragraphs.push(p);
+    }
+    const ctl = window.__justif.justify(paragraphs, {});
+    await ctl.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const found: string[] = [];
+    for (const p of paragraphs) {
+      if (!p.hasAttribute("data-justif")) continue;
+      const left = p.getBoundingClientRect().left;
+      const rows = window.__justifLines(p).lines;
+      for (const row of rows.slice(0, -1)) {
+        if (row.left - left > 4)
+          found.push(`${p.style.width}: row at +${(row.left - left).toFixed(1)}px`);
+      }
+    }
+    ctl.destroy();
+    return found;
+  });
+
+  expect(shifted).toEqual([]);
+});
