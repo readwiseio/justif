@@ -458,3 +458,68 @@ test("text-align-last justify sets every hard-terminated segment as a rectangle"
   for (const gap of result.gaps) expect(Math.abs(gap)).toBeLessThan(0.75);
   expect(result.restoredStyle).toBe(result.originalStyle);
 });
+
+test("short lines keep their breaks when the next line would fit beside them", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    await document.fonts.load('20px "Junicode"');
+    const texts = [
+      "By far the most common skin condition you will encounter is the decubitus ulcer, also " +
+        "known as a bedsore. If you lie in the same position for too long without moving, " +
+        "pressure on the skin prevents adequate blood flow, causing the skin to weaken.",
+      "Cicely Saunders founded St. Christopher’s Hospice in London in 1967 and was knighted " +
+        "by Queen Elizabeth for her efforts.",
+      "practicing, 10–12, 13, 64, 67, 72, 85, 197; chess bots, 11; Chessly, 28, 62, 229",
+    ];
+    const host = document.getElementById("host")!;
+    const paragraphs: HTMLElement[] = [];
+    for (let width = 40; width <= 260; width += 1) {
+      for (const family of ['"Junicode",serif', "Georgia,serif"]) {
+        for (const text of texts) {
+          const p = document.createElement("p");
+          p.lang = "en-US";
+          p.style.cssText = `width:${width}px;margin:0 0 8px;font:20px/1.4 ${family};text-align:justify`;
+          p.textContent = text;
+          host.append(p);
+          paragraphs.push(p);
+        }
+      }
+    }
+    const ctl = window.__justif.justify(paragraphs, { hyphenate: window.__justif.hyphenateEnUS });
+    await ctl.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rowOf = (node: Node, last: boolean): number => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+      const rect = last ? rects[rects.length - 1] : rects[0];
+      return rect === undefined ? NaN : Math.round(rect.top + rect.height / 2);
+    };
+    const merged: string[] = [];
+    let set = 0;
+    for (const p of paragraphs) {
+      if (!p.hasAttribute("data-justif")) continue;
+      set++;
+      const segments = [...p.querySelectorAll<HTMLElement>(".justif-seg")];
+      for (let i = 1; i < segments.length; i++) {
+        const before = segments[i - 1]!;
+        const after = segments[i]!;
+        // a joint between two segments ends a line
+        const between = document.createRange();
+        between.setStartAfter(before);
+        between.setEndBefore(after);
+        const gap = between.cloneContents();
+        const isJoint =
+          gap.querySelector(".justif-break,.justif-hyphen,.justif-soft-break,.justif-joint") !==
+            null || /\s/.test(gap.textContent ?? "");
+        if (isJoint && rowOf(before, true) === rowOf(after, false)) {
+          merged.push(`${p.style.width}: "${before.textContent}" + "${after.textContent}"`);
+        }
+      }
+    }
+    ctl.destroy();
+    return { set, total: paragraphs.length, merged };
+  });
+
+  expect(result.set).toBeGreaterThan(result.total / 2);
+  expect(result.merged).toEqual([]);
+});

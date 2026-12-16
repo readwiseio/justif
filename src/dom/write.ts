@@ -701,7 +701,7 @@ export function writeParagraph(
         brk.className = "justif-break";
         container.append(brk);
       }
-      if (segment.jointFlat) {
+      if (segment.jointFlat || segment.jointBreak) {
         const softBreak = container.appendChild(doc.createElement("span"));
         softBreak.className = "justif-soft-break";
         softBreak.ariaHidden = "true";

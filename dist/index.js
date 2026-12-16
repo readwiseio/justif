@@ -2804,7 +2804,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
         brk.className = "justif-break";
         container2.append(brk);
       }
-      if (segment.jointFlat) {
+      if (segment.jointFlat || segment.jointBreak) {
         const softBreak = container2.appendChild(doc.createElement("span"));
         softBreak.className = "justif-soft-break";
         softBreak.ariaHidden = "true";
@@ -5014,6 +5014,26 @@ var WBR_JOINT = {
   joint: "wbr",
   void: false
 };
+var RUN_TOGETHER_SLACK_PX = 4 * WRAP_SAFETY_PAD_PX;
+function setWidth(para, line) {
+  if (line.glueRatio < 0) return line.width;
+  const items = para.items,
+    cumW = para.cumW,
+    cumY = para.cumY,
+    cumTrackY = para.cumTrackY;
+  const brk = items[line.end];
+  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
+  const track = cumTrackY[line.end] - cumTrackY[line.start];
+  const glue = cumY[line.end] - cumY[line.start] - track;
+  return cumW[line.end] - cumW[line.start] + hyphen - line.leftHang - line.rightHang + (
+  // a line with no glue keeps its natural width, however large the ratio that would have filled it
+  glue > 0.01 ? line.glueRatio * glue : 0) + line.trackRatio * track;
+}
+function runsTogether(para, line, next) {
+  const brk = para.items[line.end];
+  const space = brk?.type === ItemType.Glue ? brk.width : 0;
+  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+}
 function jointAfterLine(para, line) {
   const brk = para.items[line.end];
   if (line.hyphenated) return HYPHEN_JOINT;
@@ -5111,6 +5131,7 @@ function buildRenderSegments(scan, runsMetrics, runEdges, para, lines, lineOffse
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
+      jointBreak: lineIndex > 0 && runsTogether(para, lines[lineIndex - 1], line),
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: void 0,
@@ -5182,6 +5203,7 @@ function placeObject(ctx, lc, pending, it) {
     decorPx,
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : void 0,
+    jointBreak: lc.jointBreak ? true : void 0,
     jointVoid: lc.jointVoid ? true : void 0,
     marginEndOwner: void 0
   });
@@ -5350,6 +5372,7 @@ function flushSegment(ctx, lc, pending) {
     cjk: pending.hasCJK,
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : void 0,
+    jointBreak: lc.jointBreak ? true : void 0,
     jointVoid: lc.jointVoid ? true : void 0,
     marginStartOwner: lc.first && line.leftHang > 0 ? ctx.runEdges[run].start?.marginOwner : void 0,
     // Assigned only to the line's actual final segment, by finishLine.
@@ -5389,6 +5412,7 @@ function nbspExcess(ctx, spec, runIndex) {
 function consumeOpening(lc) {
   lc.joint = "none";
   lc.jointFlat = false;
+  lc.jointBreak = false;
   lc.jointVoid = false;
   lc.first = false;
 }
