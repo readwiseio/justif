@@ -749,3 +749,54 @@ test("coalesces JSX-style literal-space text nodes", async ({ page }) => {
   expect(explicitAfter.rendered).toBe(mergedAfter.rendered);
   expect(explicitAfter.segments).toEqual(mergedAfter.segments);
 });
+
+test("an author rule matching every span leaves justif's own spans inline", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    // Standard Ebooks' uncopyright page: a descendant rule that also matches justif's spans
+    const style = document.createElement("style");
+    style.textContent =
+      ".verse p span { display: block; float: left; position: relative; left: 9px; " +
+      "padding-left: 1em; border-left: 3px solid; text-indent: -1em; }";
+    document.head.append(style);
+    const text =
+      "May you do good and not evil. May you find forgiveness for yourself and forgive " +
+      "others. May you share freely, never taking more than you give. Notwithstanding " +
+      "extraordinary circumstances, uncharacteristically generous neighbourhoods flourish.";
+    const make = (className: string): HTMLParagraphElement => {
+      const wrap = document.createElement("div");
+      wrap.className = className;
+      const p = document.createElement("p");
+      p.lang = "en-US";
+      p.style.cssText = "width:190px;line-height:24px;margin:0;text-align:justify";
+      p.textContent = text;
+      wrap.append(p);
+      document.getElementById("host")!.append(wrap);
+      return p;
+    };
+    const verse = make("verse");
+    const plain = make("prose");
+    const ctl = window.__justif.justify([verse, plain], {
+      hyphenate: window.__justif.hyphenateEnUS,
+      lastLineMinWidth: 0,
+    });
+    await ctl.ready;
+    const set = (p: HTMLElement) => ({
+      enhanced: p.hasAttribute("data-justif"),
+      height: p.getBoundingClientRect().height,
+      lines: window.__justifLines(p).lines.length,
+      segments: [...p.querySelectorAll(".justif-seg")].map((s) => s.textContent).join("|"),
+      hyphens: p.querySelectorAll(".justif-hyphen").length,
+      spacing: [...p.querySelectorAll<HTMLElement>(".justif-seg")].map((s) =>
+        Math.round(parseFloat(getComputedStyle(s).wordSpacing) || 0),
+      ),
+    });
+    const output = { verse: set(verse), plain: set(plain) };
+    ctl.destroy();
+    style.remove();
+    return output;
+  });
+
+  expect(result.plain.enhanced).toBe(true);
+  expect(result.plain.hyphens).toBeGreaterThan(0);
+  expect(result.verse).toEqual(result.plain);
+});
