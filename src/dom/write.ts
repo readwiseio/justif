@@ -100,7 +100,8 @@ const SHEET_TEXT =
   ".justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}" +
   ".justif-seg{white-space:nowrap}" +
   // An author rule such as `blockquote p span` matches justif's own spans too; their box is justif's alone
-  ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break{display:inline!important;" +
+  ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint," +
+  ".justif-generated-outer-weld{display:inline!important;" +
   "float:none!important;position:static!important;padding:0!important;border:0!important}" +
   '.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}' +
   '.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}' +

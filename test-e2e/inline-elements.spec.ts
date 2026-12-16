@@ -775,7 +775,17 @@ test("an author rule matching every span leaves justif's own spans inline", asyn
     };
     const verse = make("verse");
     const plain = make("prose");
-    const ctl = window.__justif.justify([verse, plain], {
+    // beside a float justif also writes hanging-end and joint spans
+    const dropCap = document.createElement("style");
+    dropCap.textContent = ".drop::first-letter { float: left; font-size: 60px; line-height: 0.8; }";
+    document.head.append(dropCap);
+    const verseDrop = make("verse");
+    const plainDrop = make("prose");
+    for (const p of [verseDrop, plainDrop]) {
+      p.classList.add("drop");
+      p.style.width = "300px";
+    }
+    const ctl = window.__justif.justify([verse, plain, verseDrop, plainDrop], {
       hyphenate: window.__justif.hyphenateEnUS,
       lastLineMinWidth: 0,
     });
@@ -783,20 +793,28 @@ test("an author rule matching every span leaves justif's own spans inline", asyn
     const set = (p: HTMLElement) => ({
       enhanced: p.hasAttribute("data-justif"),
       height: p.getBoundingClientRect().height,
-      lines: window.__justifLines(p).lines.length,
+      lines: p.hasAttribute("data-justif") ? window.__justifLines(p).lines.length : 0,
+      carriers: p.querySelectorAll(".justif-hanging-end,.justif-joint").length,
       segments: [...p.querySelectorAll(".justif-seg")].map((s) => s.textContent).join("|"),
       hyphens: p.querySelectorAll(".justif-hyphen").length,
       spacing: [...p.querySelectorAll<HTMLElement>(".justif-seg")].map((s) =>
         Math.round(parseFloat(getComputedStyle(s).wordSpacing) || 0),
       ),
     });
-    const output = { verse: set(verse), plain: set(plain) };
+    const output = {
+      verse: set(verse),
+      plain: set(plain),
+      verseDrop: set(verseDrop),
+      plainDrop: set(plainDrop),
+    };
     ctl.destroy();
     style.remove();
+    dropCap.remove();
     return output;
   });
 
   expect(result.plain.enhanced).toBe(true);
   expect(result.plain.hyphens).toBeGreaterThan(0);
   expect(result.verse).toEqual(result.plain);
+  expect(result.verseDrop).toEqual(result.plainDrop);
 });
