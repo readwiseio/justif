@@ -628,6 +628,42 @@ test("a line the engine re-breaks is set from its own widths", async ({ page }) 
   expect(result.worstWordSpacing).toBeLessThan(20);
 });
 
+test("with deferOffscreenCorrections off, a far paragraph is corrected as it is set", async ({
+  page,
+}) => {
+  // The NBSP drift above, far below the viewport: corrected at `ready`, nothing
+  // about its lines may change when it is scrolled into view.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.id = "far-corrected-now";
+    p.style.cssText = "width:245px;word-spacing:2px;font:17px/1.5 Georgia,serif;margin:3000px 0 0";
+    p.innerHTML =
+      "The reference <em>Fig.\u00A07</em> stays intact while the numbered note " +
+      "No.\u202F12 remains together in justified prose across several ordinary lines.";
+    document.getElementById("host")!.replaceChildren(p);
+    const controller = window.__justif.justify(p, {
+      hyphenate: window.__justif.hyphenateEnUS,
+      deferOffscreenCorrections: false,
+    } as object);
+    await controller.ready;
+    const lines = () =>
+      [...p.querySelectorAll<HTMLElement>(".justif-seg")].map(
+        (seg) => `${seg.textContent} ${seg.getAttribute("style")}`,
+      );
+    const set = { height: p.getBoundingClientRect().height, lines: lines() };
+    p.scrollIntoView({ block: "center" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const seen = { height: p.getBoundingClientRect().height, lines: lines() };
+    controller.destroy();
+    p.remove();
+    return { set, seen };
+  });
+
+  expect(result.set).toEqual(result.seen);
+});
+
 test("an object resized while its paragraph is layout-skipped is re-priced on reveal", async ({
   page,
 }) => {

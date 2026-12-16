@@ -59,6 +59,8 @@ export interface CorrectionHost {
    * `seedNearViewport` classifies a batch's viewport proximity directly, for
    * the window before IntersectionObserver has reported anything. */
   readonly drain: Pick<Drain, "tracksViewport" | "viewportReady" | "seedNearViewport">;
+  /** False when every paragraph is corrected as it is set, near or far. */
+  readonly deferOffscreenCorrections: boolean;
   /** `verifyElementFloats` takes a second look at the float geometry of the
    * paragraphs just corrected, from the layout the patch itself produced. */
   readonly floats: Pick<FloatTracking, "verifyElementFloats">;
@@ -133,17 +135,21 @@ export function createCorrectionPass(host: CorrectionHost) {
     // Terminates on the filter below: past SETTLE_PASSES a mismatch is left
     // alone rather than negotiated, so a further pass can only be triggered by
     // an invalid or disowned paragraph — and both leave `active`, making each
-    // such pass strictly shorter than the last.
+    // such pass strictly shorter than the last — or, once, by the full read of
+    // far paragraphs below.
+    // Far paragraphs take the cheap read while the loop is still writing, and
+    // are read in full once, after it settles, when they are not deferred.
+    let detailFar = false;
     for (let pass = 0; active.length > 0; pass++) {
       // Only paragraphs near the viewport get line-by-line correction: the
       // rects of a content-visibility-skipped paragraph read as zeros but
       // still cost ~0.1ms each in WebKit, which at hundreds of off-screen
       // paragraphs would dominate the drain. Far paragraphs are parked after
       // the one paragraph-level read their own measure needs, and the viewport
-      // observers promote them on approach. Without an IntersectionObserver
-      // everything is corrected directly.
+      // observers promote them on approach. Without an IntersectionObserver, or
+      // with deferOffscreenCorrections off, everything is corrected directly.
       const detailed = active.map(
-        (entry) => !host.drain.tracksViewport || host.queues.nearViewport.has(entry.p),
+        (entry) => !host.drain.tracksViewport || detailFar || host.queues.nearViewport.has(entry.p),
       );
       let outcomes: ParagraphOutcome[];
       try {
@@ -254,6 +260,10 @@ export function createCorrectionPass(host: CorrectionHost) {
         active = active.filter(
           (entry) => entry.p.isConnected && host.ownedState(entry.p)?.enhanced === true,
         );
+        continue;
+      }
+      if (!host.deferOffscreenCorrections && !detailFar && park.length > 0) {
+        detailFar = true;
         continue;
       }
       // Isolated separately from the read pass: a throw here has already

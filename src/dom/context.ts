@@ -108,6 +108,8 @@ export interface ControllerContext extends ControllerPasses, ControllerOperation
   destroyed: boolean;
   /** The layout configuration as it stands right now. */
   layout: LayoutSettings;
+  /** Whether far paragraphs wait for the viewport to be corrected line by line. */
+  readonly deferOffscreenCorrections: boolean;
   /** Owned live state for `p`: undefined when another controller took it
    * over, or none manages it at all. */
   ownedState(p: HTMLElement): ParaState | undefined;
@@ -143,6 +145,9 @@ export function createControllerContext(
     owner,
     paragraphs,
     record,
+    get deferOffscreenCorrections() {
+      return options.deferOffscreenCorrections !== false;
+    },
     queues: createDrainQueues(),
     destroyed: false,
     layout,
