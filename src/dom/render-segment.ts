@@ -226,6 +226,12 @@ export interface RenderSegment {
    */
   jointFlat?: true;
   /**
+   * Force a line break after this joint. The lines on either side of it fit
+   * the measure together, so a plain break opportunity would let the engine
+   * run them onto one row.
+   */
+  jointBreak?: true;
+  /**
    * This space joint stands for NO source character: it closes a line broken
    * at an atomic object's junction, where the author wrote nothing at all.
    *

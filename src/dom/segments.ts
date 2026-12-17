@@ -37,7 +37,7 @@ import {
 import { type BuiltLine, finishLine, type SegmentedParagraph } from "./line-end.js";
 import { type FontSpec, transformedText } from "./measure.js";
 import type { ParagraphScan } from "./read.js";
-import type { RenderSegment } from "./render-segment.js";
+import { type RenderSegment, WRAP_SAFETY_PAD_PX } from "./render-segment.js";
 import type { RunEdges } from "./run-edges.js";
 import { separatorWidthIn, spaceWidthIn } from "./run-metrics.js";
 import { leadingCollapsibleSpaces, trailingCollapsibleSpaces } from "./whitespace.js";
@@ -79,6 +79,41 @@ const HYPHEN_JOINT: LineJoint = { joint: "hyphen", void: false };
 const SPACE_JOINT: LineJoint = { joint: "space", void: false };
 const VOID_SPACE_JOINT: LineJoint = { joint: "space", void: true };
 const WBR_JOINT: LineJoint = { joint: "wbr", void: false };
+
+/** Room, past the measure, within which two lines still count as fitting together. */
+const RUN_TOGETHER_SLACK_PX = 4 * WRAP_SAFETY_PAD_PX;
+
+/** The width a line renders at: its natural width, the stretch it was set with, less its hangs. */
+function setWidth(para: ParagraphItems, line: Line): number {
+  if (line.glueRatio < 0) return line.width;
+  const { items, cumW, cumY, cumTrackY } = para;
+  const brk = items[line.end];
+  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
+  const track = cumTrackY[line.end]! - cumTrackY[line.start]!;
+  // the end box's hang flex belongs to the whitespace it absorbed, which does not stretch (see lineMetrics)
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end]! - hangStretch - cumY[line.start]! - track;
+  return (
+    cumW[line.end]! -
+    cumW[line.start]! +
+    hyphen -
+    line.leftHang -
+    line.rightHang +
+    // a line with no glue keeps its natural width, however large the ratio that would have filled it
+    (glue > 0.01 ? line.glueRatio * glue : 0) +
+    line.trackRatio * track
+  );
+}
+
+/**
+ * Whether `line` and the `next` one fit the measure side by side. Each line renders as one
+ * unbreakable run, so the engine wraps at the joint between them only when they do not.
+ */
+function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
+  const brk = para.items[line.end];
+  const space = brk?.type === ItemType.Glue ? brk.width : 0;
+  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+}
 
 /** The joint between `line` and the next line, decided by the item the line
  * breaks at. */
@@ -192,6 +227,7 @@ interface LineContext extends BuiltLine {
    * carries it; every later one has "none". */
   joint: RenderSegment["joint"];
   jointFlat: boolean;
+  jointBreak: boolean;
   jointVoid: boolean;
   /** Nothing has rendered on the line yet, so the next segment takes the
    * line-start protrusion. */
@@ -312,6 +348,9 @@ export function buildRenderSegments(
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
+      // a forced break would also take the author's centred or end-aligned text-align-last
+      jointBreak:
+        scan.forcedBreakAtStart && lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line),
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: undefined,
@@ -401,6 +440,7 @@ function placeObject(
     decorPx,
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
+    jointBreak: lc.jointBreak ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginEndOwner: undefined,
   });
@@ -667,6 +707,7 @@ function flushSegment(ctx: ParagraphContext, lc: LineContext, pending: PendingSe
     cjk: pending.hasCJK,
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
+    jointBreak: lc.jointBreak ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginStartOwner:
       lc.first && line.leftHang > 0 ? ctx.runEdges[run]!.start?.marginOwner : undefined,
@@ -745,6 +786,7 @@ function nbspExcess(ctx: ParagraphContext, spec: FontSpec, runIndex: number): nu
 function consumeOpening(lc: LineContext): void {
   lc.joint = "none";
   lc.jointFlat = false;
+  lc.jointBreak = false;
   lc.jointVoid = false;
   lc.first = false;
 }
