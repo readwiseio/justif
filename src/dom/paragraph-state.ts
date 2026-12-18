@@ -282,20 +282,25 @@ export function maskAuthorStyles(
     authorPriority: p.style.getPropertyPriority(property),
   }));
   for (const [index, [property, value]] of declarations.entries()) {
+    p.style.setProperty(property, value, priority);
+    // What the engine stored, not the text written: a release compares the live
+    // declaration with `ours`, and engines reorder `contain` and round lengths.
+    // An alias or an unsupported property reads back empty; the written text
+    // stands for those, so their release stays the skip it has always been.
+    const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find((mask) => mask.property === property);
     if (existing === undefined) {
       state.masked.push({
         property,
         inKey: KEY_PROPERTIES.has(property),
-        ours: value,
+        ours,
         oursPriority: priority,
         ...authored[index]!,
       });
     } else {
-      existing.ours = value;
+      existing.ours = ours;
       existing.oursPriority = priority;
     }
-    p.style.setProperty(property, value, priority);
   }
 }
 
