@@ -282,20 +282,25 @@ export function maskAuthorStyles(
     authorPriority: p.style.getPropertyPriority(property),
   }));
   for (const [index, [property, value]] of declarations.entries()) {
+    p.style.setProperty(property, value, priority);
+    // What the engine stored, not the text written: a release compares the live
+    // declaration with `ours`, and engines reorder `contain` and round lengths.
+    // An alias or an unsupported property reads back empty; the written text
+    // stands for those, so their release stays the skip it has always been.
+    const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find((mask) => mask.property === property);
     if (existing === undefined) {
       state.masked.push({
         property,
         inKey: KEY_PROPERTIES.has(property),
-        ours: value,
+        ours,
         oursPriority: priority,
         ...authored[index]!,
       });
     } else {
-      existing.ours = value;
+      existing.ours = ours;
       existing.oursPriority = priority;
     }
-    p.style.setProperty(property, value, priority);
   }
 }
 
@@ -449,11 +454,9 @@ export function applyNativeHang(p: HTMLElement, state: ParaState, indent: number
 export function withInlineSizeContainment(authorContain: string): string {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
-  // inline-size first, the order the engines serialize it in: a release compares
-  // the live declaration with the one written, and leaves any other text in place
   return !authorContain || authorContain === "none"
     ? "inline-size"
-    : `inline-size ${authorContain}`;
+    : `${authorContain} inline-size`;
 }
 
 /** Put a managed paragraph back into its exact author DOM without releasing

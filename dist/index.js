@@ -2287,20 +2287,21 @@ function maskAuthorStyles(p, state, declarations, priority) {
     var _ref14$ = _ref14[1];
     const property = _ref14$[0];
     const value = _ref14$[1];
+    p.style.setProperty(property, value, priority);
+    const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find(mask => mask.property === property);
     if (existing === void 0) {
       state.masked.push({
         property,
         inKey: KEY_PROPERTIES.has(property),
-        ours: value,
+        ours,
         oursPriority: priority,
         ...authored[index]
       });
     } else {
-      existing.ours = value;
+      existing.ours = ours;
       existing.oursPriority = priority;
     }
-    p.style.setProperty(property, value, priority);
   }
 }
 function authorRewroteStyleAttribute(el, state) {
@@ -2362,7 +2363,7 @@ function applyNativeHang(p, state, indent) {
 function withInlineSizeContainment(authorContain) {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
-  return !authorContain || authorContain === "none" ? "inline-size" : `inline-size ${authorContain}`;
+  return !authorContain || authorContain === "none" ? "inline-size" : `${authorContain} inline-size`;
 }
 function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === void 0) {

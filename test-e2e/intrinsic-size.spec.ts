@@ -182,6 +182,52 @@ test("destroy() takes the guard off a paragraph whose author CSS contains its la
   expect(r.contains).toEqual(Array.from({ length: 6 }, () => "layout"));
 });
 
+test("destroy() takes the guard off a table cell's paragraph whose author CSS contains its layout", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const r = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    document.body.replaceChildren(host);
+    const sheet = document.createElement("style");
+    sheet.textContent = "td p { contain: layout; margin: 0; }";
+    document.head.append(sheet);
+    const table = document.createElement("table");
+    table.style.width = "600px";
+    const row = table.insertRow();
+    const paragraphs = ["Short cell text that wraps.", ""].map((lead) => {
+      const p = document.createElement("p");
+      p.textContent =
+        lead +
+        " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+        "The values remain editable in the viewport while their printed dimensions stay stable.";
+      row.insertCell().append(p);
+      return p;
+    });
+    paragraphs[0]!.textContent = "Short cell text that wraps over a few lines here.";
+    host.replaceChildren(table);
+    const cellWidths = () =>
+      Array.from(row.cells, (cell) => Math.round(cell.getBoundingClientRect().width));
+
+    const before = cellWidths();
+    const controller = window.__justif.justify(paragraphs, {
+      protrusion: false,
+      expansion: false,
+      tracking: false,
+    });
+    await controller.ready;
+    controller.destroy();
+    return {
+      before,
+      after: cellWidths(),
+      styleAttributes: paragraphs.map((p) => p.getAttribute("style")),
+    };
+  });
+
+  expect(r.styleAttributes).toEqual([null, null]);
+  expect(r.after).toEqual(r.before);
+});
+
 test("stable enhancement does not touch the paragraph's minimum size", async ({ page }) => {
   await openFixture(page);
   const r = await page.evaluate(async () => {
