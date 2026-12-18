@@ -276,7 +276,7 @@ export function justify(
     resyncObservation,
     suspendWidthObservation,
     reprobeBaselines: reprobeFontBaselines,
-    reconcileFonts,
+    reconcileFonts: () => reconcileObservedFonts(),
   });
   const { emitRelayout, emitSkip, ownedState, queues, bailToNative } = ctx;
   const { awaitingImages, bailed, decidedStyleKey, floatDecisions, scanned } = ctx.record;
@@ -360,11 +360,11 @@ export function justify(
    * its font listeners are. */
   const observesFonts = options.observeFonts !== false;
   const observesImages = options.observeImages !== false;
-  // With observeFonts off, a change another controller finds is the caller's to act on too.
-  const live: LiveController = {
-    fontProbes: () => fontProbes,
-    reconcileFonts: () => observesFonts && reconcileFonts(),
-  };
+  /** The probe guard for work the caller did not ask for: a drain slice, an
+   * image load, another controller's finding. With observeFonts off a font
+   * change is the caller's to act on, through `refresh()` or `rescan()`. */
+  const reconcileObservedFonts = (): boolean => observesFonts && reconcileFonts();
+  const live: LiveController = { fontProbes: () => fontProbes, reconcileFonts: reconcileObservedFonts };
   /** True once the needed faces settled (loaded or failed) and the layout
    * was reconciled with them — the module-level measure caches then hold
    * settled-font metrics that a future controller may safely reuse. */
@@ -489,6 +489,12 @@ export function justify(
    * still-loading face as available (WebKit with a loaded fallback in the
    * font string; it also fires no loadingdone for CSS-initiated loads). */
   const onFontsLoaded = (): void => {
+    if (!observesFonts) {
+      // Nothing is laid out again, but the shared caches must not hand the
+      // old face's widths to a controller created after this one.
+      if (probesChanged(fontProbes)) clearFontCaches(fontProbes);
+      return;
+    }
     const metricsChanged = probesChanged(fontProbes);
     let atomicChanged = false;
     for (const p of paragraphs) {
@@ -564,7 +570,7 @@ export function justify(
     const state = ownedState(p);
     if (ctx.destroyed || state === undefined) return;
     // The re-measure refreshes every object's width too, this one included.
-    if (reconcileFonts()) return;
+    if (reconcileObservedFonts()) return;
     if (!refreshAtomicWidths(state.scan)) {
       drain.promote(p);
       return;
@@ -609,7 +615,7 @@ export function justify(
       // Re-read once every image has settled; the pass checks that itself.
       // The faces are checked first, as rescan() does.
       else if (awaitingImages.has(p)) {
-        reconcileFonts();
+        reconcileObservedFonts();
         reread([p]);
       }
       // Released, or taken over by another controller.
@@ -644,10 +650,8 @@ export function justify(
         }
       }
     }
-    if (observesFonts) {
-      document.fonts.addEventListener("loadingdone", onFontsLoaded);
-      document.fonts.addEventListener("loading", onFontsLoading);
-    }
+    document.fonts.addEventListener("loadingdone", onFontsLoaded);
+    document.fonts.addEventListener("loading", onFontsLoading);
     liveControllers.add(live);
   };
 
@@ -737,8 +741,8 @@ export function justify(
         fontProbes.map((f) => document.fonts.load(f.font, f.sample + f.kernSample).catch(() => {})),
       ).then(() => {
         // Not observing: the layout is reconciled only if the faces measure as they did when it was set.
-        fontsConverged = observesFonts || !probesChanged(fontProbes);
-        if (!ctx.destroyed && observesFonts) onFontsLoaded();
+        fontsConverged = true;
+        if (!ctx.destroyed) onFontsLoaded();
       });
     }
   } catch (error) {
@@ -816,7 +820,9 @@ export function justify(
       // same specs would silently reuse them against the loaded face.
       // Sacrifice the caches instead; live controllers merely re-measure
       // on their next layout.
-      if (!fontsConverged) clearFontCaches();
+      // Not observing: the faces settled, but only the caller's last
+      // `refresh()` or `rescan()` reconciled the layout with them.
+      if (!fontsConverged || (!observesFonts && probesChanged(fontProbes))) clearFontCaches();
       drain.reset();
       leaveClipboardCleanup?.();
       document.fonts.removeEventListener("loadingdone", onFontsLoaded);

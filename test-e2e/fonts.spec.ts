@@ -67,8 +67,9 @@ test("observeFonts: false keeps the lines through a late face until refresh()", 
       "these those through thought thorough threshold therefore thereafter";
     host.append(p);
 
-    const lines = (): string[] =>
-      [...p.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => (s.textContent ?? "").trim());
+    const linesOf = (el: HTMLElement): string[] =>
+      [...el.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => (s.textContent ?? "").trim());
+    const lines = (): string[] => linesOf(p);
 
     let relayouts = 0;
     const controller = window.__justif.justify(p, {
@@ -87,17 +88,38 @@ test("observeFonts: false keeps the lines through a late face until refresh()", 
     const afterLoad = lines();
     const relayoutsAfterLoad = relayouts;
 
+    // A paragraph set only now must not be measured from the first one's fallback widths.
+    const later = p.cloneNode(false) as HTMLElement;
+    later.textContent = p.textContent;
+    host.append(later);
+    const laterController = window.__justif.justify(later, {
+      hyphenate: undefined,
+      observeFonts: false,
+    });
+    await laterController.ready;
+    const setAfterLoad = linesOf(later);
+
     controller.refresh();
     const afterRefresh = lines();
     controller.destroy();
+    laterController.destroy();
     p.remove();
+    later.remove();
     document.fonts.delete(face);
-    return { beforeLoad, afterLoad, afterRefresh, relayoutsBeforeLoad, relayoutsAfterLoad };
+    return {
+      beforeLoad,
+      afterLoad,
+      afterRefresh,
+      setAfterLoad,
+      relayoutsBeforeLoad,
+      relayoutsAfterLoad,
+    };
   });
   expect(r.beforeLoad.length, "fixture did not produce a multi-line paragraph").toBeGreaterThan(1);
   expect(r.afterLoad, "the paragraph was laid out again without being asked").toEqual(r.beforeLoad);
   expect(r.relayoutsAfterLoad).toBe(r.relayoutsBeforeLoad);
   expect(r.afterRefresh, "refresh() did not pick the new face up").not.toEqual(r.beforeLoad);
+  expect(r.setAfterLoad, "a later controller measured the old face").toEqual(r.afterRefresh);
 });
 
 test("tracking's letter-spacing does not cost ligatures", async ({ page }) => {
