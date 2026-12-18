@@ -189,6 +189,21 @@ interface JustifyOptions {
      */
     observeResize?: boolean;
     /**
+     * Re-layout managed paragraphs when a font finishes loading or the faces
+     * change (default true). With `false` the controller never re-measures on
+     * its own for a font: `ready` then resolves once the faces have settled,
+     * without a re-layout, and the caller calls `refresh()` after a font change.
+     * A float that a font resizes is a width change, which `observeResize` covers.
+     */
+    observeFonts?: boolean;
+    /**
+     * Re-layout a managed paragraph when an image inside it loads, and retry a
+     * paragraph declined while its image was loading (default true). With
+     * `false`, call `rescan()` once the images have settled. A floated image
+     * that resizes is a width change, which `observeResize` covers.
+     */
+    observeImages?: boolean;
+    /**
      * Leave the measured corrections of paragraphs far from the viewport until
      * they come near (default true). With `false` every paragraph is corrected
      * as it is set: for a reader that pages through a layout it planned up

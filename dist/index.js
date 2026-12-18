@@ -6206,7 +6206,7 @@ function justify(targets, options) {
     resyncObservation,
     suspendWidthObservation,
     reprobeBaselines: reprobeFontBaselines,
-    reconcileFonts
+    reconcileFonts: () => reconcileObservedFonts()
   });
   const emitRelayout = ctx.emitRelayout,
     emitSkip = ctx.emitSkip,
@@ -6276,9 +6276,12 @@ function justify(targets, options) {
     for (const p of changed) emitRelayout(p);
   };
   let fontProbes = [];
+  const observesFonts = options.observeFonts !== false;
+  const observesImages = options.observeImages !== false;
+  const reconcileObservedFonts = () => observesFonts && reconcileFonts();
   const live = {
     fontProbes: () => fontProbes,
-    reconcileFonts
+    reconcileFonts: reconcileObservedFonts
   };
   let fontsConverged = false;
   const remeasureAll = function (floatGeometryFresh, fonts) {
@@ -6340,6 +6343,10 @@ function justify(targets, options) {
     }, () => {});
   };
   const onFontsLoaded = () => {
+    if (!observesFonts) {
+      if (probesChanged(fontProbes)) clearFontCaches(fontProbes);
+      return;
+    }
     const metricsChanged = probesChanged(fontProbes);
     let atomicChanged = false;
     for (const p of paragraphs) {
@@ -6376,7 +6383,7 @@ function justify(targets, options) {
   const relayoutResizedObjects = p => {
     const state = ownedState(p);
     if (ctx.destroyed || state === void 0) return;
-    if (reconcileFonts()) return;
+    if (reconcileObservedFonts()) return;
     if (!refreshAtomicWidths(state.scan)) {
       drain.promote(p);
       return;
@@ -6395,7 +6402,7 @@ function justify(targets, options) {
   const imageWatches = /* @__PURE__ */new Map();
   const syncImageWatch = p => {
     const state = ownedState(p);
-    const wanted = !ctx.destroyed && (awaitingImages.has(p) || state !== void 0 && state.scan.runs.some(run => run.atomic?.inFlow === true && run.atomic.source.querySelector("img") !== null));
+    const wanted = !ctx.destroyed && observesImages && (awaitingImages.has(p) || state !== void 0 && state.scan.runs.some(run => run.atomic?.inFlow === true && run.atomic.source.querySelector("img") !== null));
     const stop = imageWatches.get(p);
     if (wanted === (stop !== void 0)) return;
     if (stop !== void 0) {
@@ -6406,7 +6413,7 @@ function justify(targets, options) {
     const onImage = event => {
       if (event.target?.nodeName !== "IMG") return;
       if (ownedState(p) !== void 0) relayoutResizedObjects(p);else if (awaitingImages.has(p)) {
-        reconcileFonts();
+        reconcileObservedFonts();
         reread([p]);
       } else syncImageWatch(p);
     };
@@ -6531,7 +6538,7 @@ function justify(targets, options) {
     },
     destroy() {
       ctx.destroyed = true;
-      if (!fontsConverged) clearFontCaches();
+      if (!fontsConverged || !observesFonts && probesChanged(fontProbes)) clearFontCaches();
       drain.reset();
       leaveClipboardCleanup?.();
       document.fonts.removeEventListener("loadingdone", onFontsLoaded);

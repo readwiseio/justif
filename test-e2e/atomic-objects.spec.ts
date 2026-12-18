@@ -202,6 +202,54 @@ test("an inline SVG sized only by the paragraph's own CSS keeps that size once s
   expect(result.after, "the SVG's size once the paragraph is set").toBe(result.before);
 });
 
+for (const observeImages of [true, false]) {
+  test(`an image that loads after the set: observeImages ${observeImages}`, async ({ page }) => {
+    const result = await page.evaluate(
+      async ({ plain, observeImages }) => {
+        const style = document.createElement("style");
+        style.textContent = `#p-late-img { width: 356px; margin: 0; font: 17.6px/24.3px Georgia, serif; text-align: justify; }`;
+        document.head.append(style);
+        const canvas = document.createElement("canvas");
+        canvas.width = 60;
+        canvas.height = 24;
+        canvas.getContext("2d")!.fillRect(0, 0, 60, 24);
+        const p = document.createElement("p");
+        p.id = "p-late-img";
+        p.innerHTML =
+          "A page boundary is a horizontal line the planner draws across the chunk, and " +
+          `the knight <img alt=""> ` +
+          "sits in the flow of this paragraph, which runs on long enough to wrap over " +
+          "several lines and so give the justification something real to do.";
+        const host = document.getElementById("host")!;
+        host.replaceChildren(p);
+        host.scrollIntoView({ block: "center" });
+        let events = 0;
+        const controller = window.__justif.justify([p], {
+          ...plain,
+          observeImages,
+          onRelayout: () => events++,
+          onSkip: () => events++,
+        });
+        await controller.ready;
+        const eventsWhenSet = events;
+        const img = p.querySelector("img")!;
+        img.src = canvas.toDataURL();
+        await img.decode();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const eventsAfterLoad = events - eventsWhenSet;
+        controller.rescan();
+        const out = { eventsAfterLoad, enhancedAfterRescan: p.hasAttribute("data-justif") };
+        controller.destroy();
+        return out;
+      },
+      { plain: PLAIN, observeImages },
+    );
+    if (observeImages) expect(result.eventsAfterLoad).toBeGreaterThan(0);
+    else expect(result.eventsAfterLoad, "laid out again without being asked").toBe(0);
+    expect(result.enhancedAfterRescan).toBe(true);
+  });
+}
+
 test("a paragraph with a loaded inline image is set, the image placed whole at its size", async ({
   page,
 }) => {
