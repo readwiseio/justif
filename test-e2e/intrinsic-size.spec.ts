@@ -132,6 +132,56 @@ test("nowrap lines do not widen a block nested inside a grid item", async ({
   for (const width of r.widths) expect(width).toBeCloseTo(r.widths[0]!, 1);
 });
 
+test("destroy() takes the guard off a paragraph whose author CSS contains its layout", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "only WebKit lets the contribution escape");
+  await openFixture(page);
+  const r = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    document.body.replaceChildren(host);
+    document.body.style.margin = "0";
+    const sheet = document.createElement("style");
+    sheet.textContent = "article p { contain: layout; margin: 0 0 1em; }";
+    document.head.append(sheet);
+    host.style.cssText = "display:grid;width:390px;box-sizing:border-box;padding:0 22.5px";
+    const main = document.createElement("main");
+    main.style.cssText = "max-width:390px";
+    const article = document.createElement("article");
+    const paragraphs = Array.from({ length: 6 }, (_, index) => {
+      const p = document.createElement("p");
+      p.textContent =
+        `Paragraph ${index} handles dynamic hotspots, one of the core experiences in a ` +
+        "parametric model. The values remain editable in the viewport while their printed " +
+        "dimensions stay stable, which matters when model space and paper space meet.";
+      return p;
+    });
+    article.append(...paragraphs);
+    main.append(article);
+    host.replaceChildren(main);
+
+    const controller = window.__justif.justify(paragraphs, {
+      protrusion: false,
+      expansion: false,
+      tracking: false,
+    });
+    await controller.ready;
+    const guarded = paragraphs.filter((p) => p.style.contain !== "").length;
+    controller.destroy();
+    return {
+      guarded,
+      styleAttributes: paragraphs.map((p) => p.getAttribute("style")),
+      contains: paragraphs.map((p) => getComputedStyle(p).contain),
+    };
+  });
+
+  // The guard was in play, or the release below proves nothing.
+  expect(r.guarded).toBeGreaterThan(0);
+  expect(r.styleAttributes).toEqual(Array.from({ length: 6 }, () => null));
+  expect(r.contains).toEqual(Array.from({ length: 6 }, () => "layout"));
+});
+
 test("stable enhancement does not touch the paragraph's minimum size", async ({ page }) => {
   await openFixture(page);
   const r = await page.evaluate(async () => {

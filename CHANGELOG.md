@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `destroy()` and `rescan()` now take the intrinsic-size guard off a paragraph
+  whose author CSS sets `contain`. The guard was written as
+  `layout inline-size`, the engine serialized it as `inline-size layout`, and
+  the release took the changed text for an author's edit and left it in place.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

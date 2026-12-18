@@ -2362,7 +2362,7 @@ function applyNativeHang(p, state, indent) {
 function withInlineSizeContainment(authorContain) {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
-  return !authorContain || authorContain === "none" ? "inline-size" : `${authorContain} inline-size`;
+  return !authorContain || authorContain === "none" ? "inline-size" : `inline-size ${authorContain}`;
 }
 function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === void 0) {

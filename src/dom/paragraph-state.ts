@@ -449,9 +449,11 @@ export function applyNativeHang(p: HTMLElement, state: ParaState, indent: number
 export function withInlineSizeContainment(authorContain: string): string {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
+  // inline-size first, the order the engines serialize it in: a release compares
+  // the live declaration with the one written, and leaves any other text in place
   return !authorContain || authorContain === "none"
     ? "inline-size"
-    : `${authorContain} inline-size`;
+    : `inline-size ${authorContain}`;
 }
 
 /** Put a managed paragraph back into its exact author DOM without releasing
