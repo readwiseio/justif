@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New `observeFonts` and `observeImages` options. Set either to `false` and
+  Justif no longer re-lays out paragraphs on its own when a font or an image
+  loads; the page calls `refresh()` or `rescan()` when it is ready.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

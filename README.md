@@ -287,6 +287,8 @@ applications need:
 | `lastLineMinWidth` | `--justif-last-line-min-width` | `0.33` | Sets the target minimum ending length for multi-line paragraphs as a fraction of the measure; `0` disables, `1` also fills reachable one-line paragraphs |
 | `lastLineFit` | `--justif-last-line-fit` | `0` | Carries the paragraph's average spacing adjustment into the last line; `1` applies it fully |
 | `observeResize` | — | `true` | Reflows managed paragraphs when their width changes |
+| `observeFonts` | — | `true` | Reflows managed paragraphs when a font loads or the faces change; with `false`, call `refresh()` after a font change |
+| `observeImages` | — | `true` | Reflows a paragraph when an image inside it loads; with `false`, call `rescan()` once images settle |
 | `deferOffscreenCorrections` | — | `true` | Leaves far paragraphs' measured corrections until they near the viewport; `false` corrects all of them as they are set |
 | `cleanClipboard` | — | `true` | Removes layout-only characters from copied text while preserving author nonbreaking spaces |
 | `onRelayout` | — | none | Callback that runs after initial layout, resize, refresh, or a font-driven re-layout |

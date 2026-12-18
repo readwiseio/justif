@@ -6276,9 +6276,11 @@ function justify(targets, options) {
     for (const p of changed) emitRelayout(p);
   };
   let fontProbes = [];
+  const observesFonts = options.observeFonts !== false;
+  const observesImages = options.observeImages !== false;
   const live = {
     fontProbes: () => fontProbes,
-    reconcileFonts
+    reconcileFonts: () => observesFonts && reconcileFonts()
   };
   let fontsConverged = false;
   const remeasureAll = function (floatGeometryFresh, fonts) {
@@ -6395,7 +6397,7 @@ function justify(targets, options) {
   const imageWatches = /* @__PURE__ */new Map();
   const syncImageWatch = p => {
     const state = ownedState(p);
-    const wanted = !ctx.destroyed && (awaitingImages.has(p) || state !== void 0 && state.scan.runs.some(run => run.atomic?.inFlow === true && run.atomic.source.querySelector("img") !== null));
+    const wanted = !ctx.destroyed && observesImages && (awaitingImages.has(p) || state !== void 0 && state.scan.runs.some(run => run.atomic?.inFlow === true && run.atomic.source.querySelector("img") !== null));
     const stop = imageWatches.get(p);
     if (wanted === (stop !== void 0)) return;
     if (stop !== void 0) {
@@ -6433,8 +6435,10 @@ function justify(targets, options) {
         }
       }
     }
-    document.fonts.addEventListener("loadingdone", onFontsLoaded);
-    document.fonts.addEventListener("loading", onFontsLoading);
+    if (observesFonts) {
+      document.fonts.addEventListener("loadingdone", onFontsLoaded);
+      document.fonts.addEventListener("loading", onFontsLoading);
+    }
     liveControllers.add(live);
   };
   function adopt(targets2) {
@@ -6483,8 +6487,8 @@ function justify(targets, options) {
       ready = Promise.resolve();
     } else {
       ready = Promise.all(fontProbes.map(f => document.fonts.load(f.font, f.sample + f.kernSample).catch(() => {}))).then(() => {
-        fontsConverged = true;
-        if (!ctx.destroyed) onFontsLoaded();
+        fontsConverged = observesFonts || !probesChanged(fontProbes);
+        if (!ctx.destroyed && observesFonts) onFontsLoaded();
       });
     }
   } catch (error) {

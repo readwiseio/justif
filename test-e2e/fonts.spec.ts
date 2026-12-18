@@ -56,6 +56,50 @@ test("re-justifies for a face that starts loading after the first layout", async
   );
 });
 
+test("observeFonts: false keeps the lines through a late face until refresh()", async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const FACE = "JunicodeLeftToTheCaller";
+    const host = document.getElementById("host")!;
+    const p = document.createElement("p");
+    p.style.cssText = `font-family:"${FACE}", monospace;text-align:justify;width:300px`;
+    p.textContent =
+      "them the that this then they there their theme thence thermal took time " +
+      "these those through thought thorough threshold therefore thereafter";
+    host.append(p);
+
+    const lines = (): string[] =>
+      [...p.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => (s.textContent ?? "").trim());
+
+    let relayouts = 0;
+    const controller = window.__justif.justify(p, {
+      hyphenate: undefined,
+      observeFonts: false,
+      onRelayout: () => relayouts++,
+    });
+    await controller.ready;
+    const beforeLoad = lines();
+    const relayoutsBeforeLoad = relayouts;
+
+    const face = new FontFace(FACE, 'url("/demo/fonts/Junicode-Roman.ttf")');
+    document.fonts.add(face);
+    await face.load();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const afterLoad = lines();
+    const relayoutsAfterLoad = relayouts;
+
+    controller.refresh();
+    const afterRefresh = lines();
+    controller.destroy();
+    p.remove();
+    document.fonts.delete(face);
+    return { beforeLoad, afterLoad, afterRefresh, relayoutsBeforeLoad, relayoutsAfterLoad };
+  });
+  expect(r.beforeLoad.length, "fixture did not produce a multi-line paragraph").toBeGreaterThan(1);
+  expect(r.afterLoad, "the paragraph was laid out again without being asked").toEqual(r.beforeLoad);
+  expect(r.relayoutsAfterLoad).toBe(r.relayoutsBeforeLoad);
+  expect(r.afterRefresh, "refresh() did not pick the new face up").not.toEqual(r.beforeLoad);
+});
+
 test("tracking's letter-spacing does not cost ligatures", async ({ page }) => {
   const r = await page.evaluate(async () => {
     // Georgia has no common ligatures; use Junicode (fi/ffi/ffl) so the

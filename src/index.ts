@@ -358,7 +358,13 @@ export function justify(
   let fontProbes: FontProbe[] = [];
   /** This controller's entry in `liveControllers`, registered for as long as
    * its font listeners are. */
-  const live: LiveController = { fontProbes: () => fontProbes, reconcileFonts };
+  const observesFonts = options.observeFonts !== false;
+  const observesImages = options.observeImages !== false;
+  // With observeFonts off, a change another controller finds is the caller's to act on too.
+  const live: LiveController = {
+    fontProbes: () => fontProbes,
+    reconcileFonts: () => observesFonts && reconcileFonts(),
+  };
   /** True once the needed faces settled (loaded or failed) and the layout
    * was reconciled with them — the module-level measure caches then hold
    * settled-font metrics that a future controller may safely reuse. */
@@ -584,6 +590,7 @@ export function justify(
     const state = ownedState(p);
     const wanted =
       !ctx.destroyed &&
+      observesImages &&
       (awaitingImages.has(p) ||
         (state !== undefined &&
           state.scan.runs.some(
@@ -637,8 +644,10 @@ export function justify(
         }
       }
     }
-    document.fonts.addEventListener("loadingdone", onFontsLoaded);
-    document.fonts.addEventListener("loading", onFontsLoading);
+    if (observesFonts) {
+      document.fonts.addEventListener("loadingdone", onFontsLoaded);
+      document.fonts.addEventListener("loading", onFontsLoading);
+    }
     liveControllers.add(live);
   };
 
@@ -727,8 +736,9 @@ export function justify(
       ready = Promise.all(
         fontProbes.map((f) => document.fonts.load(f.font, f.sample + f.kernSample).catch(() => {})),
       ).then(() => {
-        fontsConverged = true;
-        if (!ctx.destroyed) onFontsLoaded();
+        // Not observing: the layout is reconciled only if the faces measure as they did when it was set.
+        fontsConverged = observesFonts || !probesChanged(fontProbes);
+        if (!ctx.destroyed && observesFonts) onFontsLoaded();
       });
     }
   } catch (error) {
