@@ -542,6 +542,11 @@ function placeGlue(
     pending.cjkZ += it.shrink;
     return;
   }
+  // A leading space was planned at no width. Drawn after a zero-width object
+  // it would be an NBSP, which the browser does not collapse at a line start.
+  // After a floated first letter it stays: the browser collapses that one,
+  // and the text keeps the space between its first two words.
+  if (it.leading === true && lc.afterObject) return;
   const { scan } = ctx;
   const glueSpec = scan.specs[scan.runs[it.run]!.spec]!;
   if (glueSpec.variantPosition !== "normal") {

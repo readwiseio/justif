@@ -67,7 +67,7 @@ export class ItemBuilder {
   private pendingLeadingSpace = false;
   private hasBox = false;
   /** Some box so far occupies flow (has text left after a float's exclusion,
-   * or is an atomic object). */
+   * or is an in-flow atomic object). */
   private hasFlowBox = false;
 
   // Inline boundaries (RunText.startEdge/endEdge) and no-break scopes
@@ -124,7 +124,7 @@ export class ItemBuilder {
       // An atomic piece carries no text to tokenize; its extras (a padded
       // element opening or closing on it) are handled around this block
       // exactly as they are for text.
-      this.pushAtomic(piece.atomic.widthPx, run);
+      this.pushAtomic(piece.atomic.widthPx, run, piece.atomic.boxless === true);
     }
     // Capturing split groups alternate with text. Separator entries are
     // classified from their first code unit: fixed-width separators are
@@ -140,7 +140,9 @@ export class ItemBuilder {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 0x09 || separator === 0x0a || separator === 0x0d || separator === 0x20) {
-          if (this.hasBox) {
+          // A space after boxless objects that themselves follow a space
+          // is the second of two the browser collapses into the first.
+          if (this.hasBox && !this.spaceBeforeBoxlessObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -188,6 +190,18 @@ export class ItemBuilder {
 
   /** Ends the stream with the parfillskip tail and attaches its sums. */
   finish(): ParagraphItems {
+    // A space before boxless objects that end the paragraph is a trailing
+    // space: the browser gives it no width, as it does without the objects.
+    // Left in, it would also be a place to break, with a last line of nothing.
+    let end = this.items.length - 1;
+    while (end >= 0) {
+      const it = this.items[end]!;
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+      end--;
+    }
+    if (end >= 0 && end < this.items.length - 1 && this.items[end]!.type === ItemType.Glue) {
+      this.items.splice(end, 1);
+    }
     // \penalty10000 \parfillskip \penalty-10000
     this.pushPenalty(INF_PENALTY, 0, false, false, 0, 0);
     this.items.push({
@@ -225,8 +239,12 @@ export class ItemBuilder {
     this.hasBox = true;
     // Emptiness only: UTF-16 length and code-point count are zero together.
     // An atomic box holds no text but does occupy flow, so a space after one
-    // is an ordinary word space rather than a collapsed leading one.
-    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true) this.hasFlowBox = true;
+    // is an ordinary word space rather than a collapsed leading one. A
+    // boxless one is carried for its DOM alone (see pushAtomic): the space
+    // after it at the start of a line is still a leading space.
+    if ((box.flowChars ?? box.text.length) > 0 || (box.atomic === true && box.boxless !== true)) {
+      this.hasFlowBox = true;
+    }
     this.lastBox = box;
     this.lastBoxRun = runIndex;
     this.lastBoxKey = this.pieceKey;
@@ -449,6 +467,7 @@ export class ItemBuilder {
         run: pendingSpaceRun,
         rigid: !pendingLeadingSpace && boundary && opts.boundaryShrink < 1 ? true : undefined,
         fixedSpaceInitial: fixedSpaceInitial || undefined,
+        leading: pendingLeadingSpace || undefined,
       } satisfies Glue);
     }
     this.pendingSpaceRun = -1;
@@ -538,6 +557,19 @@ export class ItemBuilder {
     }
   }
 
+  /** Whether the items so far end in one or more boxless objects right
+   * after a glue: an element with no box, with a space before it. */
+  private spaceBeforeBoxlessObjects(): boolean {
+    const { items } = this;
+    let i = items.length - 1;
+    let objects = 0;
+    for (; i >= 0; i--, objects++) {
+      const it = items[i]!;
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+    }
+    return objects > 0 && i >= 0 && items[i]!.type === ItemType.Glue;
+  }
+
   /**
    * Emit one atomic object as a rigid box: an equation, an inline-block, any
    * inline-level thing the model places whole. Its width was measured in the
@@ -547,7 +579,7 @@ export class ItemBuilder {
    * begins with one therefore sets flush against it, which is what the
    * object's own edge is.
    */
-  private pushAtomic(widthPx: number, runIndex: number): void {
+  private pushAtomic(widthPx: number, runIndex: number, boxless: boolean): void {
     // A ZERO-WIDTH object offers no junction of its own, in either
     // direction: it is an out-of-flow subtree carried for its DOM, and there
     // is nothing at it for a line to break around. Offering one would let a
@@ -574,6 +606,7 @@ export class ItemBuilder {
         trackStretch: 0,
         trackShrink: 0,
         atomic: true,
+        boxless: boxless || undefined,
       },
       runIndex,
     );

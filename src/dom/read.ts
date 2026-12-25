@@ -804,6 +804,9 @@ export function holdsSizingImage(el: Element): boolean {
  * fixed) contributes no advance at all, so it becomes a zero-width box that
  * exists only to carry its DOM: that is what keeps KaTeX's visually hidden
  * MathML, the accessible half of a rendered formula, in the enhanced output.
+ * An element with `display: none` is carried the same way, so a publisher's
+ * hidden page number stays in the output. The paragraph is not re-read when
+ * a style change later shows the element: that is a change to the content.
  *
  * Returns null when the element is ordinary inline content (the caller
  * descends into it as before), or a bail string when it is atomic in shape
@@ -815,13 +818,17 @@ function readAtomicBox(
   paragraph: HTMLElement,
   scale: number,
 ): AtomicBox | string | null {
-  const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
+  // An element that is not displayed has no box at all; like an out-of-flow
+  // one it rides along as a zero-width box that only carries its DOM.
+  const hidden = elStyle.display === "none";
+  const outOfFlow = hidden || elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic =
     !outOfFlow &&
     (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
-  if (elStyle.float !== "none") return "floated element is not a leading direct child";
+  // Float says nothing about an element with no box.
+  if (!hidden && elStyle.float !== "none") return "floated element is not a leading direct child";
   // A shadow root does not come along on cloneNode, so the rendered box would
   // be empty. Only the host itself is checked: walking a subtree for hosts
   // would cost every atomic box a tree walk to catch a shape essentially no
@@ -838,7 +845,9 @@ function readAtomicBox(
       inFlow: false,
       fonts: [],
       rendered: null,
-      style: [],
+      // The clone sits in a segment, where a rule that hid the element by its
+      // parent or siblings (`p > .pagenum`) no longer matches it.
+      style: hidden ? [["display", "none"]] : [],
     };
   }
   // An image that has not loaded can still resize the object after it is

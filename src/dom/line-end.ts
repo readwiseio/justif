@@ -150,7 +150,9 @@ function terminalPairKern(
  * between two of its own segments that nothing in the line can forbid. */
 function hasObjectJunction(segments: readonly RenderSegment[], first: number): boolean {
   for (let i = first; i < segments.length; i++) {
-    if (segments[i]!.atomic !== undefined) return true;
+    // A boxless object adds no advance: the junction beside it is its
+    // neighbour's edge, which the welds already protect.
+    if (segments[i]!.atomic?.box.inFlow === true) return true;
   }
   return false;
 }
@@ -340,6 +342,18 @@ function shedEndHang(
 ): void {
   const { segments } = paragraph;
   const { line } = built;
+  // A boxless object closes the line: its segment has no advance to shed the
+  // glyph's hang from, and a margin there is invisible to the fit test.
+  if (
+    last.atomic !== undefined &&
+    last.atomic.box.inFlow !== true &&
+    !line.hyphenated &&
+    endBox?.paintedEnd !== true &&
+    line.rightHang > 0
+  ) {
+    shed.unshed = line.rightHang;
+    return;
+  }
   const requestedHang =
     !line.hyphenated &&
     endBox?.paintedEnd !== true &&

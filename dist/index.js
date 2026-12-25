@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-677TRQTY.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-677TRQTY.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -1431,7 +1431,8 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
     }
     if (child.nodeType === Node.ELEMENT_NODE) {
       const el = child;
-      if (view.getComputedStyle(el).float !== "none") source = el;
+      const childStyle = view.getComputedStyle(el);
+      if (childStyle.float !== "none" && childStyle.display !== "none") source = el;
     }
     break;
   }
@@ -1439,7 +1440,8 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
   const outsideFloats = [];
   for (const el of p.querySelectorAll("*")) {
     if (el === source || source.contains(el)) continue;
-    if (view.getComputedStyle(el).float !== "none") outsideFloats.push(el);
+    const elStyle = view.getComputedStyle(el);
+    if (elStyle.float !== "none" && elStyle.display !== "none") outsideFloats.push(el);
   }
   if (outsideFloats.length > 0) return "multiple floated elements";
   if (fragmentCount > 1) return "fragmented paragraph with leading floated element";
@@ -1757,11 +1759,12 @@ function holdsSizingImage(el) {
   return false;
 }
 function readAtomicBox(el, elStyle, paragraph, scale) {
-  const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
+  const hidden = elStyle.display === "none";
+  const outOfFlow = hidden || elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
-  if (elStyle.float !== "none") return "floated element is not a leading direct child";
+  if (!hidden && elStyle.float !== "none") return "floated element is not a leading direct child";
   if (el.shadowRoot !== null) return `atomic <${name}> hosts a shadow root`;
   if (el.querySelector(UNCLONEABLE) !== null) {
     return `atomic <${name}> contains content a clone would not reproduce`;
@@ -1774,7 +1777,9 @@ function readAtomicBox(el, elStyle, paragraph, scale) {
       inFlow: false,
       fonts: [],
       rendered: null,
-      style: []
+      // The clone sits in a segment, where a rule that hid the element by its
+      // parent or siblings (`p > .pagenum`) no longer matches it.
+      style: hidden ? [["display", "none"]] : []
     };
   }
   if (holdsSizingImage(el)) return `atomic <${name}> ${IMAGE_STILL_LOADING}`;
@@ -2960,6 +2965,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
 var BLOCKY_TAGS = /^(?:P|DIV|LI|UL|OL|BLOCKQUOTE|H[1-6]|PRE|TABLE|TR|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
 function plainTextOf(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (node.style?.display === "none") return "";
   let out = "";
   for (let c = node.firstChild; c !== null; c = c.nextSibling) out += plainTextOf(c);
   if (node.nodeType === Node.ELEMENT_NODE) {
@@ -4608,7 +4614,8 @@ function runTexts(scan, edges) {
       // The core needs the object's advance and nothing else about it; its
       // element and styling stay on the scan, where the writer reads them.
       atomic: r.atomic === void 0 ? void 0 : {
-        widthPx: r.atomic.widthPx
+        widthPx: r.atomic.widthPx,
+        boxless: !r.atomic.inFlow
       }
     };
   });
@@ -4842,7 +4849,7 @@ function terminalPairKern(segment, endBox, scan) {
 }
 function hasObjectJunction(segments, first) {
   for (let i = first; i < segments.length; i++) {
-    if (segments[i].atomic !== void 0) return true;
+    if (segments[i].atomic?.box.inFlow === true) return true;
   }
   return false;
 }
@@ -4929,6 +4936,10 @@ function shedBesideFloat(paragraph, built, last, endBox) {
 function shedEndHang(shed, paragraph, built, last, endBox) {
   const segments = paragraph.segments;
   const line = built.line;
+  if (last.atomic !== void 0 && last.atomic.box.inFlow !== true && !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0) {
+    shed.unshed = line.rightHang;
+    return;
+  }
   const requestedHang = !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0 && endWithoutCollapsibleSpaces(last.text) > 0 ? line.rightHang : 0;
   if (requestedHang > 0) {
     if (built.fixedSegmentWidth.has(segments.length - 1)) {
@@ -5277,6 +5288,7 @@ function placeGlue(ctx, lc, pending, it) {
     pending.cjkZ += it.shrink;
     return;
   }
+  if (it.leading === true && lc.afterObject) return;
   const scan = ctx.scan;
   const glueSpec = scan.specs[scan.runs[it.run].spec];
   if (glueSpec.variantPosition !== "normal") {

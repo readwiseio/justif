@@ -153,7 +153,12 @@ export interface RunText {
    * box it produces takes no protrusion, no expansion and no letterfit,
    * because none of them can move an object the model cannot reshape.
    */
-  atomic?: { widthPx: number };
+  atomic?: {
+    widthPx: number;
+    /** The object has no box in the line: out of flow, or not displayed. An
+     * in-flow object measured at 0px is still content to the browser. */
+    boxless?: boolean;
+  };
 }
 
 export const ItemType = {
@@ -215,6 +220,28 @@ export interface Box {
    * occupies flow like any box, but renderers must emit the object rather
    * than text for it, and nothing that reshapes glyphs may touch it. */
   atomic?: true;
+  /** An atomic object with no box in the line (RunText.atomic.boxless). */
+  boxless?: true;
+}
+
+/** A boxless object that carries no edge of an element: the glyph beside it
+ * is the line's edge. One that closes or opens a padded inline carries that
+ * edge, and is the line's edge itself. */
+export function isEdgelessBoxless(it: Item): boolean {
+  return (
+    it.type === ItemType.Box &&
+    it.boxless === true &&
+    it.padPx === undefined &&
+    it.paintedEnd !== true
+  );
+}
+
+/** What stands between a boxless object that opens a line and the line's
+ * first glyph, with no width: the leading space, and the penalty before it. */
+export function isUndrawnAfterObject(it: Item): boolean {
+  return it.type === ItemType.Glue
+    ? it.leading === true
+    : it.type === ItemType.Penalty && it.width === 0;
 }
 
 export interface Glue {
@@ -244,6 +271,9 @@ export interface Glue {
   /** This collapsible space is immediately followed by a fixed-width space.
    * If that separator run ends the line, CSS hangs this glue with it. */
   fixedSpaceInitial?: boolean;
+  /** A space with nothing in flow before it on its line: it takes no width.
+   * After an object the writer draws no character for it. */
+  leading?: boolean;
 }
 
 export interface Penalty {
@@ -463,7 +493,8 @@ export interface ParagraphItems {
   cumTrackY: Float64Array;
   /** Index of the first box at or after item i (items.length if none). */
   firstBoxAfter: Int32Array;
-  /** Index of the last box STRICTLY BEFORE item i (−1 if none). A break at i
+  /** Index of the last box STRICTLY BEFORE item i that is not an edgeless
+   * boxless object (−1 if none). A break at i
    * inherits that box's protrusion and hang flex, so the breaker resolves it
    * at every breakpoint; precomputing turns the walk back over penalties and
    * glue into one array read. */
