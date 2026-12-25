@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptBreakpoints, lineEndsOf } from "../src/core/kept-breaks.js";
+import { areKeptLinesGood, keptBreakpoints, lineEndsOf } from "../src/core/kept-breaks.js";
 import { ItemType, type Item, type ParagraphItems } from "../src/core/types.js";
 
 const box = (text: string): Item =>
@@ -19,7 +19,7 @@ const penalty = (penalty: number, width = 0): Item =>
 const para = (items: Item[]): ParagraphItems =>
   ({ items: [...items, penalty(-10000)] }) as unknown as ParagraphItems;
 const ends = (items: ParagraphItems, breakpoints: number[], ...hyphenated: boolean[]) =>
-  lineEndsOf(items, { breakpoints, hyphenated });
+  lineEndsOf(items, { breakpoints, hyphenated, ratios: [] });
 
 describe("kept line ends", () => {
   // one two-| three four, and a word broken on its hyphen: hyphen-| ated
@@ -40,8 +40,8 @@ describe("kept line ends", () => {
     expect(kept).toEqual({
       text: "onetwohyphenend",
       ends: [
-        { chars: 6, objectsBefore: 0, objectsAfter: 0, space: true, hyphenated: false },
-        { chars: 8, objectsBefore: 0, objectsAfter: 0, space: false, hyphenated: true },
+        { chars: 6, objectsBefore: 0, objectsAfter: 0, space: true, hyphenated: false, ratio: 0 },
+        { chars: 8, objectsBefore: 0, objectsAfter: 0, space: false, hyphenated: true, ratio: 0 },
       ],
     });
   });
@@ -182,5 +182,17 @@ describe("kept line ends", () => {
       box("end"),
     ]);
     expect(keptBreakpoints(spaced, kept)).toBeNull();
+  });
+
+  it("refuses kept lines one of which became looser than it was, and takes one that was as loose", () => {
+    const was = { text: "", ends: [0.2, 2.4].map((ratio) => ({ ...kept.ends[0]!, ratio })) };
+    const line = (ratio: number, overfull = false) => ({ ratio, overfull }) as never;
+    // the second line was already past what the breaker leaves a line, and is no looser now
+    expect(areKeptLinesGood([line(0.3), line(2.5), line(9)], was, 1.26)).toBe(true);
+    // the first lost an icon's width
+    expect(areKeptLinesGood([line(1.9), line(2.4), line(0)], was, 1.26)).toBe(false);
+    // within what the breaker leaves a line, a looser line is still a line
+    expect(areKeptLinesGood([line(1.2), line(2.4), line(0)], was, 1.26)).toBe(true);
+    expect(areKeptLinesGood([line(0.2, true), line(2.4), line(0)], was, 1.26)).toBe(false);
   });
 });

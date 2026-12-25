@@ -11,7 +11,8 @@ import { type Item, ItemType, type Line, type ParagraphItems } from "./types.js"
  * Where a line ended: after `chars` characters of the part's text, with
  * `objectsBefore` of the objects that stand between those characters and the
  * next ahead of the break and `objectsAfter` behind it; at a word space or at
- * another break; on a hyphen or not.
+ * another break; on a hyphen or not. `ratio` is the adjustment ratio the line
+ * was set at.
  */
 export interface LineEnd {
   readonly chars: number;
@@ -19,6 +20,7 @@ export interface LineEnd {
   readonly objectsAfter: number;
   readonly space: boolean;
   readonly hyphenated: boolean;
+  readonly ratio: number;
 }
 
 /** Where one part's lines ended. The last line's end is the part's, and is not listed. */
@@ -39,6 +41,7 @@ const isObject = (it: Item): boolean => it.type === ItemType.Box && !isText(it);
 export interface PartBreaks {
   readonly breakpoints: readonly number[];
   readonly hyphenated: readonly boolean[];
+  readonly ratios: readonly number[];
 }
 
 /** The line ends of a part broken at `breaks`. */
@@ -61,6 +64,7 @@ export function lineEndsOf(para: ParagraphItems, breaks: PartBreaks): LineEnds {
         objectsAfter,
         space: it.type === ItemType.Glue,
         hyphenated: breaks.hyphenated[next] === true,
+        ratio: breaks.ratios[next] ?? 0,
       });
       next++;
     }
@@ -149,12 +153,26 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
   return breakpoints;
 }
 
-/** The adjustment ratio of the loosest line but the last, which is set as it falls. */
-export function loosestRatio(lines: readonly Line[]): number {
-  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
-}
+/** How much looser a kept line may be than it was before the edit: what an
+ * element's own kerning and style take off a line, not an object's width. */
+const KEPT_LINE_SLACK = 0.25;
 
-/** How much looser a kept line may be than the loosest of the lines the
- * breaker would choose now: what an element's own kerning and style take off
- * a line, not an object's width. */
-export const KEPT_LINE_SLACK = 0.25;
+/**
+ * Whether the lines an edit kept are still lines to set: every one fits, and
+ * none but the last is looser than it was before the edit, unless it is
+ * still within what the breaker leaves a line (`tolerableRatio`). An edit
+ * that took width off a line, such as an icon removed, fails this, and the
+ * lines are chosen again.
+ */
+export function areKeptLinesGood(
+  lines: readonly Line[],
+  kept: LineEnds,
+  tolerableRatio: number,
+): boolean {
+  return lines.every(
+    (line, index) =>
+      line.overfull !== true &&
+      (index === lines.length - 1 ||
+        line.ratio <= Math.max(tolerableRatio, (kept.ends[index]?.ratio ?? 0) + KEPT_LINE_SLACK)),
+  );
+}

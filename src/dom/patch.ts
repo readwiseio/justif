@@ -10,12 +10,7 @@
  */
 
 import { breakParagraph } from "../core/breaker.js";
-import {
-  KEPT_LINE_SLACK,
-  keptBreakpoints,
-  type PartBreaks,
-  loosestRatio,
-} from "../core/kept-breaks.js";
+import { areKeptLinesGood, keptBreakpoints, type PartBreaks } from "../core/kept-breaks.js";
 import { describeError } from "../core/errors.js";
 import { layoutLines } from "../core/layout.js";
 import type { BreakOptions, BreakResult, BuildOptions, Line, LineWidths } from "../core/types.js";
@@ -199,17 +194,8 @@ export function createPatchPass(host: PatchHost) {
             overfull: keptPoints.map(() => false),
           };
           const linesAsBefore = layOut(asBefore);
-          // They have to fit, and to be about as tight as the lines the
-          // breaker would choose now, or no looser than it leaves a line: an
-          // edit that took width away (an icon removed) is better served by
-          // lines chosen again.
-          const allowed = Math.max(
-            loosestRatio(lines) + KEPT_LINE_SLACK,
-            Math.cbrt(paragraphBreakOpts.tolerance / 100),
-          );
           if (
-            !linesAsBefore.some((line) => line.overfull === true) &&
-            loosestRatio(linesAsBefore) <= allowed
+            areKeptLinesGood(linesAsBefore, kept!, Math.cbrt(paragraphBreakOpts.tolerance / 100))
           ) {
             result = asBefore;
             lines = linesAsBefore;
@@ -218,6 +204,7 @@ export function createPatchPass(host: PatchHost) {
         partBreaks.push({
           breakpoints: result.breakpoints,
           hyphenated: lines.map((line) => line.hyphenated),
+          ratios: lines.map((line) => line.ratio),
         });
         rendered.push(
           ...buildRenderSegments(
@@ -256,7 +243,7 @@ export function createPatchPass(host: PatchHost) {
         );
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
-        partBreaks.push({ breakpoints: [], hyphenated: [] });
+        partBreaks.push({ breakpoints: [], hyphenated: [], ratios: [] });
       }
 
       if (part.breakAfter !== null) {

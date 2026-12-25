@@ -857,7 +857,8 @@ function lineEndsOf(para, breaks) {
         objectsBefore: objects,
         objectsAfter,
         space: it.type === ItemType.Glue,
-        hyphenated: breaks.hyphenated[next] === true
+        hyphenated: breaks.hyphenated[next] === true,
+        ratio: breaks.ratios[next] ?? 0
       });
       next++;
     }
@@ -930,10 +931,10 @@ function keptBreakpoints(para, kept) {
   breakpoints.push(last);
   return breakpoints;
 }
-function loosestRatio(lines) {
-  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
-}
 var KEPT_LINE_SLACK = 0.25;
+function areKeptLinesGood(lines, kept, tolerableRatio) {
+  return lines.every((line, index) => line.overfull !== true && (index === lines.length - 1 || line.ratio <= Math.max(tolerableRatio, (kept.ends[index]?.ratio ?? 0) + KEPT_LINE_SLACK)));
+}
 
 // src/dom/generated-content.ts
 var OUT_OF_FLOW = /* @__PURE__ */Symbol("out-of-flow");
@@ -2467,7 +2468,8 @@ function withInlineSizeContainment(authorContain) {
 function lineEndsOfState(state) {
   return state.parts.map((part, index) => lineEndsOf(part.para, state.partBreaks[index] ?? {
     breakpoints: [],
-    hyphenated: []
+    hyphenated: [],
+    ratios: []
   }));
 }
 function restoreManagedOutput(p, state, styleAttribute) {
@@ -5618,15 +5620,15 @@ function createPatchPass(host) {
             overfull: keptPoints.map(() => false)
           };
           const linesAsBefore = layOut(asBefore);
-          const allowed = Math.max(loosestRatio(lines) + KEPT_LINE_SLACK, Math.cbrt(paragraphBreakOpts.tolerance / 100));
-          if (!linesAsBefore.some(line => line.overfull === true) && loosestRatio(linesAsBefore) <= allowed) {
+          if (areKeptLinesGood(linesAsBefore, kept, Math.cbrt(paragraphBreakOpts.tolerance / 100))) {
             result = asBefore;
             lines = linesAsBefore;
           }
         }
         partBreaks.push({
           breakpoints: result.breakpoints,
-          hyphenated: lines.map(line => line.hyphenated)
+          hyphenated: lines.map(line => line.hyphenated),
+          ratios: lines.map(line => line.ratio)
         });
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
@@ -5648,7 +5650,8 @@ function createPatchPass(host) {
         fingerprintParts.push(`${partIndex}:empty`);
         partBreaks.push({
           breakpoints: [],
-          hyphenated: []
+          hyphenated: [],
+          ratios: []
         });
       }
       if (part.breakAfter !== null) {

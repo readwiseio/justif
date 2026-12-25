@@ -463,7 +463,10 @@ export function withInlineSizeContainment(authorContain: string): string {
 /** Where each part's lines ended at the last patch, for an edit to carry over. */
 export function lineEndsOfState(state: ParaState): LineEnds[] {
   return state.parts.map((part, index) =>
-    lineEndsOf(part.para, state.partBreaks[index] ?? { breakpoints: [], hyphenated: [] }),
+    lineEndsOf(
+      part.para,
+      state.partBreaks[index] ?? { breakpoints: [], hyphenated: [], ratios: [] },
+    ),
   );
 }
 
