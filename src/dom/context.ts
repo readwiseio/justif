@@ -85,7 +85,9 @@ export interface ControllerOperations {
   /** If the content's faces no longer measure what the font-probe baselines
    * say, re-measure every paragraph against them, as a font load does, and
    * return true. For layout work that would otherwise reuse the measurements
-   * on record: what a font string draws can change with no font event. */
+   * on record: what a font string draws can change with no font event. With
+   * `observeFonts: false` it does nothing and returns false: the caller acts
+   * on a font change. */
   reconcileFonts(): boolean;
 }
 

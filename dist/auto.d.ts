@@ -228,6 +228,21 @@ interface JustifyOptions {
      */
     observeResize?: boolean;
     /**
+     * Re-layout managed paragraphs when a font finishes loading or the faces
+     * change (default true). With `false` the controller never re-measures on
+     * its own for a font: `ready` then resolves once the faces have settled,
+     * without a re-layout, and the caller calls `refresh()` after a font change.
+     * A float that a font resizes is a width change, which `observeResize` covers.
+     */
+    observeFonts?: boolean;
+    /**
+     * Re-layout a managed paragraph when an image inside it loads, and retry a
+     * paragraph declined while its image was loading (default true). With
+     * `false`, call `rescan()` once the images have settled. A floated image
+     * that resizes is a width change, which `observeResize` covers.
+     */
+    observeImages?: boolean;
+    /**
      * Leave the measured corrections of paragraphs far from the viewport until
      * they come near (default true). With `false` every paragraph is corrected
      * as it is set: for a reader that pages through a layout it planned up
@@ -310,7 +325,8 @@ type LayoutOptions = Pick<JustifyOptions, "hangingPunctuation" | "protrusion" | 
 interface JustifyController {
     /**
      * Resolves once the content's font faces have settled (loaded or
-     * failed) and the layout converged on them. The text is enhanced
+     * failed) and the layout converged on them; with `observeFonts: false`,
+     * once they have settled, with no re-layout. The text is enhanced
      * earlier than this — justify() commits synchronously against
      * whatever fonts are rendering at call time, so a still-loading
      * webfont shows its fallback justified until the faces settle.
@@ -318,11 +334,11 @@ interface JustifyController {
     readonly ready: Promise<void>;
     /**
      * Re-measure with the currently loaded font files and re-layout. The same
-     * happens automatically when webfonts finish loading, and when a later
-     * layout (a resize, `rescan()`, `applyLayoutOptions()`) finds that the fonts
-     * now measure differently, as when an engine switches the system fallback
-     * it draws a script with. The original scan is reused, so CSS changes need
-     * `rescan()` and content changes a fresh controller.
+     * happens when a later `rescan()` or `applyLayoutOptions()` finds that the
+     * fonts now measure differently, and, unless `observeFonts` is false, when
+     * webfonts finish loading or a resize finds it, as when an engine switches
+     * the system fallback it draws a script with. The original scan is reused,
+     * so CSS changes need `rescan()` and content changes a fresh controller.
      */
     refresh(): void;
     /**
@@ -336,7 +352,8 @@ interface JustifyController {
      * computed-style read each. Paragraphs previously DECLINED are retried on the
      * same terms, since a style change is exactly what can make one eligible;
      * so is one declined while an image was still sizing an atomic box, once
-     * that image has settled (which the controller also does by itself).
+     * that image has settled (which the controller also does by itself, unless
+     * `observeImages` is false).
      *
      * `targets` narrows the work to some of this controller's paragraphs; omitted,
      * it considers all of them. Paragraphs released by `unjustify()` stay released.
