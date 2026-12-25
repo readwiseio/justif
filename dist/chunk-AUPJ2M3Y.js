@@ -1021,7 +1021,7 @@ var ItemBuilder = class {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 9 || separator === 10 || separator === 13 || separator === 32) {
-          if (this.hasBox) {
+          if (this.hasBox && !this.spaceBeforeZeroWidthObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -1326,9 +1326,21 @@ var ItemBuilder = class {
    * begins with one therefore sets flush against it, which is what the
    * object's own edge is.
    */
+  /** Whether the items so far end in one or more zero-width objects right
+   * after a glue: an element with no box, with a space before it. */
+  spaceBeforeZeroWidthObjects() {
+    const items = this.items;
+    let i = items.length - 1;
+    let objects = 0;
+    for (; i >= 0; i--, objects++) {
+      const it = items[i];
+      if (it.type !== ItemType.Box || it.atomic !== true || it.width !== 0) break;
+    }
+    return objects > 0 && i >= 0 && items[i].type === ItemType.Glue;
+  }
   pushAtomic(widthPx, runIndex) {
     const occupies = widthPx > 0;
-    if (occupies) this.flushPendingSpace(runIndex, false, false, "", occupies);
+    this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox({
       type: ItemType.Box,
       width: widthPx,
@@ -3607,4 +3619,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-MKFP6I2S.js.map
+//# sourceMappingURL=chunk-AUPJ2M3Y.js.map
