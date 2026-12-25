@@ -39,6 +39,7 @@ describe("kept line ends", () => {
   it("records where each line end stands in the text", () => {
     expect(kept).toEqual({
       text: "onetwohyphenend",
+      endingMinWidth: undefined,
       ends: [
         { chars: 6, objectsBefore: 0, objectsAfter: 0, space: true, hyphenated: false, ratio: 0 },
         { chars: 8, objectsBefore: 0, objectsAfter: 0, space: false, hyphenated: true, ratio: 0 },
@@ -134,6 +135,17 @@ describe("kept line ends", () => {
     // one two | [img]: a picture that wraps onto the last line by itself
     const trailing = para([box("one"), glue(), box("two"), glue(), box("")]);
     expect(keptBreakpoints(trailing, ends(trailing, [3, 5], false, false))).toEqual([3, 5]);
+  });
+
+  it("finds an end between two highlights again when one of them is taken away", () => {
+    // fox] | [jumps: a handle's joiner each side of the space the line ends at
+    const both = para([box("fox"), box("\u2060"), glue(), box("\u2060"), box("jumps")]);
+    const end = ends(both, [2, 5], false, false);
+    expect(keptBreakpoints(both, end)).toEqual([2, 5]);
+    const one = para([box("fox"), glue(), box("\u2060"), box("jumps")]);
+    expect(keptBreakpoints(one, end)).toEqual([1, 4]);
+    const none = para([box("fox"), glue(), box("jumps")]);
+    expect(keptBreakpoints(none, end)).toEqual([1, 3]);
   });
 
   it("finds none when the text is another", () => {

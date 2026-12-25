@@ -838,7 +838,7 @@ function measure(spec) {
 // src/core/kept-breaks.ts
 var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
 var isText = it => textOf(it).length > 0;
-var isObject = it => it.type === ItemType.Box && !isText(it);
+var isObject = it => it.type === ItemType.Box && it.text.length === 0;
 function lineEndsOf(para, breaks) {
   const items = para.items;
   const ends = [];
@@ -869,7 +869,8 @@ function lineEndsOf(para, breaks) {
   }
   return {
     text,
-    ends
+    ends,
+    endingMinWidth: breaks.endingMinWidth
   };
 }
 function chosen(all, objects, end, after) {
@@ -918,7 +919,7 @@ function keptBreakpoints(para, kept) {
           objectsBefore: objects
         });
       }
-    } else if (items[i - 1]?.type === ItemType.Box) {
+    } else if (it.type === ItemType.Glue && items[i - 1]?.type === ItemType.Box) {
       candidates.push({
         at: i,
         space: true,
@@ -5617,7 +5618,9 @@ function createPatchPass(host) {
           const asBefore = {
             ...result,
             breakpoints: keptPoints,
-            overfull: keptPoints.map(() => false)
+            overfull: keptPoints.map(() => false),
+            // the last line as it was set too: stretched to the floor it was, or left as it fell
+            endingMinWidth: kept.endingMinWidth ?? result.endingMinWidth
           };
           const linesAsBefore = layOut(asBefore);
           if (areKeptLinesGood(linesAsBefore, kept, Math.cbrt(paragraphBreakOpts.tolerance / 100))) {
@@ -5628,7 +5631,8 @@ function createPatchPass(host) {
         partBreaks.push({
           breakpoints: result.breakpoints,
           hyphenated: lines.map(line => line.hyphenated),
-          ratios: lines.map(line => line.ratio)
+          ratios: lines.map(line => line.ratio),
+          endingMinWidth: result.endingMinWidth
         });
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
