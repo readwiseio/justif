@@ -29,6 +29,7 @@ import {
 } from "./generated-content.js";
 import type { AtomicBox } from "./read.js";
 import { disableTextAutosizing } from "./paragraph-state.js";
+import { noteWrittenLines } from "./rendered-lines.js";
 import {
   hangCarrierShed,
   type RenderContent,
@@ -863,6 +864,7 @@ export function writeParagraph(
   if (heldSelection !== null) restoreSelection(p, heldSelection);
   if (heldFocus !== null) restoreFocus(heldFocus, focusClone);
   for (const { box, clone } of atomicBindings) box.rendered = clone;
+  noteWrittenLines(p, lineElements);
   return {
     doc,
     paragraph: p,

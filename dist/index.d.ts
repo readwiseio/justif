@@ -281,6 +281,16 @@ declare const layoutDefaults: Readonly<{
 }>;
 
 /**
+ * The lines a set paragraph is on the page with, top to bottom: for each, its
+ * elements in order (line segments, and the hyphen that ends a hyphenated
+ * line). A blank line a hard break leaves is not listed. Null for a paragraph
+ * that is not set. The lists are read from the last write, with no layout
+ * read: a host that needs each line asks here, and does not infer lines from
+ * boxes, which a subscript or a tall inline misleads.
+ */
+declare function renderedLines(paragraph: Element): HTMLElement[][] | null;
+
+/**
  * justif — text justification for perfectionists.
  *
  * `justify(document.querySelectorAll("p"))` re-lays-out existing paragraphs
@@ -376,4 +386,4 @@ declare function justify(targets: Element | Iterable<Element>, options?: Justify
 /** Restore paragraphs enhanced by any controller to their original DOM. */
 declare function unjustify(targets: Element | Iterable<Element>): void;
 
-export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, unjustify };
+export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, renderedLines, unjustify };

@@ -835,6 +835,20 @@ function measure(spec) {
   return Object.keys(table).length > 0 ? table : void 0;
 }
 
+// src/dom/rendered-lines.ts
+var writtenLines = /* @__PURE__ */new WeakMap();
+function noteWrittenLines(paragraph, lines) {
+  writtenLines.set(paragraph, lines);
+}
+function forgetWrittenLines(paragraph) {
+  writtenLines.delete(paragraph);
+}
+function renderedLines(paragraph) {
+  const lines = writtenLines.get(paragraph)?.filter(line => line.length > 0);
+  if (lines === void 0 || lines.length === 0) return null;
+  return lines.map(line => line.map(entry => entry.el));
+}
+
 // src/dom/generated-content.ts
 var OUT_OF_FLOW = /* @__PURE__ */Symbol("out-of-flow");
 var GENERATED_STYLE_PROPERTIES = ["content", "unicode-bidi", "white-space", "padding-left", "padding-right", "border-left-width", "border-left-style", "border-right-width", "border-right-style", "font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-variation-settings", "font-feature-settings", "font-variant-alternates", "font-variant-caps", "font-variant-east-asian", "font-variant-emoji", "font-variant-ligatures", "font-variant-numeric", "font-variant-position", "letter-spacing", "word-spacing", "line-height"];
@@ -2371,6 +2385,7 @@ function restoreManagedOutput(p, state, styleAttribute) {
   const clearedHang = styleAttribute === "release" ? clearNativeHang(p, state) : forgetNativeHang(state);
   if (!state.enhanced) return clearedHang;
   p.replaceChildren(state.original);
+  forgetWrittenLines(p);
   clearAtomicRendered(state.scan);
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
@@ -2943,6 +2958,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     const clone = _ref18.clone;
     box.rendered = clone;
   }
+  noteWrittenLines(p, lineElements);
   return {
     doc,
     paragraph: p,
@@ -6555,5 +6571,5 @@ function unjustify(targets) {
     if (el instanceof HTMLElement) restoreParagraph(el);
   }
 }
-export { justify, layoutDefaults, unjustify };
+export { justify, layoutDefaults, renderedLines, unjustify };
 //# sourceMappingURL=index.js.map

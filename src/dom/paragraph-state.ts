@@ -9,6 +9,7 @@
  * only sanctioned ways to cover and uncover it.
  */
 
+import { forgetWrittenLines } from "./rendered-lines.js";
 import type { ParagraphItems, RunMetrics } from "../core/types.js";
 import type { FontSpec } from "./measure.js";
 import {
@@ -477,6 +478,7 @@ export function restoreManagedOutput(
     styleAttribute === "release" ? clearNativeHang(p, state) : forgetNativeHang(state);
   if (!state.enhanced) return clearedHang;
   p.replaceChildren(state.original);
+  forgetWrittenLines(p);
   clearAtomicRendered(state.scan);
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
