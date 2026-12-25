@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AUPJ2M3Y.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AUPJ2M3Y.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-34TUZUDW.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-34TUZUDW.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -4619,7 +4619,8 @@ function runTexts(scan, edges) {
       // The core needs the object's advance and nothing else about it; its
       // element and styling stay on the scan, where the writer reads them.
       atomic: r.atomic === void 0 ? void 0 : {
-        widthPx: r.atomic.widthPx
+        widthPx: r.atomic.widthPx,
+        boxless: !r.atomic.inFlow
       }
     };
   });
@@ -4853,7 +4854,7 @@ function terminalPairKern(segment, endBox, scan) {
 }
 function hasObjectJunction(segments, first) {
   for (let i = first; i < segments.length; i++) {
-    if (segments[i].atomic !== void 0) return true;
+    if (segments[i].atomic?.box.inFlow === true) return true;
   }
   return false;
 }

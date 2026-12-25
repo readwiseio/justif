@@ -150,7 +150,9 @@ function terminalPairKern(
  * between two of its own segments that nothing in the line can forbid. */
 function hasObjectJunction(segments: readonly RenderSegment[], first: number): boolean {
   for (let i = first; i < segments.length; i++) {
-    if (segments[i]!.atomic !== undefined) return true;
+    // A boxless object adds no advance: the junction beside it is its
+    // neighbour's edge, which the welds already protect.
+    if (segments[i]!.atomic?.box.inFlow === true) return true;
   }
   return false;
 }

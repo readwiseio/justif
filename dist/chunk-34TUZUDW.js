@@ -4,6 +4,9 @@ var ItemType = {
   Glue: 1,
   Penalty: 2
 };
+function isEdgelessBoxless(it) {
+  return it.type === ItemType.Box && it.boxless === true && it.padPx === void 0 && it.paintedEnd !== true;
+}
 var defaultBuildOptions = {
   hyphenPenalty: 50,
   exHyphenPenalty: 50,
@@ -121,7 +124,7 @@ function withSums(items, runs) {
   lastBoxBefore[0] = -1;
   for (let i = 0; i < n; i++) {
     const it = items[i];
-    lastBoxBefore[i + 1] = it.type === ItemType.Box ? i : lastBoxBefore[i];
+    lastBoxBefore[i + 1] = it.type === ItemType.Box && !isEdgelessBoxless(it) ? i : lastBoxBefore[i];
     let w = 0,
       y = 0,
       yFil = 0,
@@ -1009,7 +1012,7 @@ var ItemBuilder = class {
       }
     }
     if (piece.atomic !== void 0) {
-      this.pushAtomic(piece.atomic.widthPx, run);
+      this.pushAtomic(piece.atomic.widthPx, run, piece.atomic.boxless === true);
     }
     const parts = text.split(TEXT_SEPARATOR_SPLIT);
     let pieceOffset = 0;
@@ -1021,7 +1024,7 @@ var ItemBuilder = class {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 9 || separator === 10 || separator === 13 || separator === 32) {
-          if (this.hasBox && !this.spaceBeforeZeroWidthObjects()) {
+          if (this.hasBox && !this.spaceBeforeBoxlessObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -1058,6 +1061,15 @@ var ItemBuilder = class {
   }
   /** Ends the stream with the parfillskip tail and attaches its sums. */
   finish() {
+    let end = this.items.length - 1;
+    while (end >= 0) {
+      const it = this.items[end];
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+      end--;
+    }
+    if (end >= 0 && end < this.items.length - 1 && this.items[end].type === ItemType.Glue) {
+      this.items.splice(end, 1);
+    }
     this.pushPenalty(INF_PENALTY, 0, false, false, 0, 0);
     this.items.push({
       type: ItemType.Glue,
@@ -1086,7 +1098,7 @@ var ItemBuilder = class {
     }
     this.items.push(box);
     this.hasBox = true;
-    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true && box.width > 0) {
+    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true && box.boxless !== true) {
       this.hasFlowBox = true;
     }
     this.lastBox = box;
@@ -1317,6 +1329,18 @@ var ItemBuilder = class {
       }
     }
   }
+  /** Whether the items so far end in one or more boxless objects right
+   * after a glue: an element with no box, with a space before it. */
+  spaceBeforeBoxlessObjects() {
+    const items = this.items;
+    let i = items.length - 1;
+    let objects = 0;
+    for (; i >= 0; i--, objects++) {
+      const it = items[i];
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+    }
+    return objects > 0 && i >= 0 && items[i].type === ItemType.Glue;
+  }
   /**
    * Emit one atomic object as a rigid box: an equation, an inline-block, any
    * inline-level thing the model places whole. Its width was measured in the
@@ -1326,19 +1350,7 @@ var ItemBuilder = class {
    * begins with one therefore sets flush against it, which is what the
    * object's own edge is.
    */
-  /** Whether the items so far end in one or more zero-width objects right
-   * after a glue: an element with no box, with a space before it. */
-  spaceBeforeZeroWidthObjects() {
-    const items = this.items;
-    let i = items.length - 1;
-    let objects = 0;
-    for (; i >= 0; i--, objects++) {
-      const it = items[i];
-      if (it.type !== ItemType.Box || it.atomic !== true || it.width !== 0) break;
-    }
-    return objects > 0 && i >= 0 && items[i].type === ItemType.Glue;
-  }
-  pushAtomic(widthPx, runIndex) {
+  pushAtomic(widthPx, runIndex, boxless) {
     const occupies = widthPx > 0;
     this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox({
@@ -1355,7 +1367,8 @@ var ItemBuilder = class {
       expShrink: 0,
       trackStretch: 0,
       trackShrink: 0,
-      atomic: true
+      atomic: true,
+      boxless: boxless || void 0
     }, runIndex);
     this.atomicBreakPending = occupies && this.pieceKey === void 0;
   }
@@ -2942,7 +2955,7 @@ function breakRp(items, b) {
   let endBox;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i];
-    if (prev.type === ItemType.Box) {
+    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev)) {
       endBox = prev;
       break;
     }
@@ -2960,7 +2973,9 @@ function rpAt(it, endBox) {
   return endBox === void 0 ? 0 : endBox.rp;
 }
 function startHang(items, start, line) {
-  const it = items[start];
+  let at = start;
+  for (let it2 = items[at]; it2 !== void 0 && isEdgelessBoxless(it2); it2 = items[at]) at++;
+  const it = items[at];
   if (it === void 0 || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
 }
@@ -3618,5 +3633,5 @@ function lineText(para, line) {
   if (line.hyphenated) out += "\u2010";
   return out;
 }
-export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-AUPJ2M3Y.js.map
+export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
+//# sourceMappingURL=chunk-34TUZUDW.js.map
