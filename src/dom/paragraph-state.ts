@@ -9,6 +9,7 @@
  * only sanctioned ways to cover and uncover it.
  */
 
+import { type LineEnds, lineEndsOf, type PartBreaks } from "../core/kept-breaks.js";
 import type { ParagraphItems, RunMetrics } from "../core/types.js";
 import type { FontSpec } from "./measure.js";
 import {
@@ -72,6 +73,11 @@ export interface ParaState {
   width: number;
   /** Fingerprint of the last patch, to skip no-op re-renders. */
   lastPatch: string;
+  /** Each part's breaks at the last patch. */
+  partBreaks: readonly PartBreaks[];
+  /** The line ends and width a content edit carried over from the state
+   * before it, for this state's first patch to keep if it can. */
+  keptLineEnds: { readonly width: number; readonly parts: readonly LineEnds[] } | null;
   enhanced: boolean;
   /** Live clone of an authored leading float while enhanced. */
   renderedFloat: Element | null;
@@ -452,6 +458,16 @@ export function withInlineSizeContainment(authorContain: string): string {
   return !authorContain || authorContain === "none"
     ? "inline-size"
     : `${authorContain} inline-size`;
+}
+
+/** Where each part's lines ended at the last patch, for an edit to carry over. */
+export function lineEndsOfState(state: ParaState): LineEnds[] {
+  return state.parts.map((part, index) =>
+    lineEndsOf(
+      part.para,
+      state.partBreaks[index] ?? { breakpoints: [], hyphenated: [], ratios: [] },
+    ),
+  );
 }
 
 /** Put a managed paragraph back into its exact author DOM without releasing

@@ -23,6 +23,7 @@
 
 import type { DrainQueues } from "./drain.js";
 import {
+  lineEndsOfState,
   NO_TRANSITION_CLASS,
   type ParaState,
   releaseAuthorStyle,
@@ -145,6 +146,11 @@ export interface AdoptionRecord {
    * have, it is theirs as it stands, and every later release honours it.
    */
   readonly carriedStyleAttr: WeakMap<HTMLElement, string | null>;
+  /**
+   * Where a paragraph's lines ended before a content edit, for the state that
+   * replaces it: an edit that leaves the text as it was leaves the lines too.
+   */
+  readonly keptLineEnds: WeakMap<HTMLElement, NonNullable<ParaState["keptLineEnds"]>>;
 }
 
 export function createAdoptionRecord(): AdoptionRecord {
@@ -155,6 +161,7 @@ export function createAdoptionRecord(): AdoptionRecord {
     floatDecisions: new WeakSet(),
     awaitingImages: new WeakSet(),
     carriedStyleAttr: new WeakMap(),
+    keptLineEnds: new WeakMap(),
   };
 }
 
@@ -265,14 +272,21 @@ export function createRereadPass(host: RereadHost) {
     }
   };
 
-  /** Restore `stale` to author styling, read it again, and enhance what can be. */
-  const readapt = (stale: readonly HTMLElement[]): readonly HTMLElement[] => {
+  /**
+   * Restore `stale` to author styling, run `edit` on that author DOM if there
+   * is one, then read the paragraphs again and enhance what can be.
+   */
+  const readapt = (stale: readonly HTMLElement[], edit?: () => void): readonly HTMLElement[] => {
     /** Had rendered output to lose, for the relayout report below. */
     const wasEnhanced = new Set<HTMLElement>();
     for (const p of stale) {
       const state = host.ownedState(p);
       if (state !== undefined) {
         if (state.enhanced) wasEnhanced.add(p);
+        // Only a content edit keeps lines: a re-read is for styling that changed.
+        if (edit !== undefined && state.enhanced) {
+          record.keptLineEnds.set(p, { width: state.width, parts: lineEndsOfState(state) });
+        }
         // The scan has to read author CSS, so justif's own declarations come
         // off first — one property at a time, so that an inline edit the author
         // made since is honoured rather than reverted.
@@ -295,9 +309,32 @@ export function createRereadPass(host: RereadHost) {
       record.floatDecisions.delete(p);
       record.scanned.delete(p);
     }
+    try {
+      edit?.();
+    } finally {
+      // A paragraph whose style attribute the edit rewrote has a new author
+      // text: the one carried from before would undo the edit on `destroy()`.
+      for (const p of stale) {
+        if (
+          record.carriedStyleAttr.has(p) &&
+          record.carriedStyleAttr.get(p) !== p.getAttribute("style")
+        ) {
+          record.carriedStyleAttr.delete(p);
+        }
+      }
+      readoptRestored(stale, wasEnhanced);
+    }
+    return stale;
+  };
+
+  const readoptRestored = (
+    stale: readonly HTMLElement[],
+    wasEnhanced: ReadonlySet<HTMLElement>,
+  ) => {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
+      record.keptLineEnds.delete(p);
       // A paragraph may have changed sides. Viewport tracking matters as much
       // as width tracking: an unobserved paragraph never enters nearViewport,
       // so its measured correction would park and never be promoted.
@@ -307,8 +344,17 @@ export function createRereadPass(host: RereadHost) {
       if (host.ownedState(p) === undefined && wasEnhanced.has(p)) host.emitRelayout(p);
     }
     host.reprobeBaselines();
-    return stale;
   };
 
-  return { reread };
+  /** Re-adopt `targets` around `edit`, whatever their styling reads: their content is what moves. */
+  const editContent = (targets: readonly HTMLElement[], edit: () => void): void => {
+    const restore = suppressTransitions(targets);
+    try {
+      readapt(targets, edit);
+    } finally {
+      restore();
+    }
+  };
+
+  return { reread, editContent };
 }

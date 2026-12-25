@@ -385,6 +385,8 @@ function attempt(
     let p: number;
     let flagged: boolean;
     let penWidth: number;
+    // keptBreakpoints (kept-breaks.ts) repeats what may be broken at: change
+    // one, change both.
     if (it.type === ItemType.Glue) {
       const prev = items[b - 1];
       if (prev === undefined || prev.type !== ItemType.Box) continue;

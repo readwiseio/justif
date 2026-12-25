@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `editContent(paragraphs, edit)` on the controller: runs `edit` with those
+  paragraphs showing their author DOM, then sets their lines again from what it
+  left. A host uses it to wrap a passage or add an element without a fresh
+  controller. An edit that leaves the text as it was leaves each line where it
+  was when the lines still fit.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

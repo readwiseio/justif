@@ -12,6 +12,7 @@ export interface TestController {
   ready: Promise<void>;
   refresh(): void;
   rescan(targets?: Iterable<Element>): readonly HTMLElement[];
+  editContent(targets: Iterable<Element>, edit: () => void): void;
   applyLayoutOptions(config: object): void;
   destroy(): void;
   readonly managed: readonly Element[];

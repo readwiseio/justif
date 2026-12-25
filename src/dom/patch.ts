@@ -10,6 +10,7 @@
  */
 
 import { breakParagraph } from "../core/breaker.js";
+import { areKeptLinesGood, keptBreakpoints, type PartBreaks } from "../core/kept-breaks.js";
 import { describeError } from "../core/errors.js";
 import { layoutLines } from "../core/layout.js";
 import type { BreakOptions, BreakResult, BuildOptions, Line, LineWidths } from "../core/types.js";
@@ -17,9 +18,10 @@ import { buildRenderSegments } from "./segments.js";
 import {
   applyNativeHang,
   beginEnhancement,
-  maskAuthorStyle,
   clearNativeHang,
   firstLineIndentPx,
+  lineEndsOfState,
+  maskAuthorStyle,
   nativeHangIndent,
   type ParaState,
   restoreManagedOutput,
@@ -148,6 +150,14 @@ export function createPatchPass(host: PatchHost) {
     let modeledLineCount = 0;
     let onlyLine: Line | null = null;
     let onlyResult: BreakResult | null = null;
+    const partBreaks: PartBreaks[] = [];
+    const carried = state.keptLineEnds;
+    const keptEnds =
+      carried !== null &&
+      carried.width === state.width &&
+      carried.parts.length === state.parts.length
+        ? carried.parts
+        : null;
 
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex]!;
@@ -163,14 +173,42 @@ export function createPatchPass(host: PatchHost) {
           !isFinal && paragraphBuildOpts.lastLineFit !== 0
             ? { ...paragraphBuildOpts, lastLineFit: 0 }
             : paragraphBuildOpts;
-        const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
-        lines = layoutLines(
-          part.para,
-          result,
-          partWidths,
-          partBuildOpts,
-          isFinal ? priorLastLineFit : undefined,
-        );
+        let result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
+        const layOut = (breaks: BreakResult): Line[] =>
+          layoutLines(
+            part.para,
+            breaks,
+            partWidths,
+            partBuildOpts,
+            isFinal ? priorLastLineFit : undefined,
+          );
+        lines = layOut(result);
+        // After a content edit: the lines as they were, when the text is the
+        // same and every one of them still fits.
+        const kept = keptEnds?.[partIndex];
+        const keptPoints = kept === undefined ? null : keptBreakpoints(part.para, kept);
+        if (keptPoints !== null && keptPoints.join() !== result.breakpoints.join()) {
+          const asBefore = {
+            ...result,
+            breakpoints: keptPoints,
+            overfull: keptPoints.map(() => false),
+            // the last line as it was set too: stretched to the floor it was, or left as it fell
+            endingMinWidth: kept!.endingMinWidth ?? result.endingMinWidth,
+          };
+          const linesAsBefore = layOut(asBefore);
+          if (
+            areKeptLinesGood(linesAsBefore, kept!, Math.cbrt(paragraphBreakOpts.tolerance / 100))
+          ) {
+            result = asBefore;
+            lines = linesAsBefore;
+          }
+        }
+        partBreaks.push({
+          breakpoints: result.breakpoints,
+          hyphenated: lines.map((line) => line.hyphenated),
+          ratios: lines.map((line) => line.ratio),
+          endingMinWidth: result.endingMinWidth,
+        });
         rendered.push(
           ...buildRenderSegments(
             state.scan,
@@ -208,6 +246,7 @@ export function createPatchPass(host: PatchHost) {
         );
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
+        partBreaks.push({ breakpoints: [], hyphenated: [], ratios: [] });
       }
 
       if (part.breakAfter !== null) {
@@ -226,6 +265,7 @@ export function createPatchPass(host: PatchHost) {
       }
     }
 
+    state.partBreaks = partBreaks;
     return {
       rendered,
       lineWidths,
@@ -271,6 +311,15 @@ export function createPatchPass(host: PatchHost) {
     // default remains 0.33 for multi-line endings only.
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
+    // From here the kept lines are the ones this patch set, for as long as
+    // the measure is this one: a refresh or an image that loads leaves them
+    // where the edit left them.
+    if (state.keptLineEnds !== null) {
+      state.keptLineEnds =
+        state.keptLineEnds.width === state.width
+          ? { width: state.width, parts: lineEndsOfState(state) }
+          : null;
+    }
 
     const oneLineNative =
       layout.visualLineCount === 1 &&

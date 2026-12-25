@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-XWNWO3XM.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-XWNWO3XM.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -833,6 +833,108 @@ function measure(spec) {
     }
   }
   return Object.keys(table).length > 0 ? table : void 0;
+}
+
+// src/core/kept-breaks.ts
+var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
+var isText = it => textOf(it).length > 0;
+var isObject = it => it.type === ItemType.Box && it.text.length === 0 && it.width > 0;
+function lineEndsOf(para, breaks) {
+  const items = para.items;
+  const ends = [];
+  let text = "";
+  let objects = 0;
+  let next = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (next < breaks.breakpoints.length - 1 && breaks.breakpoints[next] === i) {
+      let objectsAfter = 0;
+      for (let j = i + 1; j < items.length && !isText(items[j]); j++) {
+        if (isObject(items[j])) objectsAfter++;
+      }
+      ends.push({
+        chars: text.length,
+        objectsBefore: objects,
+        objectsAfter,
+        space: it.type === ItemType.Glue,
+        hyphenated: breaks.hyphenated[next] === true,
+        ratio: breaks.ratios[next] ?? 0
+      });
+      next++;
+    }
+    if (isText(it)) {
+      text += textOf(it);
+      objects = 0;
+    } else if (isObject(it)) objects++;
+  }
+  return {
+    text,
+    ends,
+    endingMinWidth: breaks.endingMinWidth
+  };
+}
+function chosen(all, objects, end, after) {
+  const candidates = all.filter(candidate => candidate.at > after && candidate.hyphen === end.hyphenated);
+  if (objects === end.objectsBefore + end.objectsAfter) {
+    const there = candidates.filter(candidate => candidate.objectsBefore === end.objectsBefore);
+    return (there.find(candidate => candidate.space === end.space) ?? there[0])?.at ?? -1;
+  }
+  const kind = candidates.filter(candidate => candidate.space === end.space);
+  if (end.objectsAfter === 0) return kind[kind.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return kind[0]?.at ?? -1;
+  return -1;
+}
+function keptBreakpoints(para, kept) {
+  const items = para.items;
+  const last = items.length - 1;
+  const breakpoints = [];
+  let text = "";
+  let end = 0;
+  let candidates = [];
+  let objects = 0;
+  const closeGap = () => {
+    let after = -1;
+    for (let wanted = kept.ends[end]; wanted?.chars === text.length; wanted = kept.ends[++end]) {
+      after = chosen(candidates, objects, wanted, after);
+      if (after === -1) return false;
+      breakpoints.push(after);
+    }
+    candidates = [];
+    objects = 0;
+    return true;
+  };
+  for (let i = 0; i < last; i++) {
+    const it = items[i];
+    if (isText(it)) {
+      if (!closeGap()) return null;
+      text += textOf(it);
+    } else if (isObject(it)) {
+      objects++;
+    } else if (it.type === ItemType.Penalty) {
+      if (it.penalty < INF_PENALTY) {
+        candidates.push({
+          at: i,
+          space: false,
+          hyphen: it.width > 0,
+          objectsBefore: objects
+        });
+      }
+    } else if (it.type === ItemType.Glue && items[i - 1]?.type === ItemType.Box) {
+      candidates.push({
+        at: i,
+        space: true,
+        hyphen: false,
+        objectsBefore: objects
+      });
+    }
+  }
+  if (!closeGap() || end !== kept.ends.length || text !== kept.text) return null;
+  breakpoints.push(last);
+  return breakpoints;
+}
+var KEPT_LINE_SLACK = 0.25;
+function areKeptLinesGood(lines, kept, tolerableRatio) {
+  return lines.every((line, index) => line.overfull !== true && (index === lines.length - 1 || line.ratio <= Math.max(tolerableRatio, (kept.ends[index]?.ratio ?? 0) + KEPT_LINE_SLACK)));
 }
 
 // src/dom/generated-content.ts
@@ -2363,6 +2465,13 @@ function withInlineSizeContainment(authorContain) {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
   return !authorContain || authorContain === "none" ? "inline-size" : `${authorContain} inline-size`;
+}
+function lineEndsOfState(state) {
+  return state.parts.map((part, index) => lineEndsOf(part.para, state.partBreaks[index] ?? {
+    breakpoints: [],
+    hyphenated: [],
+    ratios: []
+  }));
 }
 function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === void 0) {
@@ -4791,6 +4900,8 @@ function createMetricsPass(host) {
         parts: [],
         width: scan.contentWidth,
         lastPatch: "",
+        partBreaks: [],
+        keptLineEnds: record.keptLineEnds.get(p) ?? null,
         enhanced: false,
         renderedFloat: null,
         nativeIndent: null,
@@ -5484,6 +5595,9 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
+    const partBreaks = [];
+    const carried = state.keptLineEnds;
+    const keptEnds = carried !== null && carried.width === state.width && carried.parts.length === state.parts.length ? carried.parts : null;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex];
       const partLineOffset = visualLineCount;
@@ -5495,8 +5609,31 @@ function createPatchPass(host) {
           ...paragraphBuildOpts,
           lastLineFit: 0
         } : paragraphBuildOpts;
-        const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
-        lines = layoutLines(part.para, result, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        let result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
+        const layOut = breaks => layoutLines(part.para, breaks, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        lines = layOut(result);
+        const kept = keptEnds?.[partIndex];
+        const keptPoints = kept === void 0 ? null : keptBreakpoints(part.para, kept);
+        if (keptPoints !== null && keptPoints.join() !== result.breakpoints.join()) {
+          const asBefore = {
+            ...result,
+            breakpoints: keptPoints,
+            overfull: keptPoints.map(() => false),
+            // the last line as it was set too: stretched to the floor it was, or left as it fell
+            endingMinWidth: kept.endingMinWidth ?? result.endingMinWidth
+          };
+          const linesAsBefore = layOut(asBefore);
+          if (areKeptLinesGood(linesAsBefore, kept, Math.cbrt(paragraphBreakOpts.tolerance / 100))) {
+            result = asBefore;
+            lines = linesAsBefore;
+          }
+        }
+        partBreaks.push({
+          breakpoints: result.breakpoints,
+          hyphenated: lines.map(line => line.hyphenated),
+          ratios: lines.map(line => line.ratio),
+          endingMinWidth: result.endingMinWidth
+        });
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
         visualLineCount += lines.length;
@@ -5515,6 +5652,11 @@ function createPatchPass(host) {
         fingerprintParts.push(`${partIndex}:${result.breakpoints.join(",")}:${result.endingMinWidth ?? ""}:${lines.map(line => `${line.glueRatio.toFixed(4)}:${line.trackRatio.toFixed(4)}:${line.fontStretch}`).join(",")}`);
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
+        partBreaks.push({
+          breakpoints: [],
+          hyphenated: [],
+          ratios: []
+        });
       }
       if (part.breakAfter !== null) {
         if (lines.length === 0) {
@@ -5528,6 +5670,7 @@ function createPatchPass(host) {
         });
       }
     }
+    state.partBreaks = partBreaks;
     return {
       rendered,
       lineWidths,
@@ -5561,6 +5704,12 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
+    if (state.keptLineEnds !== null) {
+      state.keptLineEnds = state.keptLineEnds.width === state.width ? {
+        width: state.width,
+        parts: lineEndsOfState(state)
+      } : null;
+    }
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
     if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
@@ -5649,7 +5798,8 @@ function createAdoptionRecord() {
     decidedStyleKey: /* @__PURE__ */new WeakMap(),
     floatDecisions: /* @__PURE__ */new WeakSet(),
     awaitingImages: /* @__PURE__ */new WeakSet(),
-    carriedStyleAttr: /* @__PURE__ */new WeakMap()
+    carriedStyleAttr: /* @__PURE__ */new WeakMap(),
+    keptLineEnds: /* @__PURE__ */new WeakMap()
   };
 }
 function createRereadPass(host) {
@@ -5698,12 +5848,18 @@ function createRereadPass(host) {
       restoreStale();
     }
   };
-  const readapt = stale => {
+  const readapt = (stale, edit) => {
     const wasEnhanced = /* @__PURE__ */new Set();
     for (const p of stale) {
       const state = host.ownedState(p);
       if (state !== void 0) {
         if (state.enhanced) wasEnhanced.add(p);
+        if (edit !== void 0 && state.enhanced) {
+          record.keptLineEnds.set(p, {
+            width: state.width,
+            parts: lineEndsOfState(state)
+          });
+        }
         const saved = state.originalStyleAttr;
         if (releaseAuthorStyle(p, state)) {
           record.carriedStyleAttr.set(p, saved);
@@ -5719,17 +5875,39 @@ function createRereadPass(host) {
       record.floatDecisions.delete(p);
       record.scanned.delete(p);
     }
+    try {
+      edit?.();
+    } finally {
+      for (const p of stale) {
+        if (record.carriedStyleAttr.has(p) && record.carriedStyleAttr.get(p) !== p.getAttribute("style")) {
+          record.carriedStyleAttr.delete(p);
+        }
+      }
+      readoptRestored(stale, wasEnhanced);
+    }
+    return stale;
+  };
+  const readoptRestored = (stale, wasEnhanced) => {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
+      record.keptLineEnds.delete(p);
       host.resyncObservation(p);
       if (host.ownedState(p) === void 0 && wasEnhanced.has(p)) host.emitRelayout(p);
     }
     host.reprobeBaselines();
-    return stale;
+  };
+  const editContent = (targets, edit) => {
+    const restore = suppressTransitions(targets);
+    try {
+      readapt(targets, edit);
+    } finally {
+      restore();
+    }
   };
   return {
-    reread
+    reread,
+    editContent
   };
 }
 
@@ -6177,6 +6355,7 @@ function noopController() {
     ready: Promise.resolve(),
     refresh() {},
     rescan: () => [],
+    editContent: (_targets, edit) => edit(),
     applyLayoutOptions() {},
     destroy() {},
     paragraphs: [],
@@ -6228,7 +6407,9 @@ function justify(targets, options) {
     warmDomWidths = _ctx$metrics.warmDomWidths;
   const safePatch = ctx.patch.safePatch;
   const flushPatches = ctx.corrections.flushPatches;
-  const reread = ctx.reread.reread;
+  const _ctx$reread = ctx.reread,
+    reread = _ctx$reread.reread,
+    editContent = _ctx$reread.editContent;
   const pendingSkips = [];
   const scanParagraph = (p, batch) => {
     if (states.has(p)) return true;
@@ -6314,6 +6495,7 @@ function justify(targets, options) {
       rebuildMetrics(state);
       if (typeof width === "number") state.width = width;
       state.lastPatch = "";
+      if (fonts !== "stale") state.keptLineEnds = null;
       const outcome = safePatch(p);
       if (outcome.pending !== null) batch.push({
         p,
@@ -6491,6 +6673,7 @@ function justify(targets, options) {
     ready = Promise.reject(error instanceof Error ? error : new Error(describeError(error)));
   }
   ready.catch(() => {});
+  const consideredAmong = targets2 => [...targets2].filter(el => el instanceof HTMLElement && owned.has(el) && (ownedState(el) !== void 0 || bailed.has(el)));
   return {
     ready,
     paragraphs,
@@ -6507,10 +6690,15 @@ function justify(targets, options) {
     },
     rescan(targets2) {
       if (ctx.destroyed) return [];
-      const candidates = targets2 === void 0 ? paragraphs : [...targets2].filter(el => el instanceof HTMLElement && owned.has(el));
-      const considered = candidates.filter(p => ownedState(p) !== void 0 || bailed.has(p));
+      const considered = consideredAmong(targets2 === void 0 ? paragraphs : targets2);
       reconcileFonts();
       return reread(considered);
+    },
+    editContent(targets2, edit) {
+      if (ctx.destroyed) return edit();
+      const considered = consideredAmong(targets2);
+      reconcileFonts();
+      editContent(considered, edit);
     },
     applyLayoutOptions(config) {
       if (ctx.destroyed) return;

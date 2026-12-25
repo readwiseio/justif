@@ -75,7 +75,7 @@ export interface JustifyController {
    * layout (a resize, `rescan()`, `applyLayoutOptions()`) finds that the fonts
    * now measure differently, as when an engine switches the system fallback
    * it draws a script with. The original scan is reused, so CSS changes need
-   * `rescan()` and content changes a fresh controller.
+   * `rescan()`, and content changes `editContent()` or a fresh controller.
    */
   refresh(): void;
   /**
@@ -97,9 +97,40 @@ export interface JustifyController {
    * A re-read paragraph is restored to its author DOM and enhanced again, so a
    * selection, caret or focus inside one does not survive. (`refresh()` and a
    * resize re-render in place, and put focus and a single-range selection back.)
-   * Text `content` changes are still out of scope: what gets re-read is the CSS.
+   * What gets re-read is the CSS: a change to the content goes through `editContent()`.
    */
   rescan(targets?: Iterable<Element>): readonly HTMLElement[];
+  /**
+   * Change the content of managed paragraphs: `edit` runs with every target
+   * showing its author DOM in the page, and the targets' lines are then set
+   * again from what it left. This is how a host wraps a passage in a highlight
+   * or puts an icon beside it. The controller reads a paragraph's content once,
+   * so an edit made any other way is not seen, on an enhanced paragraph or on
+   * one in native one-line layout.
+   *
+   * An edit that leaves the text as it was, such as a highlight, leaves each
+   * line where it was when the lines still fit and are no looser than a line
+   * may be, until the paragraph's width, a font or the layout options change. An element that begins or ends inside a word hyphenated at a line's
+   * end is the exception: that word can no longer be hyphenated, and the
+   * lines are chosen again. Lines are kept or chosen again for a whole run
+   * between hard breaks: when one kept line fails, the lines above it are
+   * chosen again with it.
+   *
+   * `edit` is synchronous and nothing paints while it runs, so the reader never
+   * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
+   * computed styles and selectors work as on a page justif never touched,
+   * except that each carries the `justif-no-transition` class until the call
+   * ends. It must not call back into this controller. If it throws, the targets are set
+   * again from whatever it had done, and the error is thrown on.
+   *
+   * Every target is restored, scanned and enhanced again, `rescan()`'s way and
+   * at the same cost per paragraph. As with `rescan()`, a selection, caret or
+   * focus inside a target does not survive, a declined target is tried again
+   * (so `onSkip` may report it again), and `onRelayout` fires inside the call
+   * for targets whose rendering changed. Targets this controller does not
+   * manage, or that `unjustify()` released, are left out; `edit` still runs.
+   */
+  editContent(targets: Iterable<Element>, edit: () => void): void;
   /**
    * Replace this controller's layout settings and re-lay out its paragraphs,
    * reusing the existing scan. Cheaper than `destroy()` + `justify()`, and it
@@ -229,6 +260,7 @@ function noopController(): JustifyController {
     ready: Promise.resolve(),
     refresh() {},
     rescan: () => [],
+    editContent: (_targets, edit) => edit(),
     applyLayoutOptions() {},
     destroy() {},
     paragraphs: [],
@@ -284,7 +316,7 @@ export function justify(
   const { domWidthEntriesFor, prepare, rebuildMetrics, warmDomWidths } = ctx.metrics;
   const { safePatch } = ctx.patch;
   const { flushPatches } = ctx.corrections;
-  const { reread } = ctx.reread;
+  const { reread, editContent } = ctx.reread;
 
   /** Declines found by `scanParagraph`, reported once the scan batch has
    * restored the styles it borrowed. */
@@ -426,6 +458,10 @@ export function justify(
       rebuildMetrics(state);
       if (typeof width === "number") state.width = width;
       state.lastPatch = "";
+      // A font that landed or options that changed re-lay every paragraph:
+      // lines an edit kept would be the one thing left as it was. A plain
+      // refresh() keeps them, like a patch at the same width.
+      if (fonts !== "stale") state.keptLineEnds = null;
       const outcome = safePatch(p);
       if (outcome.pending !== null) batch.push({ p, pending: outcome.pending });
       if (outcome.changed) changed.add(p);
@@ -740,6 +776,18 @@ export function justify(
   // callers who await `ready` still observe failures.
   ready.catch(() => {});
 
+  /**
+   * Whose answer could actually change. A paragraph this controller has
+   * released — unjustify(), a teardown from outside — is neither managed nor
+   * declined, and stays released: that was a decision, not a state.
+   */
+  const consideredAmong = (targets: Iterable<Element>): HTMLElement[] =>
+    [...targets].filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        owned.has(el) &&
+        (ownedState(el) !== undefined || bailed.has(el)),
+    );
   return {
     ready,
     paragraphs,
@@ -759,20 +807,17 @@ export function justify(
     },
     rescan(targets) {
       if (ctx.destroyed) return [];
-      const candidates =
-        targets === undefined
-          ? paragraphs
-          : [...targets].filter(
-              (el): el is HTMLElement => el instanceof HTMLElement && owned.has(el),
-            );
-      // Whose answer could actually change. A paragraph this controller has
-      // released — unjustify(), a teardown from outside — is neither managed nor
-      // declined, and stays released: that was a decision, not a state.
-      const considered = candidates.filter((p) => ownedState(p) !== undefined || bailed.has(p));
+      const considered = consideredAmong(targets === undefined ? paragraphs : targets);
       // Before the re-read, so that a paragraph it re-enhances is measured
       // with caches that describe the faces rendering now.
       reconcileFonts();
       return reread(considered);
+    },
+    editContent(targets, edit) {
+      if (ctx.destroyed) return edit();
+      const considered = consideredAmong(targets);
+      reconcileFonts();
+      editContent(considered, edit);
     },
     applyLayoutOptions(config) {
       if (ctx.destroyed) return;
