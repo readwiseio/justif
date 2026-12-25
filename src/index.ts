@@ -123,7 +123,9 @@ export interface JustifyController {
    * line where it was when the lines still fit and are no looser than a line
    * may be, until the paragraph's width, a font or the layout options change. An element that begins or ends inside a word hyphenated at a line's
    * end is the exception: that word can no longer be hyphenated, and the
-   * lines are chosen again.
+   * lines are chosen again. Lines are kept or chosen again for a whole run
+   * between hard breaks: when one kept line fails, the lines above it are
+   * chosen again with it.
    *
    * `edit` is synchronous and nothing paints while it runs, so the reader never
    * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
