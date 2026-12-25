@@ -90,8 +90,8 @@ export type PointSide = "start" | "end";
 interface Place {
   /** Marks before the point. */
   count: number;
-  /** Nothing layout owns lies between the point and the mark before it, and
-   * the mark after it. */
+  /** No parting whitespace lies between the point and the mark before it, and
+   * the mark after it: joiners and soft hyphens may. */
   touchesBefore: boolean;
   touchesAfter: boolean;
 }
