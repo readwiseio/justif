@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A paragraph holding an inline element with `display: none` is now set. The
+  hidden element takes no part in the lines and stays in the output; before,
+  it made justif decline the whole paragraph.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

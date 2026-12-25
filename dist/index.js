@@ -1757,6 +1757,17 @@ function holdsSizingImage(el) {
   return false;
 }
 function readAtomicBox(el, elStyle, paragraph, scale) {
+  if (elStyle.display === "none") {
+    return {
+      source: el,
+      widthPx: 0,
+      paragraph,
+      inFlow: false,
+      fonts: [],
+      rendered: null,
+      style: []
+    };
+  }
   const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
