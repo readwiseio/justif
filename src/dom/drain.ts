@@ -95,7 +95,7 @@ export interface DrainHost {
    * about to be re-broken inside the observer's own delivery. */
   suspendWidthObservation(p: HTMLElement): void;
   /** Re-measure every paragraph if the content's faces no longer measure what
-   * they did; true if it did. */
+   * they did; true if it did. Never with `observeFonts: false`. */
   reconcileFonts(): boolean;
   /** Re-break and re-write one paragraph, never throwing. */
   readonly patch: Pick<PatchPass, "safePatch">;
@@ -349,7 +349,8 @@ export function createDrain(host: DrainHost) {
     // What a font string draws can change with no font event at all (an
     // engine switching the system fallback for a script, a face edited in
     // place), so the first slice of each pass checks the font probes, once
-    // for the whole pass. On a change every paragraph is re-measured and
+    // for the whole pass (unless `observeFonts` is false, when the caller
+    // acts on a font change). On a change every paragraph is re-measured and
     // re-broken at the width it has now, and a queued width that matches it
     // is then skipped below as already done.
     if (pendingCursor === 0 && pendingOrder.length > 0 && host.reconcileFonts()) {
