@@ -44,6 +44,16 @@ import { leadingCollapsibleSpaces, trailingCollapsibleSpaces } from "./whitespac
 
 const AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 const DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
+/** What a browser breaks after when a letter follows with no space: the dot
+ * leaders and the ellipsis, a question mark, and in WebKit a closing double
+ * quote (measured at a boundary between two elements, both engines). */
+const BREAKS_AFTER = /[\u2024-\u2026?\u201D]/;
+
+/** Whether a browser may break the line between these two characters, which
+ * stand either side of a run boundary with no space. */
+function isBreakableJunction(last: string, first: string): boolean {
+  return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last);
+}
 
 // Both tags are literals, so these patterns are constant. They are consulted
 // twice per rendered segment, on every patch and every resize step, which is
@@ -456,27 +466,28 @@ function placeBox(ctx: ParagraphContext, lc: LineContext, pending: PendingSegmen
   const ownFixedSegment = it.otherSpace === true || AUTHOR_NO_BREAK_SPACE.test(it.text);
   const firstChar = it.text[0] ?? "";
   if (lc.fixedBoundary !== undefined) {
-    const junction = lc.fixedBoundary.lastChar + firstChar;
-    if (lc.fixedBoundary.run !== it.run && DASH_JUNCTION.test(junction)) {
+    if (
+      lc.fixedBoundary.run !== it.run &&
+      isBreakableJunction(lc.fixedBoundary.lastChar, firstChar)
+    ) {
       pending.text = "\u2060";
     }
     lc.fixedBoundary = undefined;
   }
   if (ownFixedSegment && pending.run !== -1) {
-    const junction = pending.text.slice(-1) + firstChar;
-    const protect = pending.run !== it.run && DASH_JUNCTION.test(junction);
+    const protect =
+      pending.run !== it.run && isBreakableJunction(pending.text.slice(-1), firstChar);
     flushSegment(ctx, lc, pending);
     if (protect) pending.text = "\u2060";
   }
   if (pending.run !== -1 && pending.run !== it.run) {
     // Glue-less run boundary. Dash-class characters allow a line
     // break here (UAX14 B2/HY) — e.g. code directly followed by an
-    // em dash — so those junctions get a U+2060 WORD JOINER, which
-    // forbids the break outright. Zero width and invisible; only
-    // inserted at dash junctions since find-in-page cannot match
-    // through it.
-    const junction = pending.text.slice(-1) + firstChar;
-    const risky = DASH_JUNCTION.test(junction);
+    // em dash — and so does what BREAKS_AFTER lists, so those junctions
+    // get a U+2060 WORD JOINER, which forbids the break outright. Zero
+    // width and invisible; only inserted at these junctions since
+    // find-in-page cannot match through it.
+    const risky = isBreakableJunction(pending.text.slice(-1), firstChar);
     flushSegment(ctx, lc, pending);
     pending.text = risky ? "\u2060" : "";
   }
