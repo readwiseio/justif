@@ -35,6 +35,16 @@ export function lineEndsOf(
   return { text, ends };
 }
 
+/** The adjustment ratio of the loosest line but the last, which is set as it falls. */
+export function loosestRatio(lines: readonly Line[]): number {
+  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
+}
+
+/** How much looser a kept line may be than the loosest of the lines the
+ * breaker would choose now: what an element's own kerning and style take off
+ * a line, not an object's width. */
+export const KEPT_LINE_SLACK = 0.25;
+
 /**
  * The breakpoints that end this part's lines where `kept` says they ended, or
  * null when its text is another, or when a line end is no longer a place the
@@ -46,12 +56,15 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
   let chars = 0;
   let text = "";
   let end = 0;
-  /** The first legal break at the pending line end, or -1. */
+  /** The break chosen so far for the pending line end, or -1, and whether
+   * it is a word space, which nothing else at the same end replaces. */
   let found = -1;
+  let foundSpace = false;
   const take = (): boolean => {
     if (found === -1) return false;
     breakpoints.push(found);
     found = -1;
+    foundSpace = false;
     end++;
     return true;
   };
@@ -66,14 +79,17 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
       text += it.text;
       continue;
     }
-    if (wanted === undefined || chars !== wanted.chars || found !== -1) continue;
+    if (wanted === undefined || chars !== wanted.chars || foundSpace) continue;
     // What may be broken at is the breaker's rule (`attempt` in breaker.ts):
     // change one, change both.
     if (it.type === ItemType.Penalty) {
       // a hyphenated end is a penalty that draws a hyphen; any other is the first break offered
-      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
+      if (found === -1 && it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
     } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
+      // The space ends the line even when a junction came first: an object set
+      // against the last word, such as an icon after a highlight, stays with it.
       found = i;
+      foundSpace = true;
     }
   }
   if (end !== kept.ends.length || text !== kept.text) return null;

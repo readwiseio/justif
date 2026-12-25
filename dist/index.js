@@ -4837,6 +4837,10 @@ function lineEndsOf(para, result, lines) {
     ends
   };
 }
+function loosestRatio(lines) {
+  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
+}
+var KEPT_LINE_SLACK = 0.25;
 function keptBreakpoints(para, kept) {
   const items = para.items;
   const breakpoints = [];
@@ -4844,10 +4848,12 @@ function keptBreakpoints(para, kept) {
   let text = "";
   let end = 0;
   let found = -1;
+  let foundSpace = false;
   const take = () => {
     if (found === -1) return false;
     breakpoints.push(found);
     found = -1;
+    foundSpace = false;
     end++;
     return true;
   };
@@ -4861,11 +4867,12 @@ function keptBreakpoints(para, kept) {
       text += it.text;
       continue;
     }
-    if (wanted === void 0 || chars !== wanted.chars || found !== -1) continue;
+    if (wanted === void 0 || chars !== wanted.chars || foundSpace) continue;
     if (it.type === ItemType.Penalty) {
-      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
+      if (found === -1 && it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
     } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
       found = i;
+      foundSpace = true;
     }
   }
   if (end !== kept.ends.length || text !== kept.text) return null;
@@ -5570,7 +5577,8 @@ function createPatchPass(host) {
             overfull: keptPoints.map(() => false)
           };
           const linesAsBefore = layOut(asBefore);
-          if (!linesAsBefore.some(line => line.overfull === true)) {
+          const allowed = Math.max(loosestRatio(lines) + KEPT_LINE_SLACK, Math.cbrt(paragraphBreakOpts.tolerance / 100));
+          if (!linesAsBefore.some(line => line.overfull === true) && loosestRatio(linesAsBefore) <= allowed) {
             result = asBefore;
             lines = linesAsBefore;
           }
