@@ -35,7 +35,8 @@ export interface MaskedDeclaration {
    * paragraphs where the reads alone cost 0.3ms.
    */
   inKey: boolean;
-  /** The value justif wrote, so a later author write can be recognized: if the
+  /** The value justif wrote, as the engine stored it (the written text where
+   * it reads back empty), so a later author write can be recognized: if the
    * property no longer holds this, the author has taken it back and there is
    * nothing left to lift. */
   ours: string;
@@ -282,20 +283,25 @@ export function maskAuthorStyles(
     authorPriority: p.style.getPropertyPriority(property),
   }));
   for (const [index, [property, value]] of declarations.entries()) {
+    p.style.setProperty(property, value, priority);
+    // What the engine stored, not the text written: a release compares the live
+    // declaration with `ours`, and engines reorder `contain` and round lengths.
+    // A property this engine does not support reads back empty; the written
+    // text stands for it, so its release stays the skip it has always been.
+    const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find((mask) => mask.property === property);
     if (existing === undefined) {
       state.masked.push({
         property,
         inKey: KEY_PROPERTIES.has(property),
-        ours: value,
+        ours,
         oursPriority: priority,
         ...authored[index]!,
       });
     } else {
-      existing.ours = value;
+      existing.ours = ours;
       existing.oursPriority = priority;
     }
-    p.style.setProperty(property, value, priority);
   }
 }
 

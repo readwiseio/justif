@@ -132,6 +132,118 @@ test("nowrap lines do not widen a block nested inside a grid item", async ({
   for (const width of r.widths) expect(width).toBeCloseTo(r.widths[0]!, 1);
 });
 
+test("destroy() takes the guard off a paragraph whose author CSS contains its layout", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "webkit", "only WebKit lets the contribution escape");
+  await openFixture(page);
+  const r = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    document.body.replaceChildren(host);
+    document.body.style.margin = "0";
+    const sheet = document.createElement("style");
+    sheet.textContent = "article p { contain: layout; margin: 0 0 1em; }";
+    document.head.append(sheet);
+    host.style.cssText = "display:grid;width:390px;box-sizing:border-box;padding:0 22.5px";
+    const main = document.createElement("main");
+    main.style.cssText = "max-width:390px";
+    const article = document.createElement("article");
+    const paragraphs = Array.from({ length: 6 }, (_, index) => {
+      const p = document.createElement("p");
+      p.textContent =
+        `Paragraph ${index} handles dynamic hotspots, one of the core experiences in a ` +
+        "parametric model. The values remain editable in the viewport while their printed " +
+        "dimensions stay stable, which matters when model space and paper space meet.";
+      return p;
+    });
+    article.append(...paragraphs);
+    main.append(article);
+    host.replaceChildren(main);
+
+    const controller = window.__justif.justify(paragraphs, {
+      protrusion: false,
+      expansion: false,
+      tracking: false,
+    });
+    await controller.ready;
+    const guarded = paragraphs.filter((p) => p.style.contain !== "").length;
+    controller.destroy();
+    return {
+      guarded,
+      styleAttributes: paragraphs.map((p) => p.getAttribute("style")),
+      contains: paragraphs.map((p) => getComputedStyle(p).contain),
+    };
+  });
+
+  // The guard was in play, or the release below proves nothing.
+  expect(r.guarded).toBeGreaterThan(0);
+  expect(r.styleAttributes).toEqual(Array.from({ length: 6 }, () => null));
+  expect(r.contains).toEqual(Array.from({ length: 6 }, () => "layout"));
+});
+
+test("destroy() takes the guard off a table cell's paragraph whose author CSS contains its layout", async ({
+  page,
+  browserName,
+}) => {
+  await openFixture(page);
+  const r = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    document.body.replaceChildren(host);
+    const sheet = document.createElement("style");
+    sheet.textContent = "td p { contain: layout; margin: 0; }";
+    document.head.append(sheet);
+    const table = document.createElement("table");
+    table.style.width = "600px";
+    const row = table.insertRow();
+    const paragraphs = [
+      "Short cell text that wraps over a few lines here.",
+      " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+        "The values remain editable in the viewport while their printed dimensions stay stable.",
+    ].map((text) => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      row.insertCell().append(p);
+      return p;
+    });
+    host.replaceChildren(table);
+    const cellWidths = () =>
+      Array.from(row.cells, (cell) => Math.round(cell.getBoundingClientRect().width));
+
+    const before = cellWidths();
+    // The guard is taken and reverted while the corrections settle: its trace is the old attribute values.
+    let guardWasWritten = false;
+    const watcher = new MutationObserver((records) => {
+      guardWasWritten ||= records.some((record) => (record.oldValue ?? "").includes("contain"));
+    });
+    for (const p of paragraphs) {
+      watcher.observe(p, { attributes: true, attributeFilter: ["style"], attributeOldValue: true });
+    }
+    const controller = window.__justif.justify(paragraphs, {
+      protrusion: false,
+      expansion: false,
+      tracking: false,
+    });
+    await controller.ready;
+    controller.destroy();
+    guardWasWritten ||= watcher
+      .takeRecords()
+      .some((record) => (record.oldValue ?? "").includes("contain"));
+    watcher.disconnect();
+    return {
+      guardWasWritten,
+      before,
+      after: cellWidths(),
+      styleAttributes: paragraphs.map((p) => p.getAttribute("style")),
+    };
+  });
+
+  // Chromium is the engine that guards a table cell's paragraph; without the guard the release proves nothing.
+  if (browserName === "chromium") expect(r.guardWasWritten).toBe(true);
+  expect(r.styleAttributes).toEqual([null, null]);
+  expect(r.after).toEqual(r.before);
+});
+
 test("stable enhancement does not touch the paragraph's minimum size", async ({ page }) => {
   await openFixture(page);
   const r = await page.evaluate(async () => {
