@@ -36,14 +36,27 @@ describe("kept line ends", () => {
   ]);
   const ends = lineEndsOf(before, { breakpoints: [3, 5, 9] } as never, lines(false, true, false));
 
-  it("counts the text ahead of each line end", () => {
+  it("records where each line end stands in the text", () => {
     expect(ends).toEqual({
       text: "onetwohyphenend",
       ends: [
-        { chars: 6, hyphenated: false },
-        { chars: 8, hyphenated: true },
+        { chars: 6, objectsBefore: 0, objectsAfter: 0, space: true, hyphenated: false },
+        { chars: 8, objectsBefore: 0, objectsAfter: 0, space: false, hyphenated: true },
       ],
     });
+  });
+
+  it("keeps an end on its own side of an object with a space each side", () => {
+    // one two | [img] three: the line ends before the picture; and one two [img] | three: after it
+    const items = [box("one"), glue(), box("two"), glue(), box(""), glue(), box("three")];
+    for (const breakAt of [3, 5]) {
+      const kept = lineEndsOf(
+        para(items),
+        { breakpoints: [breakAt, 7] } as never,
+        lines(false, false),
+      );
+      expect(keptBreakpoints(para(items), kept)).toEqual([breakAt, 7]);
+    }
   });
 
   it("finds the same ends in the items of the same text split another way", () => {

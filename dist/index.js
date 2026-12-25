@@ -4816,69 +4816,102 @@ function createMetricsPass(host) {
 }
 
 // src/core/kept-breaks.ts
+var isText = it => it.type === ItemType.Box && it.text.length > 0;
+var isObject = it => it.type === ItemType.Box && it.text.length === 0;
 function lineEndsOf(para, result, lines) {
   const items = para.items;
   const ends = [];
   let text = "";
+  let objects = 0;
   let next = 0;
   for (let i = 0; i < items.length; i++) {
+    const it = items[i];
     if (next < result.breakpoints.length - 1 && result.breakpoints[next] === i) {
+      let objectsAfter = 0;
+      for (let j = i + 1; j < items.length && !isText(items[j]); j++) {
+        if (isObject(items[j])) objectsAfter++;
+      }
       ends.push({
         chars: text.length,
+        objectsBefore: objects,
+        objectsAfter,
+        space: it.type === ItemType.Glue,
         hyphenated: lines[next]?.hyphenated === true
       });
       next++;
     }
-    const it = items[i];
-    if (it.type === ItemType.Box) text += it.text;
+    if (isText(it)) {
+      text += it.text;
+      objects = 0;
+    } else if (isObject(it)) objects++;
   }
   return {
     text,
     ends
   };
 }
-function loosestRatio(lines) {
-  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
+function chosen(candidates, objects, end) {
+  const spaces = candidates.filter(candidate => candidate.space);
+  if (objects === end.objectsBefore + end.objectsAfter) {
+    const there = candidates.filter(candidate => candidate.objectsBefore === end.objectsBefore);
+    return (there.find(candidate => candidate.space === end.space) ?? there[0])?.at ?? -1;
+  }
+  if (!end.space) return candidates.find(candidate => !candidate.space)?.at ?? -1;
+  if (end.objectsAfter === 0) return spaces[spaces.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return spaces[0]?.at ?? -1;
+  return -1;
 }
-var KEPT_LINE_SLACK = 0.25;
 function keptBreakpoints(para, kept) {
   const items = para.items;
   const breakpoints = [];
-  let chars = 0;
   let text = "";
   let end = 0;
-  let found = -1;
-  let foundSpace = false;
-  const take = () => {
-    if (found === -1) return false;
-    breakpoints.push(found);
-    found = -1;
-    foundSpace = false;
-    end++;
-    return true;
-  };
+  let candidates = [];
+  let objects = 0;
   for (let i = 0; i < items.length - 1; i++) {
     const it = items[i];
     const wanted = kept.ends[end];
-    if (it.type === ItemType.Box) {
-      if (it.text.length === 0) continue;
-      if (wanted !== void 0 && chars === wanted.chars && !take()) return null;
-      chars += it.text.length;
+    if (isText(it)) {
+      if (wanted !== void 0 && text.length === wanted.chars) {
+        const at = chosen(candidates, objects, wanted);
+        if (at === -1) return null;
+        breakpoints.push(at);
+        end++;
+      }
       text += it.text;
+      candidates = [];
+      objects = 0;
       continue;
     }
-    if (wanted === void 0 || chars !== wanted.chars || foundSpace) continue;
+    if (isObject(it)) {
+      objects++;
+      continue;
+    }
+    if (wanted === void 0 || text.length !== wanted.chars) continue;
     if (it.type === ItemType.Penalty) {
-      if (found === -1 && it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
+      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) {
+        candidates.push({
+          at: i,
+          space: false,
+          objectsBefore: objects
+        });
+      }
     } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
-      found = i;
-      foundSpace = true;
+      candidates.push({
+        at: i,
+        space: true,
+        objectsBefore: objects
+      });
     }
   }
   if (end !== kept.ends.length || text !== kept.text) return null;
   breakpoints.push(items.length - 1);
   return breakpoints;
 }
+function loosestRatio(lines) {
+  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
+}
+var KEPT_LINE_SLACK = 0.25;
 
 // src/dom/line-end.ts
 function shedCapacity(advance) {
@@ -5653,7 +5686,12 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
-    state.keptLineEnds = null;
+    if (state.keptLineEnds !== null) {
+      state.keptLineEnds = state.keptLineEnds.width === state.width ? {
+        width: state.width,
+        parts: state.lineEnds
+      } : null;
+    }
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
     if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
