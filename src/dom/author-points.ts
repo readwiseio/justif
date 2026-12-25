@@ -5,9 +5,10 @@
  * An enhanced paragraph shows justif's lines. The nodes the author wrote are
  * parked in a fragment until the paragraph is restored, and they are the ones
  * a host addresses content by: a saved reading position, a link target, a
- * highlight. So a host reads and edits the parked nodes, and asks here for
- * the rendered point when it needs geometry, or for the author's point when
- * it has a tap or a selection on the lines.
+ * highlight. So a host reads the parked nodes, and asks here for the rendered
+ * point when it needs geometry, or for the author's point when it has a tap
+ * or a selection on the lines. The parked nodes are read-only while the
+ * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
  *
  * Both trees hold the same characters in the same order. They differ only in
  * what layout owns: how whitespace collapsed, where a soft hyphen or a
@@ -32,7 +33,9 @@ export function authorContent(paragraph: Element): DocumentFragment | null {
 
 /** The enhanced paragraph whose parked author nodes hold `node`. */
 export function authorParagraph(node: Node): HTMLElement | null {
-  return authorParagraphs.get(node.getRootNode()) ?? null;
+  const root = node.getRootNode();
+  const p = authorParagraphs.get(root);
+  return p !== undefined && authorContent(p) === root ? p : null;
 }
 
 /** The enhanced paragraph whose rendered lines hold `node`. */
@@ -42,8 +45,8 @@ function renderedParagraph(node: Node): HTMLElement | null {
   return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
 }
 
-/** Whitespace, soft hyphen, zero-width space, word joiner, BOM. */
-const LAYOUT_OWNED = /[\s­​⁠﻿]/;
+/** Whitespace, soft hyphen, zero-width space, word joiner. */
+const LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
 
 /** Which neighbour a point between two touching characters stays with when
  * the other tree parts them, as a line break parts a hyphenated word: the one

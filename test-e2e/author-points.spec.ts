@@ -58,6 +58,26 @@ test("a range over an author's element covers the same words on the lines", asyn
   for (const { author, rendered } of texts) expect(rendered).toBe(author);
 });
 
+test("a point inside a word hyphenated over two lines stays with the side asked for", async ({
+  page,
+}) => {
+  await page.evaluate(() => (document.getElementById("host")!.style.width = "180px"));
+  await enhance(page, { hyphenate: true });
+  const result = await page.evaluate(() => {
+    const { authorPoint, renderedPoint } = window.__justif;
+    const p = document.getElementById("p1")!;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    walker.currentNode = p.querySelector(".justif-hyphen")!;
+    const firstHalf = walker.previousNode() as Text;
+    const topOf = (point: { node: Node }) => point.node.parentElement!.getBoundingClientRect().top;
+    const inWord = authorPoint({ node: firstHalf, offset: firstHalf.data.length })!;
+    const start = renderedPoint(inWord, "start")!;
+    const end = renderedPoint(inWord, "end")!;
+    return { end: end.node === firstHalf, startIsOnTheNextLine: topOf(start) > topOf(end) };
+  });
+  expect(result).toEqual({ end: true, startIsOnTheNextLine: true });
+});
+
 test("a paragraph's own start and end stay its start and end", async ({ page }) => {
   const result = await page.evaluate(() => {
     const { authorContent, authorPoint, renderedPoint } = window.__justif;
@@ -80,7 +100,8 @@ test("the author's nodes are reachable only while the paragraph is enhanced", as
     const { authorContent, authorParagraph, authorPoint, renderedPoint, controller } =
       window.__justif;
     const p = document.getElementById("p1")!;
-    const text = authorContent(p)!.firstChild!;
+    const content = authorContent(p)!;
+    const text = content.firstChild!;
     const seg = p.querySelector(".justif-seg")!;
     const enhanced = {
       paragraph: authorParagraph(text) === p,
@@ -92,13 +113,20 @@ test("the author's nodes are reachable only while the paragraph is enhanced", as
       restored: {
         content: authorContent(p),
         paragraph: authorParagraph(text),
+        fragment: authorParagraph(content),
         author: authorPoint({ node: text, offset: 0 }),
         rendered: renderedPoint({ node: text, offset: 0 }),
       },
     };
   });
   expect(result.enhanced).toEqual({ paragraph: true, onLines: true });
-  expect(result.restored).toEqual({ content: null, paragraph: null, author: null, rendered: null });
+  expect(result.restored).toEqual({
+    content: null,
+    paragraph: null,
+    fragment: null,
+    author: null,
+    rendered: null,
+  });
 });
 
 test("justif's own spans are told apart from clones of the author's elements", async ({ page }) => {

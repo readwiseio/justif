@@ -6154,14 +6154,16 @@ function authorContent(paragraph) {
   return state?.enhanced === true ? state.original : null;
 }
 function authorParagraph(node) {
-  return authorParagraphs.get(node.getRootNode()) ?? null;
+  const root = node.getRootNode();
+  const p = authorParagraphs.get(root);
+  return p !== void 0 && authorContent(p) === root ? p : null;
 }
 function renderedParagraph(node) {
   const el = node instanceof Element ? node : node.parentElement;
   const p = el?.closest("[data-justif]");
   return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
 }
-var LAYOUT_OWNED = /[\s­​⁠﻿]/;
+var LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
 function placeOf(root, point) {
   const doc = root.ownerDocument;
   const before = doc.createRange();

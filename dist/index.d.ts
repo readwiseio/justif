@@ -287,9 +287,10 @@ declare const layoutDefaults: Readonly<{
  * An enhanced paragraph shows justif's lines. The nodes the author wrote are
  * parked in a fragment until the paragraph is restored, and they are the ones
  * a host addresses content by: a saved reading position, a link target, a
- * highlight. So a host reads and edits the parked nodes, and asks here for
- * the rendered point when it needs geometry, or for the author's point when
- * it has a tap or a selection on the lines.
+ * highlight. So a host reads the parked nodes, and asks here for the rendered
+ * point when it needs geometry, or for the author's point when it has a tap
+ * or a selection on the lines. The parked nodes are read-only while the
+ * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
  *
  * Both trees hold the same characters in the same order. They differ only in
  * what layout owns: how whitespace collapsed, where a soft hyphen or a
