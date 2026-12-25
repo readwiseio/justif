@@ -78,6 +78,33 @@ test("a point inside a word hyphenated over two lines stays with the side asked 
   expect(result).toEqual({ end: true, startIsOnTheNextLine: true });
 });
 
+test("the end of a range after a space inside an author's element stays inside it", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const p = document.getElementById("p2")!;
+    const em = p.querySelector("em")!;
+    em.lastChild!.textContent += " ";
+    em.nextSibling!.textContent = em.nextSibling!.textContent!.trimStart();
+    const spaced = em.lastChild as Text;
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const author = { node: spaced, offset: spaced.data.length };
+    const rendered = j.renderedPoint(author, "end")!;
+    const back = j.authorPoint(rendered, "end")!;
+    const before = document.createRange();
+    before.setStart(p, 0);
+    before.setEnd(rendered.node, rendered.offset);
+    return {
+      afterTheSpace: /princess's golden\s+ball\s$/.test(before.toString().replace(/\u2060/g, "")),
+      back: back.node === spaced && back.offset === spaced.data.length,
+    };
+  });
+  expect(result).toEqual({ afterTheSpace: true, back: true });
+});
+
 test("a paragraph's own start and end stay its start and end", async ({ page }) => {
   const result = await page.evaluate(() => {
     const { authorContent, authorPoint, renderedPoint } = window.__justif;
