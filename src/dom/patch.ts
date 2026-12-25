@@ -291,9 +291,10 @@ export function createPatchPass(host: PatchHost) {
   ): boolean => {
     const { onlyLine, onlyResult } = layout;
     if (onlyLine === null || onlyResult === null) return false;
-    // The browser neither tightens a line nor hangs its end, so it would wrap this one
+    // The browser neither tightens a line nor hangs its end, so it would wrap this one.
+    // An overfull line fits neither way, and only the browser can break inside its word.
     const nativeHang = nativeHangIndent(state, onlyLine.leftHang) === null ? 0 : onlyLine.leftHang;
-    if (onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
+    if (!onlyLine.overfull && onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
     const adjusted =
       Math.abs(onlyLine.glueRatio) > 1e-9 ||
       Math.abs(onlyLine.trackRatio) > 1e-9 ||

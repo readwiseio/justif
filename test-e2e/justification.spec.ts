@@ -232,6 +232,64 @@ test("a paragraph set on one line by tightening or hanging takes one line on scr
   });
 });
 
+test("a paragraph that fits one line once its opening quote hangs is left to the browser", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.textContent = "“Show me some of them” she said";
+    p.style.cssText = "width: 1000px; text-align: justify; font: 17px Georgia, serif;";
+    document.getElementById("host")!.append(p);
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const natural = range.getBoundingClientRect();
+    p.style.width = `${natural.width - 1}px`;
+    const linesBefore = Math.round(p.getBoundingClientRect().height / natural.height);
+    const controller = window.__justif.justify(p, {
+      expansion: false,
+      tracking: false,
+      spacing: { shrink: 0 },
+    });
+    await controller.ready;
+    const out = {
+      linesBefore,
+      lines: Math.round(p.getBoundingClientRect().height / natural.height),
+      native: !p.hasAttribute("data-justif"),
+      hangs: parseFloat(p.style.textIndent) < -1,
+    };
+    controller.destroy();
+    p.remove();
+    return out;
+  });
+
+  expect(result).toEqual({ linesBefore: 2, lines: 1, native: true, hangs: true });
+});
+
+test("unbreakable text wider than its column is left to the browser, which breaks inside it", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.textContent = "ISBN\u00a09780765377135978076537714297807653771599780765377166";
+    p.style.cssText = "width: 200px; text-align: justify; overflow-wrap: break-word;";
+    document.getElementById("host")!.append(p);
+    const before = p.outerHTML;
+    const controller = window.__justif.justify(p, { hyphenate: false });
+    await controller.ready;
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const out = {
+      untouched: p.outerHTML === before,
+      insideColumn: range.getBoundingClientRect().right <= p.getBoundingClientRect().right + 0.5,
+    };
+    controller.destroy();
+    p.remove();
+    return out;
+  });
+
+  expect(result).toEqual({ untouched: true, insideColumn: true });
+});
+
 test("one-line native elements promote and demote as their measure changes", async ({ page }) => {
   const initial = await page.evaluate(async () => {
     const wrapper = document.createElement("div");
