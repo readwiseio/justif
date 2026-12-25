@@ -69,7 +69,7 @@ export {
 export { fontProtrusion } from "./core/protrusion-fonts.js";
 export type { HangingPunctuationOptions, JustifyOptions, LayoutOptions } from "./options.js";
 export { layoutDefaults } from "./options.js";
-export { renderedLines } from "./dom/write.js";
+export { renderedLines } from "./dom/rendered-lines.js";
 
 export interface JustifyController {
   /**

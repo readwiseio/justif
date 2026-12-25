@@ -29,6 +29,7 @@ import {
 } from "./generated-content.js";
 import type { AtomicBox } from "./read.js";
 import { disableTextAutosizing } from "./paragraph-state.js";
+import { noteWrittenLines } from "./rendered-lines.js";
 import {
   hangCarrierShed,
   type RenderContent,
@@ -485,26 +486,6 @@ export interface PendingParagraph {
   }[];
 }
 
-/** Per paragraph, the lines it was last written with. */
-const writtenLines = new WeakMap<Element, LineEntry[][]>();
-
-/**
- * The lines a set paragraph is on the page with, top to bottom: for each, its
- * elements in order (line segments, and the hyphen that ends a hyphenated
- * line). A blank line a hard break leaves is not listed. Null for a paragraph
- * that is not set. The lists are read from the last write, with no layout
- * read: a host that needs each line asks here, and does not infer lines from
- * boxes, which a subscript or a tall inline misleads.
- */
-export function renderedLines(paragraph: Element): HTMLElement[][] | null {
-  const lines = writtenLines.get(paragraph)?.filter((line) => line.length > 0);
-  // a paragraph handed back to the browser no longer holds what was written
-  if (lines === undefined || lines.length === 0 || !paragraph.contains(lines[0]![0]!.el)) {
-    return null;
-  }
-  return lines.map((line) => line.map((entry) => entry.el));
-}
-
 /** Write phase: build and install the segment DOM. No layout reads. */
 export function writeParagraph(
   p: HTMLElement,
@@ -883,7 +864,7 @@ export function writeParagraph(
   if (heldSelection !== null) restoreSelection(p, heldSelection);
   if (heldFocus !== null) restoreFocus(heldFocus, focusClone);
   for (const { box, clone } of atomicBindings) box.rendered = clone;
-  writtenLines.set(p, lineElements);
+  noteWrittenLines(p, lineElements);
   return {
     doc,
     paragraph: p,
