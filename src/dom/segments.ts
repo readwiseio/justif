@@ -45,15 +45,16 @@ import { leadingCollapsibleSpaces, trailingCollapsibleSpaces } from "./whitespac
 const AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 const DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
 /** What a browser breaks after when a letter follows with no space, besides
- * a dash: the dot leaders and the ellipsis, a question mark and its doubled
- * and mixed forms, the interrobang, and in WebKit a closing double quote.
- * Measured at a boundary between two elements, on both engines. */
-const BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
-
+ * a dash: the dot leaders and the ellipsis, a question mark and its doubled,
+ * mixed and Arabic forms, the Arabic semicolon and the Urdu full stop, the
+ * interrobang, and in WebKit a closing double quote. Measured at a boundary
+ * between two elements, on both engines. */
+const BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049\u061B\u061F\u06D4]/;
 /** What a browser breaks before when punctuation stands ahead of it with no
- * space: an opening bracket or inverted mark, and in WebKit an opening quote.
+ * space: an opening bracket, brace or inverted mark, a low opening quote, a
+ * footnote's dagger or section mark, and in WebKit an opening quote.
  * `text.<a>[1]</a>` is the common case. After a letter or a digit it does not. */
-const BREAKS_BEFORE = /[([\u00A1\u00BF\u201C\u2018]/;
+const BREAKS_BEFORE = /[([{\u00A1\u00BF\u201C\u2018\u201E\u201A\u2020\u2021\u00A7\u00B6]/;
 /** After these the junction is not one of punctuation against a bracket: a
  * letter or digit never breaks there, and a space is its own break. */
 const LETTER_DIGIT_OR_SPACE = /[\p{L}\p{N}\s]/u;
@@ -496,7 +497,7 @@ function placeBox(ctx: ParagraphContext, lc: LineContext, pending: PendingSegmen
   if (pending.run !== -1 && pending.run !== it.run) {
     // Glue-less run boundary. Dash-class characters allow a line
     // break here (UAX14 B2/HY) — e.g. code directly followed by an
-    // em dash — and so does what BREAKS_AFTER lists, so those junctions
+    // em dash — and so does what isBreakableJunction lists, so those junctions
     // get a U+2060 WORD JOINER, which forbids the break outright. Zero
     // width and invisible; only inserted at these junctions since
     // find-in-page cannot match through it.
