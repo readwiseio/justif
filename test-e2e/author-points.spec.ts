@@ -185,6 +185,43 @@ test("the end of a range before an object glued to a word stays before the objec
   expect(result).toEqual({ objectsBefore: 0, endsOnTheWord: true, objectsWhenTheEndIsInside: 1 });
 });
 
+test("a range over a marker that opens with zero-width no-break spaces stays inside the marker", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const p = document.getElementById("p1")!;
+    const marker = document.createElement("sup");
+    // glued to the word before it, as a host marks a footnote reference
+    marker.textContent = "\ufeff\ufeff[9]";
+    const text = p.firstChild as Text;
+    p.insertBefore(marker, text.splitText(text.data.indexOf(" there")));
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const own = j.authorContent(p)!.querySelector("sup")!.firstChild as Text;
+    const start = j.renderedPoint({ node: own, offset: 0 }, "start")!;
+    const end = j.renderedPoint({ node: own, offset: own.data.length }, "end")!;
+    const onTheLines = document.createRange();
+    onTheLines.setStart(start.node, start.offset);
+    onTheLines.setEnd(end.node, end.offset);
+    const backStart = j.authorPoint(start, "start")!;
+    const backEnd = j.authorPoint(end, "end")!;
+    return {
+      enhanced: p.hasAttribute("data-justif"),
+      shown: onTheLines.toString().replace(/[\ufeff\u2060]/g, ""),
+      startsInTheMarker: backStart.node === own,
+      endsInTheMarker: backEnd.node === own && backEnd.offset === own.data.length,
+    };
+  });
+  expect(result).toEqual({
+    enhanced: true,
+    shown: "[9]",
+    startsInTheMarker: true,
+    endsInTheMarker: true,
+  });
+});
+
 test("authorFragment takes justif's own styling off a one-line paragraph too", async ({ page }) => {
   const html = await page.evaluate(async () => {
     const j = window.__justif;

@@ -6167,6 +6167,7 @@ function renderedParagraph(node) {
   return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
 }
 var LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
+var PARTING = /[^\S\ufeff]/;
 var OBJECTS = "img,svg,math,video,canvas,iframe,object,embed";
 function eachMark(node, visit) {
   let index = 0;
@@ -6218,7 +6219,7 @@ function placeOf(root, point) {
     const between = doc.createRange();
     between.setStart(from.node, from.offset);
     between.setEnd(to.node, to.offset);
-    return !/\s/.test(between.toString());
+    return !PARTING.test(between.toString());
   };
   return {
     count,
@@ -6239,7 +6240,7 @@ function pastSpace(root, point) {
     const t = node;
     let spaced = false;
     for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]); offset++) {
-      spaced || (spaced = /\s/.test(t.data[offset]));
+      spaced || (spaced = PARTING.test(t.data[offset]));
     }
     if (spaced || offset < t.data.length) return spaced ? {
       node: t,
