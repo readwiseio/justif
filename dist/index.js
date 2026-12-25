@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-RHFQD7KP.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-RHFQD7KP.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-677TRQTY.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-677TRQTY.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -2965,6 +2965,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
 var BLOCKY_TAGS = /^(?:P|DIV|LI|UL|OL|BLOCKQUOTE|H[1-6]|PRE|TABLE|TR|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
 function plainTextOf(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (node.style?.display === "none") return "";
   let out = "";
   for (let c = node.firstChild; c !== null; c = c.nextSibling) out += plainTextOf(c);
   if (node.nodeType === Node.ELEMENT_NODE) {

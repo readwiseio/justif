@@ -234,6 +234,8 @@ test("a hidden element beside hanging punctuation leaves the line's edges where 
     // a quote that opens a line after the element, and a period that ends one before it
     const cases = [
       [`“Near the castle,” they said, ${body}`, `${hidden}“Near the castle,” they said, ${body}`],
+      // a page number at a paragraph's start, as a converter writes it: with a space after
+      [`“Near the castle,” they said, ${body}`, `${hidden} “Near the castle,” they said, ${body}`],
       [`In olden times ${body} “Near.”`, `In olden times ${body}${hidden} “Near.”`],
     ];
     const widths = Array.from({ length: 40 }, (_, at) => 300 + at * 6);
@@ -333,6 +335,27 @@ test("a hidden element after a comma beside a drop cap leaves the lines beside t
     return found;
   });
   expect(taller).toEqual([]);
+});
+
+test("the text copied across a hidden element leaves the element's text out", async ({ page }) => {
+  const copied = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.innerHTML = `<p style="width:320px">In olden times when wishing still helped one, there lived a king <span style="display:none">page 12</span> whose daughters were all beautiful; and the youngest was so beautiful that the sun itself was astonished.</p>`;
+    const p = host.querySelector("p")!;
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify([p]);
+    await j.controller.ready;
+    getSelection()!.selectAllChildren(p);
+    const data = new DataTransfer();
+    document.dispatchEvent(
+      new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    return { text: data.getData("text/plain"), set: p.hasAttribute("data-justif") };
+  });
+  expect(copied.set).toBe(true);
+  expect(copied.text).toContain("a king whose daughters");
+  expect(copied.text).not.toContain("page 12");
 });
 
 test("an inline-block with no width keeps the space on each side of it", async ({ page }) => {
