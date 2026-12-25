@@ -29,7 +29,7 @@ test("nowrap lines do not widen a paragraph in a fit-content grid column", async
       "width:900px;max-width:100%;";
     const p = document.createElement("p");
     p.textContent =
-      "Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+      " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
       "The values remain editable in the viewport while their printed dimensions stay stable. " +
       "That distinction becomes especially important when model space and paper space meet.";
     const rail = document.createElement("aside");
@@ -195,16 +195,16 @@ test("destroy() takes the guard off a table cell's paragraph whose author CSS co
     const table = document.createElement("table");
     table.style.width = "600px";
     const row = table.insertRow();
-    const paragraphs = ["Short cell text that wraps.", ""].map((lead) => {
+    const paragraphs = [
+      "Short cell text that wraps over a few lines here.",
+      " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+        "The values remain editable in the viewport while their printed dimensions stay stable.",
+    ].map((text) => {
       const p = document.createElement("p");
-      p.textContent =
-        lead +
-        " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
-        "The values remain editable in the viewport while their printed dimensions stay stable.";
+      p.textContent = text;
       row.insertCell().append(p);
       return p;
     });
-    paragraphs[0]!.textContent = "Short cell text that wraps over a few lines here.";
     host.replaceChildren(table);
     const cellWidths = () =>
       Array.from(row.cells, (cell) => Math.round(cell.getBoundingClientRect().width));
@@ -224,6 +224,7 @@ test("destroy() takes the guard off a table cell's paragraph whose author CSS co
     };
   });
 
+  // The guard here is taken and reverted while the corrections settle, so none is left to count at `ready`.
   expect(r.styleAttributes).toEqual([null, null]);
   expect(r.after).toEqual(r.before);
 });
@@ -368,7 +369,7 @@ test("re-breaks when an author-important minimum blocks the guard", async ({
     const p = document.createElement("p");
     p.id = "important-minimum";
     p.textContent =
-      "Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+      " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
       "The values remain editable in the viewport while their printed dimensions stay stable. " +
       "That distinction becomes especially important when model space and paper space meet.";
     host.replaceChildren(p, document.createElement("aside"));

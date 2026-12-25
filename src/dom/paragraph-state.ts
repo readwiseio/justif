@@ -285,8 +285,8 @@ export function maskAuthorStyles(
     p.style.setProperty(property, value, priority);
     // What the engine stored, not the text written: a release compares the live
     // declaration with `ours`, and engines reorder `contain` and round lengths.
-    // An alias or an unsupported property reads back empty; the written text
-    // stands for those, so their release stays the skip it has always been.
+    // A property this engine does not support reads back empty; the written
+    // text stands for it, so its release stays the skip it has always been.
     const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find((mask) => mask.property === property);
     if (existing === undefined) {
