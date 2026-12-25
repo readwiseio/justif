@@ -1086,7 +1086,9 @@ var ItemBuilder = class {
     }
     this.items.push(box);
     this.hasBox = true;
-    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true) this.hasFlowBox = true;
+    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true && box.width > 0) {
+      this.hasFlowBox = true;
+    }
     this.lastBox = box;
     this.lastBoxRun = runIndex;
     this.lastBoxKey = this.pieceKey;
@@ -3604,4 +3606,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-AYDG4OC6.js.map
+//# sourceMappingURL=chunk-OZCJX2GZ.js.map

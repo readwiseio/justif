@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-OZCJX2GZ.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-OZCJX2GZ.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -1431,7 +1431,8 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
     }
     if (child.nodeType === Node.ELEMENT_NODE) {
       const el = child;
-      if (view.getComputedStyle(el).float !== "none") source = el;
+      const childStyle = view.getComputedStyle(el);
+      if (childStyle.float !== "none" && childStyle.display !== "none") source = el;
     }
     break;
   }
@@ -1439,7 +1440,8 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
   const outsideFloats = [];
   for (const el of p.querySelectorAll("*")) {
     if (el === source || source.contains(el)) continue;
-    if (view.getComputedStyle(el).float !== "none") outsideFloats.push(el);
+    const elStyle = view.getComputedStyle(el);
+    if (elStyle.float !== "none" && elStyle.display !== "none") outsideFloats.push(el);
   }
   if (outsideFloats.length > 0) return "multiple floated elements";
   if (fragmentCount > 1) return "fragmented paragraph with leading floated element";
@@ -1757,22 +1759,12 @@ function holdsSizingImage(el) {
   return false;
 }
 function readAtomicBox(el, elStyle, paragraph, scale) {
-  if (elStyle.display === "none") {
-    return {
-      source: el,
-      widthPx: 0,
-      paragraph,
-      inFlow: false,
-      fonts: [],
-      rendered: null,
-      style: []
-    };
-  }
-  const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
+  const hidden = elStyle.display === "none";
+  const outOfFlow = hidden || elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
-  if (elStyle.float !== "none") return "floated element is not a leading direct child";
+  if (!hidden && elStyle.float !== "none") return "floated element is not a leading direct child";
   if (el.shadowRoot !== null) return `atomic <${name}> hosts a shadow root`;
   if (el.querySelector(UNCLONEABLE) !== null) {
     return `atomic <${name}> contains content a clone would not reproduce`;

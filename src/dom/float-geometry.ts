@@ -750,7 +750,9 @@ export function leadingElementFloatOf(
     }
     if (child.nodeType === Node.ELEMENT_NODE) {
       const el = child as Element;
-      if (view.getComputedStyle(el).float !== "none") source = el;
+      const childStyle = view.getComputedStyle(el);
+      // A float that is not displayed takes no room to set beside.
+      if (childStyle.float !== "none" && childStyle.display !== "none") source = el;
     }
     break;
   }
@@ -760,7 +762,8 @@ export function leadingElementFloatOf(
   const outsideFloats: Element[] = [];
   for (const el of p.querySelectorAll("*")) {
     if (el === source || source.contains(el)) continue;
-    if (view.getComputedStyle(el).float !== "none") outsideFloats.push(el);
+    const elStyle = view.getComputedStyle(el);
+    if (elStyle.float !== "none" && elStyle.display !== "none") outsideFloats.push(el);
   }
   if (outsideFloats.length > 0) return "multiple floated elements";
   if (fragmentCount > 1) return "fragmented paragraph with leading floated element";
