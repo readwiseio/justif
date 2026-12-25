@@ -340,6 +340,9 @@ interface JustifyController {
      * so an edit made any other way is not seen, on an enhanced paragraph or on
      * one in native one-line layout.
      *
+     * An edit that leaves the text as it was, such as a highlight, leaves each
+     * line where it was when the lines still fit.
+     *
      * `edit` is synchronous and nothing paints while it runs, so the reader never
      * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
      * computed styles and selectors work as on a page justif never touched,

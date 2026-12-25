@@ -83,6 +83,20 @@ describe("kept line ends", () => {
     // the hyphenation point is gone: the word is one box
     const after = para([box("one"), glue(), box("two"), glue(), box("hyphen"), glue(), box("end")]);
     expect(keptBreakpoints(after, ends)).toBeNull();
+    // a space a nowrap element forbids breaking at
+    const nowrap = para([
+      box("one"),
+      glue(),
+      box("two"),
+      penalty(10000),
+      glue(),
+      box("hy"),
+      penalty(50, 4),
+      box("phen"),
+      glue(),
+      box("end"),
+    ]);
+    expect(keptBreakpoints(nowrap, ends)).toBeNull();
     // and a hyphenated end does not become a plain break
     const spaced = para([
       box("one"),
