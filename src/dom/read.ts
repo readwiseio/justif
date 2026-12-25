@@ -804,6 +804,9 @@ export function holdsSizingImage(el: Element): boolean {
  * fixed) contributes no advance at all, so it becomes a zero-width box that
  * exists only to carry its DOM: that is what keeps KaTeX's visually hidden
  * MathML, the accessible half of a rendered formula, in the enhanced output.
+ * An element with `display: none` is carried the same way: a publisher's
+ * hidden page number or a host's hidden control stays in the output, where a
+ * later style change can show it.
  *
  * Returns null when the element is ordinary inline content (the caller
  * descends into it as before), or a bail string when it is atomic in shape
@@ -815,6 +818,20 @@ function readAtomicBox(
   paragraph: HTMLElement,
   scale: number,
 ): AtomicBox | string | null {
+  // An element that is not displayed has no box at all; like an out-of-flow
+  // one it rides along as a zero-width box that only carries its DOM. Float
+  // and transform say nothing about it, so it is settled before they are read.
+  if (elStyle.display === "none") {
+    return {
+      source: el,
+      widthPx: 0,
+      paragraph,
+      inFlow: false,
+      fonts: [],
+      rendered: null,
+      style: [],
+    };
+  }
   const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic =
     !outOfFlow &&
