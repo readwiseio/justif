@@ -35,6 +35,7 @@ declare global {
         side?: "start" | "end",
       ) => { node: Node; offset: number } | null;
       isLayoutElement: (el: Element) => boolean;
+      renderedLines: (paragraph: Element) => HTMLElement[][] | null;
       hyphenateEnUS: (w: string) => string[];
       /** The hanging-punctuation protrusion table object. */
       hangingPunctuation: Readonly<Record<string, unknown>>;
