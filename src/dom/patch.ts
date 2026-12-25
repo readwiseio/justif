@@ -192,6 +192,8 @@ export function createPatchPass(host: PatchHost) {
             ...result,
             breakpoints: keptPoints,
             overfull: keptPoints.map(() => false),
+            // the last line as it was set too: stretched to the floor it was, or left as it fell
+            endingMinWidth: kept!.endingMinWidth ?? result.endingMinWidth,
           };
           const linesAsBefore = layOut(asBefore);
           if (
@@ -205,6 +207,7 @@ export function createPatchPass(host: PatchHost) {
           breakpoints: result.breakpoints,
           hyphenated: lines.map((line) => line.hyphenated),
           ratios: lines.map((line) => line.ratio),
+          endingMinWidth: result.endingMinWidth,
         });
         rendered.push(
           ...buildRenderSegments(

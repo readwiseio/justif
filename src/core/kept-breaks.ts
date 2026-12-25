@@ -27,6 +27,8 @@ export interface LineEnd {
 export interface LineEnds {
   readonly text: string;
   readonly ends: readonly LineEnd[];
+  /** The ending threshold the part's last line was set under. */
+  readonly endingMinWidth?: number;
 }
 
 /** A box's text as a reader counts it: a host's markup may bring word joiners
@@ -34,7 +36,9 @@ export interface LineEnds {
 const textOf = (it: Item): string =>
   it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
 const isText = (it: Item): boolean => textOf(it).length > 0;
-const isObject = (it: Item): boolean => it.type === ItemType.Box && !isText(it);
+/** An inline object: a box that draws no text. A box of joiners alone, such as
+ * a host's handle, is neither text nor an object, and no gap counts it. */
+const isObject = (it: Item): boolean => it.type === ItemType.Box && it.text.length === 0;
 
 /** A part's breaks as a patch leaves them: cheap to keep, and enough to say
  * where its lines ended if an edit asks. */
@@ -42,6 +46,7 @@ export interface PartBreaks {
   readonly breakpoints: readonly number[];
   readonly hyphenated: readonly boolean[];
   readonly ratios: readonly number[];
+  readonly endingMinWidth?: number;
 }
 
 /** The line ends of a part broken at `breaks`. */
@@ -73,7 +78,7 @@ export function lineEndsOf(para: ParagraphItems, breaks: PartBreaks): LineEnds {
       objects = 0;
     } else if (isObject(it)) objects++;
   }
-  return { text, ends };
+  return { text, ends, endingMinWidth: breaks.endingMinWidth };
 }
 
 /** A place the gap after some text may break at, and the objects ahead of it there. */
@@ -144,7 +149,7 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
       if (it.penalty < INF_PENALTY) {
         candidates.push({ at: i, space: false, hyphen: it.width > 0, objectsBefore: objects });
       }
-    } else if (items[i - 1]?.type === ItemType.Box) {
+    } else if (it.type === ItemType.Glue && items[i - 1]?.type === ItemType.Box) {
       candidates.push({ at: i, space: true, hyphen: false, objectsBefore: objects });
     }
   }

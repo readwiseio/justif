@@ -464,3 +464,88 @@ test("lines an edit kept are chosen again when the layout options change", async
   });
   expect(result).toBe(0);
 });
+
+test("one of two highlights that meet at a line's end is taken away, and the lines stay", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face. Close by the king's castle lay a great dark " +
+      "forest, and under an old lime-tree in the forest was a well.";
+    const widths = Array.from({ length: 100 }, (_, at) => 240 + at * 4);
+    host.innerHTML = widths.map((width) => `<p style="width:${width}px">${prose}</p>`).join("");
+    const paragraphs = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(paragraphs, { hyphenate: j.hyphenateEnUS });
+    await j.controller.ready;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const rowsOf = (p: Element): string[] => {
+      const rows = new Map<number, string>();
+      const top = p.getBoundingClientRect().top;
+      for (const segment of p.querySelectorAll(".justif-seg")) {
+        const box = segment.getBoundingClientRect();
+        const row = Math.round(((box.top + box.bottom) / 2 - top) / 8);
+        rows.set(row, (rows.get(row) ?? "") + segment.textContent!.replace(/⁠/g, ""));
+      }
+      return [...rows.values()].map((row) => row.replace(/\s+/g, " ").trim());
+    };
+    // a highlight as a host writes it: its words between two handles, each a joiner in an element
+    const highlight = (text: Text, start: number, end: number, narrow: boolean): HTMLElement => {
+      const passage = text.splitText(start);
+      passage.splitText(end - start);
+      const mark = document.createElement("span");
+      if (narrow) mark.style.letterSpacing = "-0.2px";
+      passage.replaceWith(mark);
+      const handles = [0, 1].map(() => {
+        const handle = document.createElement("span");
+        handle.append("⁠");
+        return handle;
+      });
+      mark.append(handles[0]!, passage, handles[1]!);
+      return mark;
+    };
+    // the first ends on the last word of the third line, the second starts on the first of the fourth
+    const plans = paragraphs.map((p) => {
+      const rows = rowsOf(p);
+      return {
+        fourthAt: rows.slice(0, 3).join(" ").length + 1,
+        lastWord: rows[2]!.split(" ").at(-1)!,
+        usable: !rows[2]!.endsWith("-") && rows.length > 4,
+      };
+    });
+    const firsts: HTMLElement[] = [];
+    j.controller.editContent(paragraphs, () => {
+      paragraphs.forEach((p, at) => {
+        const { fourthAt, lastWord } = plans[at]!;
+        const text = p.firstChild as Text;
+        // the later one first, so that the offsets of the earlier still hold
+        highlight(text, fourthAt, fourthAt + 30, true);
+        firsts.push(highlight(text, fourthAt - 1 - lastWord.length, fourthAt - 1, false));
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const withBoth = paragraphs.map((p) => rowsOf(p).join(" / "));
+    j.controller.editContent(paragraphs, () => {
+      for (const first of firsts) {
+        const p = first.parentElement!;
+        first.replaceWith(first.textContent!.replace(/⁠/g, ""));
+        p.normalize();
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const considered = paragraphs.filter(
+      (p, at) => plans[at]!.usable && p.hasAttribute("data-justif"),
+    );
+    return {
+      considered: considered.length,
+      moved: considered.filter((p) => rowsOf(p).join(" / ") !== withBoth[paragraphs.indexOf(p)])
+        .length,
+    };
+  });
+  expect(result.considered).toBeGreaterThan(60);
+  expect(result.moved).toBe(0);
+});
