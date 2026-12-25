@@ -112,6 +112,15 @@ describe("kept line ends", () => {
     expect(keptBreakpoints(after, ends)).toEqual([4, 6, 10]);
   });
 
+  it("keeps an icon on the line of a word that ends it at a dash", () => {
+    // word— | next: the line ends after the dash, at a break that is no space
+    const dashed = para([box("word\u2014"), penalty(50), box("next")]);
+    const end = lineEndsOf(dashed, { breakpoints: [1, 3] } as never, lines(false, false));
+    // an icon now stands against the dash, with a junction either side of it
+    const after = para([box("word\u2014"), penalty(500), box(""), penalty(500), box("next")]);
+    expect(keptBreakpoints(after, end)).toEqual([3, 5]);
+  });
+
   it("finds none when the text is another", () => {
     const after = para([
       box("one"),

@@ -4881,14 +4881,13 @@ function lineEndsOf(para, result, lines) {
   };
 }
 function chosen(candidates, objects, end) {
-  const spaces = candidates.filter(candidate => candidate.space);
   if (objects === end.objectsBefore + end.objectsAfter) {
     const there = candidates.filter(candidate => candidate.objectsBefore === end.objectsBefore);
     return (there.find(candidate => candidate.space === end.space) ?? there[0])?.at ?? -1;
   }
-  if (!end.space) return candidates.find(candidate => !candidate.space)?.at ?? -1;
-  if (end.objectsAfter === 0) return spaces[spaces.length - 1]?.at ?? -1;
-  if (end.objectsBefore === 0) return spaces[0]?.at ?? -1;
+  const kind = candidates.filter(candidate => candidate.space === end.space);
+  if (end.objectsAfter === 0) return kind[kind.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return kind[0]?.at ?? -1;
   return -1;
 }
 function keptBreakpoints(para, kept) {
@@ -6728,6 +6727,7 @@ function justify(targets, options) {
       rebuildMetrics(state);
       if (typeof width === "number") state.width = width;
       state.lastPatch = "";
+      if (fonts !== "stale") state.keptLineEnds = null;
       const outcome = safePatch(p);
       if (outcome.pending !== null) batch.push({
         p,

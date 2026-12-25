@@ -425,3 +425,42 @@ test("an edit leaves each inline object on its line, and a refresh after it leav
   expect(result.afterAHighlight).toBeLessThanOrEqual(2);
   expect(result.afterARefresh).toBe(result.afterAHighlight);
 });
+
+test("lines an edit kept are chosen again when the layout options change", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face.";
+    const widths = Array.from({ length: 40 }, (_, at) => 240 + at * 9);
+    // two copies at each width: one is edited, the other never is
+    host.innerHTML = ["edited", "plain"]
+      .flatMap((name) =>
+        widths.map((width) => `<p class="${name}" style="width:${width}px">${prose}</p>`),
+      )
+      .join("");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(Array.from(host.querySelectorAll("p")), {
+      hyphenate: j.hyphenateEnUS,
+    });
+    await j.controller.ready;
+    const edited = Array.from(host.querySelectorAll("p.edited"));
+    const plain = Array.from(host.querySelectorAll("p.plain"));
+    j.controller.editContent(edited, () => {});
+    j.controller.applyLayoutOptions({ spacing: { stretch: 0.25 } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const linesOf = (p: Element): string => {
+      const rows = new Map<number, string>();
+      const top = p.getBoundingClientRect().top;
+      for (const segment of p.querySelectorAll(".justif-seg")) {
+        const row = Math.round((segment.getBoundingClientRect().top - top) / 4);
+        rows.set(row, (rows.get(row) ?? "") + segment.textContent);
+      }
+      return [...rows.values()].join(" / ");
+    };
+    return edited.filter((p, at) => linesOf(p) !== linesOf(plain[at]!)).length;
+  });
+  expect(result).toBe(0);
+});

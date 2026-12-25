@@ -80,18 +80,17 @@ interface Candidate {
  * Which of a gap's breaks is the kept end. With the objects the gap had, it
  * is the one with as many ahead of it, of the kind it was if there is one.
  * With others (the edit put an object there, or took one away) it is the
- * space that keeps what stood on the line's side of the break there: the
+ * break of its kind that keeps what stood on the line's side of it: the
  * last when nothing followed the break, the first when nothing preceded it.
  */
 function chosen(candidates: readonly Candidate[], objects: number, end: LineEnd): number {
-  const spaces = candidates.filter((candidate) => candidate.space);
   if (objects === end.objectsBefore + end.objectsAfter) {
     const there = candidates.filter((candidate) => candidate.objectsBefore === end.objectsBefore);
     return (there.find((candidate) => candidate.space === end.space) ?? there[0])?.at ?? -1;
   }
-  if (!end.space) return candidates.find((candidate) => !candidate.space)?.at ?? -1;
-  if (end.objectsAfter === 0) return spaces[spaces.length - 1]?.at ?? -1;
-  if (end.objectsBefore === 0) return spaces[0]?.at ?? -1;
+  const kind = candidates.filter((candidate) => candidate.space === end.space);
+  if (end.objectsAfter === 0) return kind[kind.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return kind[0]?.at ?? -1;
   return -1;
 }
 

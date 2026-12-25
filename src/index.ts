@@ -121,7 +121,7 @@ export interface JustifyController {
    *
    * An edit that leaves the text as it was, such as a highlight, leaves each
    * line where it was when the lines still fit and are no looser than a line
-   * may be. An element that begins or ends inside a word hyphenated at a line's
+   * may be, until the paragraph's width, a font or the layout options change. An element that begins or ends inside a word hyphenated at a line's
    * end is the exception: that word can no longer be hyphenated, and the
    * lines are chosen again.
    *
@@ -467,6 +467,10 @@ export function justify(
       rebuildMetrics(state);
       if (typeof width === "number") state.width = width;
       state.lastPatch = "";
+      // A font that landed or options that changed re-lay every paragraph:
+      // lines an edit kept would be the one thing left as it was. A plain
+      // refresh() keeps them, like a patch at the same width.
+      if (fonts !== "stale") state.keptLineEnds = null;
       const outcome = safePatch(p);
       if (outcome.pending !== null) batch.push({ p, pending: outcome.pending });
       if (outcome.changed) changed.add(p);
