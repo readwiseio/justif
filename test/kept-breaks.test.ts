@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { areKeptLinesGood, keptBreakpoints, lineEndsOf } from "../src/core/kept-breaks.js";
 import { ItemType, type Item, type ParagraphItems } from "../src/core/types.js";
 
+/** An inline object: no text, 16px on the line. */
+const object = (): Item => ({ type: ItemType.Box, text: "", width: 16, run: 0 }) as Item;
 const box = (text: string): Item =>
   ({ type: ItemType.Box, text, width: text.length * 5, run: 0 }) as Item;
 const glue = (): Item =>
@@ -49,7 +51,7 @@ describe("kept line ends", () => {
 
   it("keeps an end on its own side of an object with a space each side", () => {
     // one two | [img] three: the line ends before the picture; and one two [img] | three: after it
-    const items = [box("one"), glue(), box("two"), glue(), box(""), glue(), box("three")];
+    const items = [box("one"), glue(), box("two"), glue(), object(), glue(), box("three")];
     for (const breakAt of [3, 5]) {
       const side = ends(para(items), [breakAt, 7], false, false);
       expect(keptBreakpoints(para(items), side)).toEqual([breakAt, 7]);
@@ -63,7 +65,7 @@ describe("kept line ends", () => {
       glue(),
       box("t"),
       box("wo"),
-      box(""),
+      object(),
       glue(),
       box("hy"),
       penalty(50, 4),
@@ -81,7 +83,7 @@ describe("kept line ends", () => {
       glue(),
       box("two"),
       penalty(500),
-      box(""),
+      object(),
       glue(),
       box("hy"),
       penalty(50, 4),
@@ -114,7 +116,7 @@ describe("kept line ends", () => {
     const dashed = para([box("word\u2014"), penalty(50), box("next")]);
     const end = ends(dashed, [1, 3], false, false);
     // an icon now stands against the dash, with a junction either side of it
-    const after = para([box("word\u2014"), penalty(500), box(""), penalty(500), box("next")]);
+    const after = para([box("word\u2014"), penalty(500), object(), penalty(500), box("next")]);
     expect(keptBreakpoints(after, end)).toEqual([3, 5]);
   });
 
@@ -125,7 +127,7 @@ describe("kept line ends", () => {
       glue(),
       box("two"),
       glue(),
-      box(""),
+      object(),
       glue(),
       box("three"),
       glue(),
@@ -133,7 +135,7 @@ describe("kept line ends", () => {
     ]);
     expect(keptBreakpoints(alone, ends(alone, [3, 5, 9], false, false, false))).toEqual([3, 5, 9]);
     // one two | [img]: a picture that wraps onto the last line by itself
-    const trailing = para([box("one"), glue(), box("two"), glue(), box("")]);
+    const trailing = para([box("one"), glue(), box("two"), glue(), object()]);
     expect(keptBreakpoints(trailing, ends(trailing, [3, 5], false, false))).toEqual([3, 5]);
   });
 
@@ -146,6 +148,14 @@ describe("kept line ends", () => {
     expect(keptBreakpoints(one, end)).toEqual([1, 4]);
     const none = para([box("fox"), glue(), box("jumps")]);
     expect(keptBreakpoints(none, end)).toEqual([1, 3]);
+  });
+
+  it("does not count an object with no width, such as a handle's positioned element", () => {
+    const handle = (): Item[] => [box("\u2060"), { ...object(), width: 0 } as Item, box("\u2060")];
+    const both = para([box("fox"), ...handle(), glue(), ...handle(), box("jumps")]);
+    const end = ends(both, [4, 9], false, false);
+    const one = para([box("fox"), glue(), ...handle(), box("jumps")]);
+    expect(keptBreakpoints(one, end)).toEqual([1, 6]);
   });
 
   it("finds none when the text is another", () => {

@@ -838,7 +838,7 @@ function measure(spec) {
 // src/core/kept-breaks.ts
 var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
 var isText = it => textOf(it).length > 0;
-var isObject = it => it.type === ItemType.Box && it.text.length === 0;
+var isObject = it => it.type === ItemType.Box && it.text.length === 0 && it.width > 0;
 function lineEndsOf(para, breaks) {
   const items = para.items;
   const ends = [];

@@ -36,9 +36,12 @@ export interface LineEnds {
 const textOf = (it: Item): string =>
   it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
 const isText = (it: Item): boolean => textOf(it).length > 0;
-/** An inline object: a box that draws no text. A box of joiners alone, such as
- * a host's handle, is neither text nor an object, and no gap counts it. */
-const isObject = (it: Item): boolean => it.type === ItemType.Box && it.text.length === 0;
+/** An inline object: a box that draws no text and takes room on the line. A
+ * box of joiners alone and an object with no width (one out of flow, or not
+ * displayed) are neither text nor an object, and no gap counts them: a host's
+ * handle is both, a joiner around an absolutely positioned element. */
+const isObject = (it: Item): boolean =>
+  it.type === ItemType.Box && it.text.length === 0 && it.width > 0;
 
 /** A part's breaks as a patch leaves them: cheap to keep, and enough to say
  * where its lines ended if an edit asks. */

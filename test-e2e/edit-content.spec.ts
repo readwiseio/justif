@@ -500,9 +500,13 @@ test("one of two highlights that meet at a line's end is taken away, and the lin
       const mark = document.createElement("span");
       if (narrow) mark.style.letterSpacing = "-0.2px";
       passage.replaceWith(mark);
+      // the Readwise frame's handle: a joiner each side of an absolutely positioned element
       const handles = [0, 1].map(() => {
         const handle = document.createElement("span");
-        handle.append("⁠");
+        handle.style.position = "relative";
+        const inner = document.createElement("span");
+        inner.style.cssText = "position:absolute;width:20px;height:20px";
+        handle.append("\u2060", inner, "\u2060");
         return handle;
       });
       mark.append(handles[0]!, passage, handles[1]!);
