@@ -222,6 +222,28 @@ test("a range over a marker that opens with zero-width no-break spaces stays ins
   });
 });
 
+test("a start before a word that opens with a zero-width space stays after the space", async ({
+  page,
+}) => {
+  const offset = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const p = document.getElementById("p1")!;
+    const link = document.createElement("a");
+    link.textContent = "\u200bNeural networks";
+    const text = p.firstChild as Text;
+    p.insertBefore(link, text.splitText(text.data.indexOf(" there") + 1));
+    p.insertBefore(document.createTextNode(" "), link.nextSibling);
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const own = j.authorContent(p)!.querySelector("a")!.firstChild as Text;
+    const onTheLines = j.renderedPoint({ node: own, offset: 1 }, "start")!;
+    const back = j.authorPoint(onTheLines, "start")!;
+    return back.node === own ? back.offset : -1;
+  });
+  expect(offset).toBe(1);
+});
+
 test("authorFragment takes justif's own styling off a one-line paragraph too", async ({ page }) => {
   const html = await page.evaluate(async () => {
     const j = window.__justif;
