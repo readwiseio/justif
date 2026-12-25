@@ -342,7 +342,7 @@ interface JustifyController {
      *
      * An edit that leaves the text as it was, such as a highlight, leaves each
      * line where it was when the lines still fit and are no looser than a line
-     * may be. An element that begins or ends inside a word hyphenated at a line's
+     * may be, until the paragraph's width, a font or the layout options change. An element that begins or ends inside a word hyphenated at a line's
      * end is the exception: that word can no longer be hyphenated, and the
      * lines are chosen again.
      *
