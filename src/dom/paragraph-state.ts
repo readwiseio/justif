@@ -35,7 +35,8 @@ export interface MaskedDeclaration {
    * paragraphs where the reads alone cost 0.3ms.
    */
   inKey: boolean;
-  /** The value justif wrote, so a later author write can be recognized: if the
+  /** The value justif wrote, as the engine stored it (the written text where
+   * it reads back empty), so a later author write can be recognized: if the
    * property no longer holds this, the author has taken it back and there is
    * nothing left to lift. */
   ours: string;
