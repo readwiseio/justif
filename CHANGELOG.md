@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `authorContent()`, `authorParagraph()`, `authorPoint()`, `renderedPoint()` and
+  `isLayoutElement()`: a host that addresses content by the author's nodes can
+  reach them while a paragraph is enhanced, and carry a point between them and
+  the rendered lines. `authorFragment(range)` copies what a range on the
+  page holds as the author wrote it.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

@@ -22,6 +22,18 @@ declare global {
     __justif: {
       justify: (t: Iterable<Element> | Element, o?: object) => TestController;
       unjustify: (t: Iterable<Element>) => void;
+      authorContent: (paragraph: Element) => DocumentFragment | null;
+      authorFragment: (range: Range) => DocumentFragment;
+      authorParagraph: (node: Node) => HTMLElement | null;
+      authorPoint: (
+        point: { node: Node; offset: number },
+        side?: "start" | "end",
+      ) => { node: Node; offset: number } | null;
+      renderedPoint: (
+        point: { node: Node; offset: number },
+        side?: "start" | "end",
+      ) => { node: Node; offset: number } | null;
+      isLayoutElement: (el: Element) => boolean;
       hyphenateEnUS: (w: string) => string[];
       /** The hanging-punctuation protrusion table object. */
       hangingPunctuation: Readonly<Record<string, unknown>>;

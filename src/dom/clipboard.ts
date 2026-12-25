@@ -170,15 +170,29 @@ function removeGeneratedMetadata(fragment: DocumentFragment): void {
   }
 }
 
-/** Rendering elements that hold no author content: carriers whose only glyph
- * is generated content, and the aria-hidden soft-break marker. */
-const SCAFFOLD_EMPTY =
-  ".justif-hyphen,.justif-break,.justif-soft-break,.justif-generated-outer-weld";
+/** Classes of rendering elements that hold no author content: carriers whose
+ * only glyph is generated content, and the aria-hidden soft-break marker. */
+export const SCAFFOLD_EMPTY_CLASSES = [
+  "justif-hyphen",
+  "justif-break",
+  "justif-soft-break",
+  "justif-generated-outer-weld",
+] as const;
 
-/** Rendering wrappers around author content; a copy keeps only their
- * children. */
-const SCAFFOLD_WRAPPERS =
-  ".justif-seg,.justif-hanging-end,.justif-joint,.justif-float-source,.justif-float-fragment";
+/** Classes of rendering wrappers around author content; a copy keeps only
+ * their children. */
+export const SCAFFOLD_WRAPPER_CLASSES = [
+  "justif-seg",
+  "justif-hanging-end",
+  "justif-joint",
+  "justif-float-source",
+  "justif-float-fragment",
+] as const;
+
+const selectorOf = (classes: readonly string[]): string =>
+  classes.map((name) => `.${name}`).join(",");
+const SCAFFOLD_EMPTY = selectorOf(SCAFFOLD_EMPTY_CLASSES);
+const SCAFFOLD_WRAPPERS = selectorOf(SCAFFOLD_WRAPPER_CLASSES);
 
 function removeScaffolding(fragment: DocumentFragment): void {
   for (const el of fragment.querySelectorAll(SCAFFOLD_EMPTY)) el.remove();
@@ -194,7 +208,7 @@ function removeScaffolding(fragment: DocumentFragment): void {
  * order, so the two sequences line up. Null if they do not, and the caller
  * falls back to cleaning up by class name alone.
  */
-function pairClones(range: Range, fragment: DocumentFragment): Map<Element, Element> | null {
+export function pairClones(range: Range, fragment: DocumentFragment): Map<Element, Element> | null {
   const copies = fragment.querySelectorAll("*");
   const pairs = new Map<Element, Element>();
   const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_ELEMENT, {
@@ -233,7 +247,7 @@ function restoreCloneAttributes(copy: Element, source: Element): void {
  * declaration it wrote over the author's. A declaration that no longer holds
  * the enhancement's value is the author's, written since, and stays.
  */
-function restoreParagraphAttributes(copy: Element, live: HTMLElement): void {
+export function restoreParagraphAttributes(copy: Element, live: HTMLElement): void {
   copy.removeAttribute("data-justif");
   copy.removeAttribute("data-justif-dropcap");
   copy.removeAttribute("data-justif-keep-before");
@@ -262,7 +276,7 @@ function managedAncestor(node: Node | null, managed: ReadonlySet<Node>): Node | 
 }
 
 /** `range` narrowed to the contents of `el`, which it intersects. */
-function clampTo(range: Range, el: Element): Range {
+export function clampTo(range: Range, el: Element): Range {
   const piece = document.createRange();
   piece.selectNodeContents(el);
   if (range.compareBoundaryPoints(Range.START_TO_START, piece) > 0) {

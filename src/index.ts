@@ -48,6 +48,16 @@ import {
 } from "./options.js";
 
 export { kinsokuNotAtLineEnd, kinsokuNotAtLineStart } from "./core/cjk.js";
+export { authorFragment } from "./dom/author-fragment.js";
+export {
+  authorContent,
+  authorParagraph,
+  authorPoint,
+  type DomPoint,
+  isLayoutElement,
+  type PointSide,
+  renderedPoint,
+} from "./dom/author-points.js";
 export type { ExpansionOptions, Line, ProtrusionTable, TrackingOptions } from "./core/types.js";
 export {
   composeProtrusion,
