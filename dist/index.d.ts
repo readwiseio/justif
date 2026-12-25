@@ -1,5 +1,5 @@
-import { H as HangingPunctuationMode, g as Hyphenate, l as ProtrusionTable, E as ExpansionOptions, T as TrackingOptions } from './protrusion-fonts-VktqYSp2.js';
-export { d as Line, o as composeProtrusion, r as fontProtrusion, t as hangingCharacters, u as hangingPunctuation, v as kinsokuNotAtLineEnd, w as kinsokuNotAtLineStart, x as latinProtrusion } from './protrusion-fonts-VktqYSp2.js';
+import { H as HangingPunctuationMode, g as Hyphenate, l as ProtrusionTable, E as ExpansionOptions, T as TrackingOptions } from './protrusion-fonts-D0I5swXn.js';
+export { d as Line, o as composeProtrusion, r as fontProtrusion, t as hangingCharacters, u as hangingPunctuation, x as kinsokuNotAtLineEnd, y as kinsokuNotAtLineStart, z as latinProtrusion } from './protrusion-fonts-D0I5swXn.js';
 
 /**
  * The public option surface, and what it resolves to.
@@ -173,7 +173,7 @@ interface JustifyOptions {
     /**
      * Clean library-introduced characters out of copied text (default true).
      * Wrap determinism renders mid-line run-boundary spaces as NBSP and rare
-     * dash junctions carry a U+2060 word joiner — plumbing that shouldn't
+     * breakable junctions carry a U+2060 word joiner — plumbing that shouldn't
      * survive into the clipboard. Word joiners are always removed; NBSPs are
      * normalized back to spaces only when the selection's paragraphs
      * contained no author NBSPs (author intent like `Fig.&nbsp;7` wins over
@@ -281,6 +281,63 @@ declare const layoutDefaults: Readonly<{
 }>;
 
 /**
+ * What a range on the page holds, as the author wrote it.
+ *
+ * A selection over enhanced paragraphs covers justif's lines: the author's
+ * whitespace has collapsed, soft hyphens are gone, and the markup is line
+ * segments. A host that saves what the reader selected, as a highlight's text
+ * and HTML, wants the author's own. This gives it a copy of the range's
+ * contents in which every enhanced paragraph shows its own nodes.
+ */
+/**
+ * A copy of `range`'s contents with the author's nodes in place of justif's
+ * lines. Outside enhanced paragraphs it is `range.cloneContents()`.
+ */
+declare function authorFragment(range: Range): DocumentFragment;
+
+/**
+ * Where a point in an enhanced paragraph sits in the author's own nodes, and
+ * back.
+ *
+ * An enhanced paragraph shows justif's lines. The nodes the author wrote are
+ * parked in a fragment until the paragraph is restored, and they are the ones
+ * a host addresses content by: a saved reading position, a link target, a
+ * highlight. So a host reads the parked nodes, and asks here for the rendered
+ * point when it needs geometry, or for the author's point when it has a tap
+ * or a selection on the lines. The parked nodes are read-only while the
+ * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
+ *
+ * Both trees hold the same characters and the same objects (an image, an
+ * inline SVG) in the same order. They differ only in what layout owns: how
+ * whitespace collapsed, where a soft hyphen or a zero-width space sits, the
+ * word joiners and joints the lines add. A point is therefore carried across
+ * by the count of the shared marks before it. Nothing is recorded per layout;
+ * a lookup walks one paragraph's content.
+ */
+interface DomPoint {
+    node: Node;
+    offset: number;
+}
+/** The author's own nodes of an enhanced paragraph, or null while the
+ * paragraph renders them itself. */
+declare function authorContent(paragraph: Element): DocumentFragment | null;
+/** The enhanced paragraph whose parked author nodes hold `node`. */
+declare function authorParagraph(node: Node): HTMLElement | null;
+/** Which neighbour a point between two touching marks stays with when the
+ * other tree parts them, as a line break parts a hyphenated word: the one
+ * after it, as the start of a range does, or the one before it, as an end. */
+type PointSide = "start" | "end";
+/** The point in the author's nodes that a point on an enhanced paragraph's
+ * lines renders; null when `point` is on no such lines. */
+declare function authorPoint(point: DomPoint, side?: PointSide): DomPoint | null;
+/** The point on the lines that renders a point in an enhanced paragraph's
+ * parked author nodes; null when `point` is in no such nodes. */
+declare function renderedPoint(point: DomPoint, side?: PointSide): DomPoint | null;
+/** Whether justif made this element for layout: a line segment, a joint, a
+ * hyphen. */
+declare function isLayoutElement(el: Element): boolean;
+
+/**
  * The lines a set paragraph is on the page with, top to bottom: for each, its
  * elements in order (line segments, and the hyphen that ends a hyphenated
  * line). A blank line a hard break leaves is not listed. Null for a paragraph
@@ -339,9 +396,32 @@ interface JustifyController {
      * A re-read paragraph is restored to its author DOM and enhanced again, so a
      * selection, caret or focus inside one does not survive. (`refresh()` and a
      * resize re-render in place, and put focus and a single-range selection back.)
-     * Text `content` changes are still out of scope: what gets re-read is the CSS.
+     * What gets re-read is the CSS: a change to the content goes through `editContent()`.
      */
     rescan(targets?: Iterable<Element>): readonly HTMLElement[];
+    /**
+     * Change the content of managed paragraphs: `edit` runs with every target
+     * showing its author DOM in the page, and the targets' lines are then set
+     * again from what it left. This is how a host wraps a passage in a highlight
+     * or puts an icon beside it. The controller reads a paragraph's content once,
+     * so an edit made any other way is not seen, on an enhanced paragraph or on
+     * one in native one-line layout.
+     *
+     * `edit` is synchronous and nothing paints while it runs, so the reader never
+     * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
+     * computed styles and selectors work as on a page justif never touched,
+     * except that each carries the `justif-no-transition` class until the call
+     * ends. It must not call back into this controller. If it throws, the targets are set
+     * again from whatever it had done, and the error is thrown on.
+     *
+     * Every target is restored, scanned and enhanced again, `rescan()`'s way and
+     * at the same cost per paragraph. As with `rescan()`, a selection, caret or
+     * focus inside a target does not survive, a declined target is tried again
+     * (so `onSkip` may report it again), and `onRelayout` fires inside the call
+     * for targets whose rendering changed. Targets this controller does not
+     * manage, or that `unjustify()` released, are left out; `edit` still runs.
+     */
+    editContent(targets: Iterable<Element>, edit: () => void): void;
     /**
      * Replace this controller's layout settings and re-lay out its paragraphs,
      * reusing the existing scan. Cheaper than `destroy()` + `justify()`, and it
@@ -386,4 +466,4 @@ declare function justify(targets: Element | Iterable<Element>, options?: Justify
 /** Restore paragraphs enhanced by any controller to their original DOM. */
 declare function unjustify(targets: Element | Iterable<Element>): void;
 
-export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, renderedLines, unjustify };
+export { type DomPoint, ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, type PointSide, ProtrusionTable, TrackingOptions, authorContent, authorFragment, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedLines, renderedPoint, unjustify };
