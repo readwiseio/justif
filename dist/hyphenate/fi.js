@@ -9,5 +9,4 @@ var hyphenateFi = createHyphenator({
   leftmin: 2,
   rightmin: 2
 });
-
 export { hyphenateFi };

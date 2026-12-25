@@ -9,5 +9,4 @@ var hyphenatePt = createHyphenator({
   leftmin: 2,
   rightmin: 3
 });
-
 export { hyphenatePt };
