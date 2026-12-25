@@ -350,6 +350,7 @@ export function layoutLines(
       overfull,
       overflowPx,
       width: W,
+      unhungWidth: L + leftHang + rightHang,
     });
   }
 

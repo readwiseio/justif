@@ -181,6 +181,7 @@ export function lineOver(start: number, end: number, overrides: Partial<Line> = 
     overfull: false,
     overflowPx: 0,
     width: 0,
+    unhungWidth: 0,
     ...overrides,
   };
 }
