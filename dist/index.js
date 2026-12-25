@@ -2647,6 +2647,14 @@ function restoreFocus(held, clone) {
   };
   target.focus(options);
 }
+var writtenLines = /* @__PURE__ */new WeakMap();
+function renderedLines(paragraph) {
+  const lines = writtenLines.get(paragraph)?.filter(line => line.length > 0);
+  if (lines === void 0 || lines.length === 0 || !paragraph.contains(lines[0][0].el)) {
+    return null;
+  }
+  return lines.map(line => line.map(entry => entry.el));
+}
 function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines, leadingFloat, previousFloat, generated) {
   if (physicalFitLines === void 0) {
     physicalFitLines = 0;
@@ -2943,6 +2951,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     const clone = _ref18.clone;
     box.rendered = clone;
   }
+  writtenLines.set(p, lineElements);
   return {
     doc,
     paragraph: p,
@@ -6555,5 +6564,5 @@ function unjustify(targets) {
     if (el instanceof HTMLElement) restoreParagraph(el);
   }
 }
-export { justify, layoutDefaults, unjustify };
+export { justify, layoutDefaults, renderedLines, unjustify };
 //# sourceMappingURL=index.js.map

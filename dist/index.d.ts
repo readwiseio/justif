@@ -281,6 +281,39 @@ declare const layoutDefaults: Readonly<{
 }>;
 
 /**
+ * DOM emission via native soft wrap: each line's content is one or more
+ * INLINE `white-space: nowrap` segments carrying that line's word-spacing /
+ * font-stretch, with the real break space (or a zero-width break span at
+ * hyphen points) left between lines. Because the text stays inline:
+ *   - assistive tech reads one continuous paragraph (no block boundaries),
+ *     and hyphenated word fragments rejoin seamlessly;
+ *   - original inline elements (links!) are cloned once and wrap across
+ *     lines whole — one element, one tab stop, one accessible name;
+ *   - find-in-page matches phrases across line breaks;
+ *   - the source space remains in the text layer, while clipboard cleanup
+ *     reconstructs the author text without visual hard breaks.
+ * Mid-line spaces live inside the segments, so line boundaries are the only
+ * soft-wrap opportunities regardless of sub-pixel rounding. Hyphens render
+ * as pseudo-content, invisible to the clipboard and accessibility tree.
+ *
+ * This is the write half only: it installs the segment DOM and reads no
+ * layout at all, which is what lets a whole batch of paragraphs cost one
+ * forced layout instead of one each. Reading the result back and correcting
+ * the model's drift against it is ./line-measure.js, which every written
+ * paragraph is handed to as a `PendingParagraph`.
+ */
+
+/**
+ * The lines a set paragraph is on the page with, top to bottom: for each, its
+ * elements in order (line segments, and the hyphen that ends a hyphenated
+ * line). A blank line a hard break leaves is not listed. Null for a paragraph
+ * that is not set. The lists are read from the last write, with no layout
+ * read: a host that needs each line asks here, and does not infer lines from
+ * boxes, which a subscript or a tall inline misleads.
+ */
+declare function renderedLines(paragraph: Element): HTMLElement[][] | null;
+
+/**
  * justif — text justification for perfectionists.
  *
  * `justify(document.querySelectorAll("p"))` re-lays-out existing paragraphs
@@ -376,4 +409,4 @@ declare function justify(targets: Element | Iterable<Element>, options?: Justify
 /** Restore paragraphs enhanced by any controller to their original DOM. */
 declare function unjustify(targets: Element | Iterable<Element>): void;
 
-export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, unjustify };
+export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, renderedLines, unjustify };

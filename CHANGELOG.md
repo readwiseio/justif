@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `renderedLines(paragraph)` returns the elements of each line a set paragraph
+  is on the page with, so a host does not have to infer lines from boxes.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

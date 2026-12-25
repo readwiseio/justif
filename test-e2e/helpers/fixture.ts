@@ -22,6 +22,7 @@ declare global {
     __justif: {
       justify: (t: Iterable<Element> | Element, o?: object) => TestController;
       unjustify: (t: Iterable<Element>) => void;
+      renderedLines: (paragraph: Element) => HTMLElement[][] | null;
       hyphenateEnUS: (w: string) => string[];
       /** The hanging-punctuation protrusion table object. */
       hangingPunctuation: Readonly<Record<string, unknown>>;
