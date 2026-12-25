@@ -18,6 +18,7 @@
  * a lookup walks one paragraph's content.
  */
 
+import { SCAFFOLD_EMPTY_CLASSES, SCAFFOLD_WRAPPER_CLASSES } from "./clipboard.js";
 import { authorParagraphs, states } from "./paragraph-state.js";
 
 export interface DomPoint {
@@ -211,23 +212,17 @@ export function renderedPoint(point: DomPoint, side: PointSide = "start"): DomPo
   return edgeOf(content, p, beside) ?? pointAt(p, placeOf(content, beside), side);
 }
 
-/** The classes of the spans justif makes for layout. A clone of the author's
- * element keeps the author's classes and gains at most a `justif-generated-*`
- * one for its pseudo-elements. */
-const LAYOUT_CLASSES = new Set([
-  "justif-seg",
-  "justif-joint",
+/** The classes of the spans justif makes for layout: the ones a copy strips
+ * (clipboard.ts), and the modifiers a segment or joint can carry beside its
+ * own. A clone of the author's element keeps the author's classes and gains
+ * at most a `justif-generated-*` one for its pseudo-elements. */
+const LAYOUT_CLASSES: ReadonlySet<string> = new Set([
+  ...SCAFFOLD_EMPTY_CLASSES,
+  ...SCAFFOLD_WRAPPER_CLASSES,
   "justif-joint-void",
-  "justif-break",
-  "justif-soft-break",
-  "justif-hyphen",
-  "justif-hanging-end",
   "justif-weld-end",
-  "justif-float-source",
-  "justif-float-fragment",
   "justif-generated-weld-start",
   "justif-generated-weld-end",
-  "justif-generated-outer-weld",
 ]);
 
 /** Whether justif made this element for layout: a line segment, a joint, a

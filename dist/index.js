@@ -3042,8 +3042,11 @@ function removeGeneratedMetadata(fragment) {
     if (el.style.length === 0) el.removeAttribute("style");
   }
 }
-var SCAFFOLD_EMPTY = ".justif-hyphen,.justif-break,.justif-soft-break,.justif-generated-outer-weld";
-var SCAFFOLD_WRAPPERS = ".justif-seg,.justif-hanging-end,.justif-joint,.justif-float-source,.justif-float-fragment";
+var SCAFFOLD_EMPTY_CLASSES = ["justif-hyphen", "justif-break", "justif-soft-break", "justif-generated-outer-weld"];
+var SCAFFOLD_WRAPPER_CLASSES = ["justif-seg", "justif-hanging-end", "justif-joint", "justif-float-source", "justif-float-fragment"];
+var selectorOf = classes => classes.map(name => `.${name}`).join(",");
+var SCAFFOLD_EMPTY = selectorOf(SCAFFOLD_EMPTY_CLASSES);
+var SCAFFOLD_WRAPPERS = selectorOf(SCAFFOLD_WRAPPER_CLASSES);
 function removeScaffolding(fragment) {
   for (const el of fragment.querySelectorAll(SCAFFOLD_EMPTY)) el.remove();
   for (const el of fragment.querySelectorAll(SCAFFOLD_WRAPPERS)) el.replaceWith(...el.childNodes);
@@ -6334,7 +6337,7 @@ function renderedPoint(point, side) {
   const beside = outOfObject(content, point, side);
   return edgeOf(content, p, beside) ?? pointAt2(p, placeOf(content, beside), side);
 }
-var LAYOUT_CLASSES = /* @__PURE__ */new Set(["justif-seg", "justif-joint", "justif-joint-void", "justif-break", "justif-soft-break", "justif-hyphen", "justif-hanging-end", "justif-weld-end", "justif-float-source", "justif-float-fragment", "justif-generated-weld-start", "justif-generated-weld-end", "justif-generated-outer-weld"]);
+var LAYOUT_CLASSES = /* @__PURE__ */new Set([...SCAFFOLD_EMPTY_CLASSES, ...SCAFFOLD_WRAPPER_CLASSES, "justif-joint-void", "justif-weld-end", "justif-generated-weld-start", "justif-generated-weld-end"]);
 function isLayoutElement(el) {
   if (el.localName !== "span" || el.classList.length === 0) return false;
   for (const name of el.classList) if (!LAYOUT_CLASSES.has(name)) return false;

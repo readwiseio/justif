@@ -170,15 +170,29 @@ function removeGeneratedMetadata(fragment: DocumentFragment): void {
   }
 }
 
-/** Rendering elements that hold no author content: carriers whose only glyph
- * is generated content, and the aria-hidden soft-break marker. */
-const SCAFFOLD_EMPTY =
-  ".justif-hyphen,.justif-break,.justif-soft-break,.justif-generated-outer-weld";
+/** Classes of rendering elements that hold no author content: carriers whose
+ * only glyph is generated content, and the aria-hidden soft-break marker. */
+export const SCAFFOLD_EMPTY_CLASSES = [
+  "justif-hyphen",
+  "justif-break",
+  "justif-soft-break",
+  "justif-generated-outer-weld",
+] as const;
 
-/** Rendering wrappers around author content; a copy keeps only their
- * children. */
-const SCAFFOLD_WRAPPERS =
-  ".justif-seg,.justif-hanging-end,.justif-joint,.justif-float-source,.justif-float-fragment";
+/** Classes of rendering wrappers around author content; a copy keeps only
+ * their children. */
+export const SCAFFOLD_WRAPPER_CLASSES = [
+  "justif-seg",
+  "justif-hanging-end",
+  "justif-joint",
+  "justif-float-source",
+  "justif-float-fragment",
+] as const;
+
+const selectorOf = (classes: readonly string[]): string =>
+  classes.map((name) => `.${name}`).join(",");
+const SCAFFOLD_EMPTY = selectorOf(SCAFFOLD_EMPTY_CLASSES);
+const SCAFFOLD_WRAPPERS = selectorOf(SCAFFOLD_WRAPPER_CLASSES);
 
 function removeScaffolding(fragment: DocumentFragment): void {
   for (const el of fragment.querySelectorAll(SCAFFOLD_EMPTY)) el.remove();
