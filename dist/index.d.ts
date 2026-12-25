@@ -292,11 +292,12 @@ declare const layoutDefaults: Readonly<{
  * or a selection on the lines. The parked nodes are read-only while the
  * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
  *
- * Both trees hold the same characters in the same order. They differ only in
- * what layout owns: how whitespace collapsed, where a soft hyphen or a
- * zero-width space sits, the word joiners and joints the lines add. A point
- * is therefore carried across by the count of the other characters before it.
- * Nothing is recorded per layout; a lookup walks one paragraph's text.
+ * Both trees hold the same characters and the same objects (an image, an
+ * inline SVG) in the same order. They differ only in what layout owns: how
+ * whitespace collapsed, where a soft hyphen or a zero-width space sits, the
+ * word joiners and joints the lines add. A point is therefore carried across
+ * by the count of the shared marks before it. Nothing is recorded per layout;
+ * a lookup walks one paragraph's content.
  */
 interface DomPoint {
     node: Node;
@@ -307,8 +308,8 @@ interface DomPoint {
 declare function authorContent(paragraph: Element): DocumentFragment | null;
 /** The enhanced paragraph whose parked author nodes hold `node`. */
 declare function authorParagraph(node: Node): HTMLElement | null;
-/** Which neighbour a point between two touching characters stays with when
- * the other tree parts them, as a line break parts a hyphenated word: the one
+/** Which neighbour a point between two touching marks stays with when the
+ * other tree parts them, as a line break parts a hyphenated word: the one
  * after it, as the start of a range does, or the one before it, as an end. */
 type PointSide = "start" | "end";
 /** The point in the author's nodes that a point on an enhanced paragraph's

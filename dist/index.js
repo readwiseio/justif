@@ -6164,31 +6164,69 @@ function renderedParagraph(node) {
   return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
 }
 var LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
-function placeOf(root, point) {
-  const doc = root.ownerDocument;
-  const before = doc.createRange();
-  before.setStart(root, 0);
-  before.setEnd(point.node, point.offset);
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const place = {
-    count: 0,
-    touchesBefore: false,
-    touchesAfter: false
-  };
-  for (let t = walker.nextNode(); t !== null; t = walker.nextNode()) {
-    const end = t === point.node ? point.offset : before.comparePoint(t, t.data.length) === 0 ? t.data.length : 0;
-    for (let i = 0; i < end; i++) {
-      place.touchesBefore = !LAYOUT_OWNED.test(t.data[i]);
-      if (place.touchesBefore) place.count++;
-    }
-    if (end < t.data.length) {
-      place.touchesAfter = !LAYOUT_OWNED.test(t.data[end]);
-      break;
+var OBJECTS = "img,svg,math,video,canvas,iframe,object,embed";
+function eachMark(node, visit) {
+  let index = 0;
+  for (let child = node.firstChild; child !== null; child = child.nextSibling, index++) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      const _child = child,
+        data = _child.data;
+      for (let i = 0; i < data.length; i++) {
+        if (LAYOUT_OWNED.test(data[i])) continue;
+        if (visit({
+          node: child,
+          offset: i
+        }, {
+          node: child,
+          offset: i + 1
+        })) return true;
+      }
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const done = child.matches(OBJECTS) ? visit({
+        node,
+        offset: index
+      }, {
+        node,
+        offset: index + 1
+      }) : eachMark(child, visit);
+      if (done) return true;
     }
   }
-  return place;
+  return false;
 }
-function pastSpace(walker, point) {
+function placeOf(root, point) {
+  const doc = root.ownerDocument;
+  const upTo = doc.createRange();
+  upTo.setStart(root, 0);
+  upTo.setEnd(point.node, point.offset);
+  let count = 0;
+  let last = null;
+  let next = null;
+  eachMark(root, (before, after) => {
+    if (upTo.comparePoint(after.node, after.offset) > 0) {
+      next = before;
+      return true;
+    }
+    count++;
+    last = after;
+    return false;
+  });
+  const touches = (from, to) => {
+    const between = doc.createRange();
+    between.setStart(from.node, from.offset);
+    between.setEnd(to.node, to.offset);
+    return between.toString() === "";
+  };
+  return {
+    count,
+    touchesBefore: last !== null && touches(last, point),
+    touchesAfter: next !== null && touches(point, next)
+  };
+}
+function pastSpace(root, point) {
+  if (point.node.nodeType !== Node.TEXT_NODE) return point;
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  walker.currentNode = point.node;
   let offset = point.offset;
   for (let t = point.node; t !== null; t = walker.nextNode()) {
     let spaced = false;
@@ -6206,34 +6244,22 @@ function pastSpace(walker, point) {
 function pointAt2(root, place, side) {
   const afterLast = place.count > 0 && (side === "end" || place.touchesBefore && !place.touchesAfter);
   const target = afterLast ? place.count : place.count + 1;
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let seen = 0;
+  let found = null;
   let last = {
     node: root,
     offset: 0
   };
-  for (let t = walker.nextNode(); t !== null; t = walker.nextNode()) {
-    for (let i = 0; i < t.data.length; i++) {
-      if (LAYOUT_OWNED.test(t.data[i])) continue;
-      if (++seen < target) {
-        last = {
-          node: t,
-          offset: i + 1
-        };
-        continue;
-      }
-      if (!afterLast) return {
-        node: t,
-        offset: i
-      };
-      const after = {
-        node: t,
-        offset: i + 1
-      };
-      return place.touchesBefore ? after : pastSpace(walker, after);
+  eachMark(root, (before, after) => {
+    if (++seen < target) {
+      last = after;
+      return false;
     }
-  }
-  return last;
+    found = afterLast ? after : before;
+    return true;
+  });
+  if (found === null) return last;
+  return afterLast && !place.touchesBefore ? pastSpace(root, found) : found;
 }
 function edgeOf(from, to, point) {
   if (point.node !== from) return null;

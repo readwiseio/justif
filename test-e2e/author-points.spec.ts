@@ -105,6 +105,44 @@ test("the end of a range after a space inside an author's element stays inside i
   expect(result).toEqual({ afterTheSpace: true, back: true });
 });
 
+test("a range over an inline object alone covers the object on the lines, and leads back", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const p = document.getElementById("p1")!;
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("width", "14");
+    icon.setAttribute("height", "10");
+    const text = p.firstChild as Text;
+    p.insertBefore(icon, text.splitText(text.data.indexOf("there")));
+    const at = Array.prototype.indexOf.call(p.childNodes, icon) as number;
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const content = j.authorContent(p)!;
+    const start = j.renderedPoint({ node: content, offset: at }, "start")!;
+    const end = j.renderedPoint({ node: content, offset: at + 1 }, "end")!;
+    const rendered = document.createRange();
+    rendered.setStart(start.node, start.offset);
+    rendered.setEnd(end.node, end.offset);
+    const covered = rendered.cloneContents();
+    const backStart = j.authorPoint(start, "start")!;
+    const backEnd = j.authorPoint(end, "end")!;
+    return {
+      enhanced: p.hasAttribute("data-justif"),
+      objects: covered.querySelectorAll("svg").length,
+      text: covered.textContent!.replace(/[\s\u2060]/g, ""),
+      back:
+        backStart.node === content &&
+        backStart.offset === at &&
+        backEnd.node === content &&
+        backEnd.offset === at + 1,
+    };
+  });
+  expect(result).toEqual({ enhanced: true, objects: 1, text: "", back: true });
+});
+
 test("a paragraph's own start and end stay its start and end", async ({ page }) => {
   const result = await page.evaluate(() => {
     const { authorContent, authorPoint, renderedPoint } = window.__justif;
