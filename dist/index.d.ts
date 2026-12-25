@@ -281,6 +281,47 @@ declare const layoutDefaults: Readonly<{
 }>;
 
 /**
+ * Where a point in an enhanced paragraph sits in the author's own nodes, and
+ * back.
+ *
+ * An enhanced paragraph shows justif's lines. The nodes the author wrote are
+ * parked in a fragment until the paragraph is restored, and they are the ones
+ * a host addresses content by: a saved reading position, a link target, a
+ * highlight. So a host reads the parked nodes, and asks here for the rendered
+ * point when it needs geometry, or for the author's point when it has a tap
+ * or a selection on the lines. The parked nodes are read-only while the
+ * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
+ *
+ * Both trees hold the same characters in the same order. They differ only in
+ * what layout owns: how whitespace collapsed, where a soft hyphen or a
+ * zero-width space sits, the word joiners and joints the lines add. A point
+ * is therefore carried across by the count of the other characters before it.
+ * Nothing is recorded per layout; a lookup walks one paragraph's text.
+ */
+interface DomPoint {
+    node: Node;
+    offset: number;
+}
+/** The author's own nodes of an enhanced paragraph, or null while the
+ * paragraph renders them itself. */
+declare function authorContent(paragraph: Element): DocumentFragment | null;
+/** The enhanced paragraph whose parked author nodes hold `node`. */
+declare function authorParagraph(node: Node): HTMLElement | null;
+/** Which neighbour a point between two touching characters stays with when
+ * the other tree parts them, as a line break parts a hyphenated word: the one
+ * after it, as the start of a range does, or the one before it, as an end. */
+type PointSide = "start" | "end";
+/** The point in the author's nodes that a point on an enhanced paragraph's
+ * lines renders; null when `point` is on no such lines. */
+declare function authorPoint(point: DomPoint, side?: PointSide): DomPoint | null;
+/** The point on the lines that renders a point in an enhanced paragraph's
+ * parked author nodes; null when `point` is in no such nodes. */
+declare function renderedPoint(point: DomPoint, side?: PointSide): DomPoint | null;
+/** Whether justif made this element for layout: a line segment, a joint, a
+ * hyphen. */
+declare function isLayoutElement(el: Element): boolean;
+
+/**
  * justif — text justification for perfectionists.
  *
  * `justify(document.querySelectorAll("p"))` re-lays-out existing paragraphs
@@ -376,4 +417,4 @@ declare function justify(targets: Element | Iterable<Element>, options?: Justify
 /** Restore paragraphs enhanced by any controller to their original DOM. */
 declare function unjustify(targets: Element | Iterable<Element>): void;
 
-export { ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, ProtrusionTable, TrackingOptions, justify, layoutDefaults, unjustify };
+export { type DomPoint, ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, type PointSide, ProtrusionTable, TrackingOptions, authorContent, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };

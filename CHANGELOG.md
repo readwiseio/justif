@@ -7,6 +7,10 @@
   `layout inline-size`, WebKit and Chromium stored it as `inline-size layout`,
   and the release took the changed text for an author's edit and left it in
   place. A masked declaration is now compared in the form the engine stored.
+- `authorContent()`, `authorParagraph()`, `authorPoint()`, `renderedPoint()` and
+  `isLayoutElement()`: a host that addresses content by the author's nodes can
+  reach them while a paragraph is enhanced, and carry a point between them and
+  the rendered lines.
 
 ## 0.10.0 (2026-12-03)
 

@@ -2201,6 +2201,7 @@ function contentWidthOf(p) {
 
 // src/dom/paragraph-state.ts
 var states = /* @__PURE__ */new WeakMap();
+var authorParagraphs = /* @__PURE__ */new WeakMap();
 function restoreStyleAttribute(el, style) {
   if (el.getAttribute("style") === style) return;
   if (style === null) {
@@ -2391,6 +2392,7 @@ function restoreParagraph(p) {
 }
 function beginEnhancement(p, state) {
   state.original.append(...p.childNodes);
+  authorParagraphs.set(state.original, p);
   state.enhanced = true;
   p.setAttribute("data-justif", "");
   if (state.scan.floatIntrusion?.kind === "first-letter") {
@@ -6147,6 +6149,106 @@ function resolveOptions(options) {
   };
 }
 
+// src/dom/author-points.ts
+function authorContent(paragraph) {
+  const state = paragraph instanceof HTMLElement ? states.get(paragraph) : void 0;
+  return state?.enhanced === true ? state.original : null;
+}
+function authorParagraph(node) {
+  const root = node.getRootNode();
+  const p = authorParagraphs.get(root);
+  return p !== void 0 && authorContent(p) === root ? p : null;
+}
+function renderedParagraph(node) {
+  const el = node instanceof Element ? node : node.parentElement;
+  const p = el?.closest("[data-justif]");
+  return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
+}
+var LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
+function placeOf(root, point) {
+  const doc = root.ownerDocument;
+  const before = doc.createRange();
+  before.setStart(root, 0);
+  before.setEnd(point.node, point.offset);
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const place = {
+    count: 0,
+    touchesBefore: false,
+    touchesAfter: false
+  };
+  for (let t = walker.nextNode(); t !== null; t = walker.nextNode()) {
+    const end = t === point.node ? point.offset : before.comparePoint(t, t.data.length) === 0 ? t.data.length : 0;
+    for (let i = 0; i < end; i++) {
+      place.touchesBefore = !LAYOUT_OWNED.test(t.data[i]);
+      if (place.touchesBefore) place.count++;
+    }
+    if (end < t.data.length) {
+      place.touchesAfter = !LAYOUT_OWNED.test(t.data[end]);
+      break;
+    }
+  }
+  return place;
+}
+function pointAt2(root, place, side) {
+  const afterLast = place.touchesBefore && (side === "end" || !place.touchesAfter);
+  const target = afterLast ? place.count : place.count + 1;
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let seen = 0;
+  let last = {
+    node: root,
+    offset: 0
+  };
+  for (let t = walker.nextNode(); t !== null; t = walker.nextNode()) {
+    for (let i = 0; i < t.data.length; i++) {
+      if (LAYOUT_OWNED.test(t.data[i])) continue;
+      if (++seen === target) return {
+        node: t,
+        offset: afterLast ? i + 1 : i
+      };
+      last = {
+        node: t,
+        offset: i + 1
+      };
+    }
+  }
+  return last;
+}
+function edgeOf(from, to, point) {
+  if (point.node !== from) return null;
+  if (point.offset === 0) return {
+    node: to,
+    offset: 0
+  };
+  return point.offset >= from.childNodes.length ? {
+    node: to,
+    offset: to.childNodes.length
+  } : null;
+}
+function authorPoint(point, side) {
+  if (side === void 0) {
+    side = "start";
+  }
+  const p = renderedParagraph(point.node);
+  const content = p === null ? null : authorContent(p);
+  if (p === null || content === null) return null;
+  return edgeOf(p, content, point) ?? pointAt2(content, placeOf(p, point), side);
+}
+function renderedPoint(point, side) {
+  if (side === void 0) {
+    side = "start";
+  }
+  const p = authorParagraph(point.node);
+  if (p === null) return null;
+  const content = point.node.getRootNode();
+  return edgeOf(content, p, point) ?? pointAt2(p, placeOf(content, point), side);
+}
+var LAYOUT_CLASSES = /* @__PURE__ */new Set(["justif-seg", "justif-joint", "justif-joint-void", "justif-break", "justif-soft-break", "justif-hyphen", "justif-hanging-end", "justif-weld-end", "justif-float-source", "justif-float-fragment", "justif-generated-weld-start", "justif-generated-weld-end", "justif-generated-outer-weld"]);
+function isLayoutElement(el) {
+  if (el.localName !== "span" || el.classList.length === 0) return false;
+  for (const name of el.classList) if (!LAYOUT_CLASSES.has(name)) return false;
+  return true;
+}
+
 // src/index.ts
 var fontsAtLastClear = null;
 function fontSetNow() {
@@ -6556,5 +6658,5 @@ function unjustify(targets) {
     if (el instanceof HTMLElement) restoreParagraph(el);
   }
 }
-export { justify, layoutDefaults, unjustify };
+export { authorContent, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };
 //# sourceMappingURL=index.js.map
