@@ -1,4 +1,10 @@
-import { type Item, ItemType, type ParagraphItems, type RunMetrics } from "./types.js";
+import {
+  isEdgelessBoxless,
+  type Item,
+  ItemType,
+  type ParagraphItems,
+  type RunMetrics,
+} from "./types.js";
 
 /**
  * Attaches cumulative sums and the first-box index to an item stream.
@@ -24,7 +30,8 @@ export function withSums(items: Item[], runs: readonly RunMetrics[]): ParagraphI
     const it = items[i]!;
     // A boxless object is no glyph at a line's end: the box before it lends
     // the line its optical margin.
-    lastBoxBefore[i + 1] = it.type === ItemType.Box && it.boxless !== true ? i : lastBoxBefore[i]!;
+    lastBoxBefore[i + 1] =
+      it.type === ItemType.Box && !isEdgelessBoxless(it) ? i : lastBoxBefore[i]!;
     let w = 0,
       y = 0,
       yFil = 0,

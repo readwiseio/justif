@@ -224,6 +224,18 @@ export interface Box {
   boxless?: true;
 }
 
+/** A boxless object that carries no edge of an element: the glyph beside it
+ * is the line's edge. One that closes or opens a padded inline carries that
+ * edge, and is the line's edge itself. */
+export function isEdgelessBoxless(it: Item): boolean {
+  return (
+    it.type === ItemType.Box &&
+    it.boxless === true &&
+    it.padPx === undefined &&
+    it.paintedEnd !== true
+  );
+}
+
 export interface Glue {
   type: typeof ItemType.Glue;
   width: number;

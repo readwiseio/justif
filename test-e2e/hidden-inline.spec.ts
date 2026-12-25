@@ -221,6 +221,115 @@ test("a hidden element after a space at a paragraph's end adds no line", async (
   expect(taller).toEqual([]);
 });
 
+test("a hidden element beside hanging punctuation leaves the line's edges where they were", async ({
+  page,
+}) => {
+  const moved = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const hidden = `<span class="page" style="display:none">12</span>`;
+    const body =
+      "there lived a king whose daughters were all beautiful; and the youngest was so " +
+      "beautiful that the sun itself, which has seen so much, was astonished whenever it " +
+      "shone in her face.";
+    // a quote that opens a line after the element, and a period that ends one before it
+    const cases = [
+      [`“Near the castle,” they said, ${body}`, `${hidden}“Near the castle,” they said, ${body}`],
+      [`In olden times ${body} “Near.”`, `In olden times ${body}${hidden} “Near.”`],
+    ];
+    const widths = Array.from({ length: 40 }, (_, at) => 300 + at * 6);
+    host.innerHTML = widths
+      .flatMap((width) =>
+        cases.map(
+          ([plain, hiding]) =>
+            `<div style="width:${width}px"><p class="plain">${plain}</p><p class="hiding">${hiding}</p></div>`,
+        ),
+      )
+      .join("");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    // each line's left and right edge, from the paragraph's
+    const edgesOf = (p: Element): [number, number][] => {
+      const box = p.getBoundingClientRect();
+      const byTop = new Map<number, [number, number]>();
+      const range = document.createRange();
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentElement!.closest(".page") !== null) continue;
+        for (const match of node.textContent!.matchAll(/[^\s\u00a0\u2060]+/g)) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rect = range.getBoundingClientRect();
+          if (rect.width === 0) continue;
+          const top = Math.round(rect.top - box.top);
+          const [left, right] = byTop.get(top) ?? [Infinity, -Infinity];
+          byTop.set(top, [
+            Math.min(left, rect.left - box.left),
+            Math.max(right, rect.right - box.left),
+          ]);
+        }
+      }
+      return [...byTop.values()];
+    };
+    const plain = Array.from(host.querySelectorAll(".plain"), edgesOf);
+    // a lost hang moves an edge by 2px or more; two settings of one line differ by less than one
+    const show = (edges: [number, number][]) =>
+      edges.map(([l, r]) => `${l.toFixed(1)}..${r.toFixed(1)}`).join(" ");
+    return Array.from(host.querySelectorAll(".hiding"), edgesOf)
+      .map((edges, at) => ({
+        width: widths[Math.floor(at / cases.length)]!,
+        edges,
+        plain: plain[at]!,
+      }))
+      .filter(
+        ({ edges, plain }) =>
+          edges.length !== plain.length ||
+          edges.some(
+            ([l, r], line) =>
+              Math.abs(l - plain[line]![0]) >= 1 || Math.abs(r - plain[line]![1]) >= 1,
+          ),
+      )
+      .map(({ width, edges, plain }) => `${width}px: ${show(edges)} | plain ${show(plain)}`)
+      .slice(0, 3);
+  });
+  expect(moved).toEqual([]);
+});
+
+test("an inline-block with no width keeps the space on each side of it", async ({ page }) => {
+  const gaps = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.innerHTML =
+      `<p style="width:400px">alpha <span style="display:inline-block"></span> beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega</p>`.repeat(
+        2,
+      );
+    const [set, native] = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify([set!]);
+    await j.controller.ready;
+    const gapOf = (p: Element): number => {
+      const range = document.createRange();
+      const rectOf = (word: string): DOMRect => {
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent!.indexOf(word);
+          if (at < 0) continue;
+          range.setStart(node, at);
+          range.setEnd(node, at + word.length);
+          return range.getBoundingClientRect();
+        }
+        throw new Error(`no ${word}`);
+      };
+      return rectOf("beta").left - rectOf("alpha").right;
+    };
+    return { set: gapOf(set!), native: gapOf(native!), enhanced: set!.hasAttribute("data-justif") };
+  });
+  expect(gaps.enhanced).toBe(true);
+  // two word spaces, as the browser sets them; one would be about half that
+  expect(gaps.set).toBeGreaterThan(gaps.native * 0.75);
+});
+
 test("an element hidden by a rule on its parent stays hidden in the lines", async ({ page }) => {
   const result = await page.evaluate(async (prose) => {
     const host = document.getElementById("host")!;

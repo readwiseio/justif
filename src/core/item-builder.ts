@@ -140,9 +140,9 @@ export class ItemBuilder {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 0x09 || separator === 0x0a || separator === 0x0d || separator === 0x20) {
-          // A space after zero-width objects that themselves follow a space
+          // A space after boxless objects that themselves follow a space
           // is the second of two the browser collapses into the first.
-          if (this.hasBox && !this.spaceBeforeZeroWidthObjects()) {
+          if (this.hasBox && !this.spaceBeforeBoxlessObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -240,7 +240,7 @@ export class ItemBuilder {
     // Emptiness only: UTF-16 length and code-point count are zero together.
     // An atomic box holds no text but does occupy flow, so a space after one
     // is an ordinary word space rather than a collapsed leading one. A
-    // zero-width one is carried for its DOM alone (see pushAtomic): the space
+    // boxless one is carried for its DOM alone (see pushAtomic): the space
     // after it at the start of a line is still a leading space.
     if ((box.flowChars ?? box.text.length) > 0 || (box.atomic === true && box.boxless !== true)) {
       this.hasFlowBox = true;
@@ -557,9 +557,9 @@ export class ItemBuilder {
     }
   }
 
-  /** Whether the items so far end in one or more zero-width objects right
+  /** Whether the items so far end in one or more boxless objects right
    * after a glue: an element with no box, with a space before it. */
-  private spaceBeforeZeroWidthObjects(): boolean {
+  private spaceBeforeBoxlessObjects(): boolean {
     const { items } = this;
     let i = items.length - 1;
     let objects = 0;

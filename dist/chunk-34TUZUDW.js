@@ -4,6 +4,9 @@ var ItemType = {
   Glue: 1,
   Penalty: 2
 };
+function isEdgelessBoxless(it) {
+  return it.type === ItemType.Box && it.boxless === true && it.padPx === void 0 && it.paintedEnd !== true;
+}
 var defaultBuildOptions = {
   hyphenPenalty: 50,
   exHyphenPenalty: 50,
@@ -121,7 +124,7 @@ function withSums(items, runs) {
   lastBoxBefore[0] = -1;
   for (let i = 0; i < n; i++) {
     const it = items[i];
-    lastBoxBefore[i + 1] = it.type === ItemType.Box && it.boxless !== true ? i : lastBoxBefore[i];
+    lastBoxBefore[i + 1] = it.type === ItemType.Box && !isEdgelessBoxless(it) ? i : lastBoxBefore[i];
     let w = 0,
       y = 0,
       yFil = 0,
@@ -1021,7 +1024,7 @@ var ItemBuilder = class {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 9 || separator === 10 || separator === 13 || separator === 32) {
-          if (this.hasBox && !this.spaceBeforeZeroWidthObjects()) {
+          if (this.hasBox && !this.spaceBeforeBoxlessObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -1326,9 +1329,9 @@ var ItemBuilder = class {
       }
     }
   }
-  /** Whether the items so far end in one or more zero-width objects right
+  /** Whether the items so far end in one or more boxless objects right
    * after a glue: an element with no box, with a space before it. */
-  spaceBeforeZeroWidthObjects() {
+  spaceBeforeBoxlessObjects() {
     const items = this.items;
     let i = items.length - 1;
     let objects = 0;
@@ -2952,7 +2955,7 @@ function breakRp(items, b) {
   let endBox;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i];
-    if (prev.type === ItemType.Box && prev.boxless !== true) {
+    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev)) {
       endBox = prev;
       break;
     }
@@ -2971,7 +2974,7 @@ function rpAt(it, endBox) {
 }
 function startHang(items, start, line) {
   let at = start;
-  for (let it2 = items[at]; it2?.type === ItemType.Box && it2.boxless === true; it2 = items[at]) at++;
+  for (let it2 = items[at]; it2 !== void 0 && isEdgelessBoxless(it2); it2 = items[at]) at++;
   const it = items[at];
   if (it === void 0 || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
@@ -3630,5 +3633,5 @@ function lineText(para, line) {
   if (line.hyphenated) out += "\u2010";
   return out;
 }
-export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-4C3AVZOQ.js.map
+export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
+//# sourceMappingURL=chunk-34TUZUDW.js.map
