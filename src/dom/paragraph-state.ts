@@ -10,6 +10,7 @@
  */
 
 import { forgetWrittenLines } from "./rendered-lines.js";
+import type { LineEnds } from "../core/kept-breaks.js";
 import type { ParagraphItems, RunMetrics } from "../core/types.js";
 import type { FontSpec } from "./measure.js";
 import {
@@ -74,6 +75,11 @@ export interface ParaState {
   width: number;
   /** Fingerprint of the last patch, to skip no-op re-renders. */
   lastPatch: string;
+  /** Where each part's lines ended at the last patch. */
+  lineEnds: readonly LineEnds[];
+  /** The line ends and width a content edit carried over from the state
+   * before it, for this state's first patch to keep if it can. */
+  keptLineEnds: { readonly width: number; readonly parts: readonly LineEnds[] } | null;
   enhanced: boolean;
   /** Live clone of an authored leading float while enhanced. */
   renderedFloat: Element | null;

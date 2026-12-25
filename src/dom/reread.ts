@@ -145,6 +145,11 @@ export interface AdoptionRecord {
    * have, it is theirs as it stands, and every later release honours it.
    */
   readonly carriedStyleAttr: WeakMap<HTMLElement, string | null>;
+  /**
+   * Where a paragraph's lines ended before a content edit, for the state that
+   * replaces it: an edit that leaves the text as it was leaves the lines too.
+   */
+  readonly keptLineEnds: WeakMap<HTMLElement, NonNullable<ParaState["keptLineEnds"]>>;
 }
 
 export function createAdoptionRecord(): AdoptionRecord {
@@ -155,6 +160,7 @@ export function createAdoptionRecord(): AdoptionRecord {
     floatDecisions: new WeakSet(),
     awaitingImages: new WeakSet(),
     carriedStyleAttr: new WeakMap(),
+    keptLineEnds: new WeakMap(),
   };
 }
 
@@ -276,6 +282,10 @@ export function createRereadPass(host: RereadHost) {
       const state = host.ownedState(p);
       if (state !== undefined) {
         if (state.enhanced) wasEnhanced.add(p);
+        // Only a content edit keeps lines: a re-read is for styling that changed.
+        if (edit !== undefined && state.enhanced) {
+          record.keptLineEnds.set(p, { width: state.width, parts: state.lineEnds });
+        }
         // The scan has to read author CSS, so justif's own declarations come
         // off first — one property at a time, so that an inline edit the author
         // made since is honoured rather than reverted.
@@ -323,6 +333,7 @@ export function createRereadPass(host: RereadHost) {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
+      record.keptLineEnds.delete(p);
       // A paragraph may have changed sides. Viewport tracking matters as much
       // as width tracking: an unobserved paragraph never enters nearViewport,
       // so its measured correction would park and never be promoted.

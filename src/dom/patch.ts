@@ -10,6 +10,7 @@
  */
 
 import { breakParagraph } from "../core/breaker.js";
+import { keptBreakpoints, type LineEnds, lineEndsOf } from "../core/kept-breaks.js";
 import { describeError } from "../core/errors.js";
 import { layoutLines } from "../core/layout.js";
 import type { BreakOptions, BreakResult, BuildOptions, Line, LineWidths } from "../core/types.js";
@@ -148,6 +149,14 @@ export function createPatchPass(host: PatchHost) {
     let modeledLineCount = 0;
     let onlyLine: Line | null = null;
     let onlyResult: BreakResult | null = null;
+    const lineEnds: LineEnds[] = [];
+    const carried = state.keptLineEnds;
+    const keptEnds =
+      carried !== null &&
+      carried.width === state.width &&
+      carried.parts.length === state.parts.length
+        ? carried.parts
+        : null;
 
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex]!;
@@ -163,14 +172,33 @@ export function createPatchPass(host: PatchHost) {
           !isFinal && paragraphBuildOpts.lastLineFit !== 0
             ? { ...paragraphBuildOpts, lastLineFit: 0 }
             : paragraphBuildOpts;
-        const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
-        lines = layoutLines(
-          part.para,
-          result,
-          partWidths,
-          partBuildOpts,
-          isFinal ? priorLastLineFit : undefined,
-        );
+        let result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
+        const layOut = (breaks: BreakResult): Line[] =>
+          layoutLines(
+            part.para,
+            breaks,
+            partWidths,
+            partBuildOpts,
+            isFinal ? priorLastLineFit : undefined,
+          );
+        lines = layOut(result);
+        // After a content edit: the lines as they were, when the text is the
+        // same and every one of them still fits.
+        const kept = keptEnds?.[partIndex];
+        const keptPoints = kept === undefined ? null : keptBreakpoints(part.para, kept);
+        if (keptPoints !== null && keptPoints.join() !== result.breakpoints.join()) {
+          const asBefore = {
+            ...result,
+            breakpoints: keptPoints,
+            overfull: keptPoints.map(() => false),
+          };
+          const linesAsBefore = layOut(asBefore);
+          if (!linesAsBefore.some((line) => line.overfull === true)) {
+            result = asBefore;
+            lines = linesAsBefore;
+          }
+        }
+        lineEnds.push(lineEndsOf(part.para, result, lines));
         rendered.push(
           ...buildRenderSegments(
             state.scan,
@@ -208,6 +236,7 @@ export function createPatchPass(host: PatchHost) {
         );
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
+        lineEnds.push({ text: "", ends: [] });
       }
 
       if (part.breakAfter !== null) {
@@ -226,6 +255,7 @@ export function createPatchPass(host: PatchHost) {
       }
     }
 
+    state.lineEnds = lineEnds;
     return {
       rendered,
       lineWidths,
@@ -271,6 +301,8 @@ export function createPatchPass(host: PatchHost) {
     // default remains 0.33 for multi-line endings only.
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
+    // one patch keeps them: the next is for a width or a style that changed
+    state.keptLineEnds = null;
 
     const oneLineNative =
       layout.visualLineCount === 1 &&

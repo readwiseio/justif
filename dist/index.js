@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-677TRQTY.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-677TRQTY.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-AYDG4OC6.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -835,20 +835,6 @@ function measure(spec) {
   return Object.keys(table).length > 0 ? table : void 0;
 }
 
-// src/dom/rendered-lines.ts
-var writtenLines = /* @__PURE__ */new WeakMap();
-function noteWrittenLines(paragraph, lines) {
-  writtenLines.set(paragraph, lines);
-}
-function forgetWrittenLines(paragraph) {
-  writtenLines.delete(paragraph);
-}
-function renderedLines(paragraph) {
-  const lines = writtenLines.get(paragraph)?.filter(line => line.length > 0);
-  if (lines === void 0 || lines.length === 0) return null;
-  return lines.map(line => line.map(entry => entry.el));
-}
-
 // src/dom/generated-content.ts
 var OUT_OF_FLOW = /* @__PURE__ */Symbol("out-of-flow");
 var GENERATED_STYLE_PROPERTIES = ["content", "unicode-bidi", "white-space", "padding-left", "padding-right", "border-left-width", "border-left-style", "border-right-width", "border-right-style", "font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-variation-settings", "font-feature-settings", "font-variant-alternates", "font-variant-caps", "font-variant-east-asian", "font-variant-emoji", "font-variant-ligatures", "font-variant-numeric", "font-variant-position", "letter-spacing", "word-spacing", "line-height"];
@@ -1445,8 +1431,7 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
     }
     if (child.nodeType === Node.ELEMENT_NODE) {
       const el = child;
-      const childStyle = view.getComputedStyle(el);
-      if (childStyle.float !== "none" && childStyle.display !== "none") source = el;
+      if (view.getComputedStyle(el).float !== "none") source = el;
     }
     break;
   }
@@ -1454,8 +1439,7 @@ function leadingElementFloatOf(p, paragraphStyle, fragmentCount) {
   const outsideFloats = [];
   for (const el of p.querySelectorAll("*")) {
     if (el === source || source.contains(el)) continue;
-    const elStyle = view.getComputedStyle(el);
-    if (elStyle.float !== "none" && elStyle.display !== "none") outsideFloats.push(el);
+    if (view.getComputedStyle(el).float !== "none") outsideFloats.push(el);
   }
   if (outsideFloats.length > 0) return "multiple floated elements";
   if (fragmentCount > 1) return "fragmented paragraph with leading floated element";
@@ -1773,12 +1757,11 @@ function holdsSizingImage(el) {
   return false;
 }
 function readAtomicBox(el, elStyle, paragraph, scale) {
-  const hidden = elStyle.display === "none";
-  const outOfFlow = hidden || elStyle.position === "absolute" || elStyle.position === "fixed";
+  const outOfFlow = elStyle.position === "absolute" || elStyle.position === "fixed";
   const inFlowAtomic = !outOfFlow && (ATOMIC_DISPLAYS.has(elStyle.display) || ATOMIC_TAGS.has(el.tagName.toUpperCase()));
   if (!outOfFlow && !inFlowAtomic) return null;
   const name = el.tagName.toLowerCase();
-  if (!hidden && elStyle.float !== "none") return "floated element is not a leading direct child";
+  if (elStyle.float !== "none") return "floated element is not a leading direct child";
   if (el.shadowRoot !== null) return `atomic <${name}> hosts a shadow root`;
   if (el.querySelector(UNCLONEABLE) !== null) {
     return `atomic <${name}> contains content a clone would not reproduce`;
@@ -1791,9 +1774,7 @@ function readAtomicBox(el, elStyle, paragraph, scale) {
       inFlow: false,
       fonts: [],
       rendered: null,
-      // The clone sits in a segment, where a rule that hid the element by its
-      // parent or siblings (`p > .pagenum`) no longer matches it.
-      style: hidden ? [["display", "none"]] : []
+      style: []
     };
   }
   if (holdsSizingImage(el)) return `atomic <${name}> ${IMAGE_STILL_LOADING}`;
@@ -2220,7 +2201,6 @@ function contentWidthOf(p) {
 
 // src/dom/paragraph-state.ts
 var states = /* @__PURE__ */new WeakMap();
-var authorParagraphs = /* @__PURE__ */new WeakMap();
 function restoreStyleAttribute(el, style) {
   if (el.getAttribute("style") === style) return;
   if (style === null) {
@@ -2307,21 +2287,20 @@ function maskAuthorStyles(p, state, declarations, priority) {
     var _ref14$ = _ref14[1];
     const property = _ref14$[0];
     const value = _ref14$[1];
-    p.style.setProperty(property, value, priority);
-    const ours = p.style.getPropertyValue(property) || value;
     const existing = state.masked.find(mask => mask.property === property);
     if (existing === void 0) {
       state.masked.push({
         property,
         inKey: KEY_PROPERTIES.has(property),
-        ours,
+        ours: value,
         oursPriority: priority,
         ...authored[index]
       });
     } else {
-      existing.ours = ours;
+      existing.ours = value;
       existing.oursPriority = priority;
     }
+    p.style.setProperty(property, value, priority);
   }
 }
 function authorRewroteStyleAttribute(el, state) {
@@ -2392,7 +2371,6 @@ function restoreManagedOutput(p, state, styleAttribute) {
   const clearedHang = styleAttribute === "release" ? clearNativeHang(p, state) : forgetNativeHang(state);
   if (!state.enhanced) return clearedHang;
   p.replaceChildren(state.original);
-  forgetWrittenLines(p);
   clearAtomicRendered(state.scan);
   if (styleAttribute === "release") releaseAuthorStyle(p, state);
   p.removeAttribute("data-justif");
@@ -2412,7 +2390,6 @@ function restoreParagraph(p) {
 }
 function beginEnhancement(p, state) {
   state.original.append(...p.childNodes);
-  authorParagraphs.set(state.original, p);
   state.enhanced = true;
   p.setAttribute("data-justif", "");
   if (state.scan.floatIntrusion?.kind === "first-letter") {
@@ -2966,7 +2943,6 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     const clone = _ref18.clone;
     box.rendered = clone;
   }
-  noteWrittenLines(p, lineElements);
   return {
     doc,
     paragraph: p,
@@ -2984,7 +2960,6 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
 var BLOCKY_TAGS = /^(?:P|DIV|LI|UL|OL|BLOCKQUOTE|H[1-6]|PRE|TABLE|TR|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION)$/;
 function plainTextOf(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
-  if (node.style?.display === "none") return "";
   let out = "";
   for (let c = node.firstChild; c !== null; c = c.nextSibling) out += plainTextOf(c);
   if (node.nodeType === Node.ELEMENT_NODE) {
@@ -3061,11 +3036,8 @@ function removeGeneratedMetadata(fragment) {
     if (el.style.length === 0) el.removeAttribute("style");
   }
 }
-var SCAFFOLD_EMPTY_CLASSES = ["justif-hyphen", "justif-break", "justif-soft-break", "justif-generated-outer-weld"];
-var SCAFFOLD_WRAPPER_CLASSES = ["justif-seg", "justif-hanging-end", "justif-joint", "justif-float-source", "justif-float-fragment"];
-var selectorOf = classes => classes.map(name => `.${name}`).join(",");
-var SCAFFOLD_EMPTY = selectorOf(SCAFFOLD_EMPTY_CLASSES);
-var SCAFFOLD_WRAPPERS = selectorOf(SCAFFOLD_WRAPPER_CLASSES);
+var SCAFFOLD_EMPTY = ".justif-hyphen,.justif-break,.justif-soft-break,.justif-generated-outer-weld";
+var SCAFFOLD_WRAPPERS = ".justif-seg,.justif-hanging-end,.justif-joint,.justif-float-source,.justif-float-fragment";
 function removeScaffolding(fragment) {
   for (const el of fragment.querySelectorAll(SCAFFOLD_EMPTY)) el.remove();
   for (const el of fragment.querySelectorAll(SCAFFOLD_WRAPPERS)) el.replaceWith(...el.childNodes);
@@ -4636,8 +4608,7 @@ function runTexts(scan, edges) {
       // The core needs the object's advance and nothing else about it; its
       // element and styling stay on the scan, where the writer reads them.
       atomic: r.atomic === void 0 ? void 0 : {
-        widthPx: r.atomic.widthPx,
-        boxless: !r.atomic.inFlow
+        widthPx: r.atomic.widthPx
       }
     };
   });
@@ -4820,6 +4791,8 @@ function createMetricsPass(host) {
         parts: [],
         width: scan.contentWidth,
         lastPatch: "",
+        lineEnds: [],
+        keptLineEnds: record.keptLineEnds.get(p) ?? null,
         enhanced: false,
         renderedFloat: null,
         nativeIndent: null,
@@ -4840,6 +4813,64 @@ function createMetricsPass(host) {
     rebuildMetrics,
     warmDomWidths
   };
+}
+
+// src/core/kept-breaks.ts
+function lineEndsOf(para, result, lines) {
+  const items = para.items;
+  const ends = [];
+  let text = "";
+  let next = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (next < result.breakpoints.length - 1 && result.breakpoints[next] === i) {
+      ends.push({
+        chars: text.length,
+        hyphenated: lines[next]?.hyphenated === true
+      });
+      next++;
+    }
+    const it = items[i];
+    if (it.type === ItemType.Box) text += it.text;
+  }
+  return {
+    text,
+    ends
+  };
+}
+function keptBreakpoints(para, kept) {
+  const items = para.items;
+  const breakpoints = [];
+  let chars = 0;
+  let text = "";
+  let end = 0;
+  let found = -1;
+  const take = () => {
+    if (found === -1) return false;
+    breakpoints.push(found);
+    found = -1;
+    end++;
+    return true;
+  };
+  for (let i = 0; i < items.length - 1; i++) {
+    const it = items[i];
+    const wanted = kept.ends[end];
+    if (it.type === ItemType.Box) {
+      if (it.text.length === 0) continue;
+      if (wanted !== void 0 && chars === wanted.chars && !take()) return null;
+      chars += it.text.length;
+      text += it.text;
+      continue;
+    }
+    if (wanted === void 0 || chars !== wanted.chars || found !== -1) continue;
+    if (it.type === ItemType.Penalty) {
+      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
+    } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
+      found = i;
+    }
+  }
+  if (end !== kept.ends.length || text !== kept.text) return null;
+  breakpoints.push(items.length - 1);
+  return breakpoints;
 }
 
 // src/dom/line-end.ts
@@ -4871,7 +4902,7 @@ function terminalPairKern(segment, endBox, scan) {
 }
 function hasObjectJunction(segments, first) {
   for (let i = first; i < segments.length; i++) {
-    if (segments[i].atomic?.box.inFlow === true) return true;
+    if (segments[i].atomic !== void 0) return true;
   }
   return false;
 }
@@ -4958,10 +4989,6 @@ function shedBesideFloat(paragraph, built, last, endBox) {
 function shedEndHang(shed, paragraph, built, last, endBox) {
   const segments = paragraph.segments;
   const line = built.line;
-  if (last.atomic !== void 0 && last.atomic.box.inFlow !== true && !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0) {
-    shed.unshed = line.rightHang;
-    return;
-  }
   const requestedHang = !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0 && endWithoutCollapsibleSpaces(last.text) > 0 ? line.rightHang : 0;
   if (requestedHang > 0) {
     if (built.fixedSegmentWidth.has(segments.length - 1)) {
@@ -5020,12 +5047,6 @@ function shedSafetyPad(shed, paragraph, built, last, endBox) {
 // src/dom/segments.ts
 var AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 var DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
-var BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
-var BREAKS_BEFORE = /[([\u00A1\u00BF\u201C\u2018]/;
-var LETTER_DIGIT_OR_SPACE = /[\p{L}\p{N}\s]/u;
-function isBreakableJunction(last, first) {
-  return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last) || BREAKS_BEFORE.test(first) && last !== "" && !LETTER_DIGIT_OR_SPACE.test(last);
-}
 var LIGA_EXPLICITLY_OFF = /["']liga["']\s*(?:0|off)\b/i;
 var CLIG_EXPLICITLY_OFF = /["']clig["']\s*(?:0|off)\b/i;
 function trackingFeatureSettings(spec, active) {
@@ -5258,18 +5279,21 @@ function placeBox(ctx, lc, pending, it) {
   const ownFixedSegment = it.otherSpace === true || AUTHOR_NO_BREAK_SPACE.test(it.text);
   const firstChar = it.text[0] ?? "";
   if (lc.fixedBoundary !== void 0) {
-    if (lc.fixedBoundary.run !== it.run && isBreakableJunction(lc.fixedBoundary.lastChar, firstChar)) {
+    const junction = lc.fixedBoundary.lastChar + firstChar;
+    if (lc.fixedBoundary.run !== it.run && DASH_JUNCTION.test(junction)) {
       pending.text = "\u2060";
     }
     lc.fixedBoundary = void 0;
   }
   if (ownFixedSegment && pending.run !== -1) {
-    const protect = pending.run !== it.run && isBreakableJunction(pending.text.slice(-1), firstChar);
+    const junction = pending.text.slice(-1) + firstChar;
+    const protect = pending.run !== it.run && DASH_JUNCTION.test(junction);
     flushSegment(ctx, lc, pending);
     if (protect) pending.text = "\u2060";
   }
   if (pending.run !== -1 && pending.run !== it.run) {
-    const risky = isBreakableJunction(pending.text.slice(-1), firstChar);
+    const junction = pending.text.slice(-1) + firstChar;
+    const risky = DASH_JUNCTION.test(junction);
     flushSegment(ctx, lc, pending);
     pending.text = risky ? "\u2060" : "";
   }
@@ -5313,7 +5337,6 @@ function placeGlue(ctx, lc, pending, it) {
     pending.cjkZ += it.shrink;
     return;
   }
-  if (it.leading === true && lc.afterObject) return;
   const scan = ctx.scan;
   const glueSpec = scan.specs[scan.runs[it.run].spec];
   if (glueSpec.variantPosition !== "normal") {
@@ -5521,6 +5544,9 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
+    const lineEnds = [];
+    const carried = state.keptLineEnds;
+    const keptEnds = carried !== null && carried.width === state.width && carried.parts.length === state.parts.length ? carried.parts : null;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex];
       const partLineOffset = visualLineCount;
@@ -5532,8 +5558,24 @@ function createPatchPass(host) {
           ...paragraphBuildOpts,
           lastLineFit: 0
         } : paragraphBuildOpts;
-        const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
-        lines = layoutLines(part.para, result, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        let result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
+        const layOut = breaks => layoutLines(part.para, breaks, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        lines = layOut(result);
+        const kept = keptEnds?.[partIndex];
+        const keptPoints = kept === void 0 ? null : keptBreakpoints(part.para, kept);
+        if (keptPoints !== null && keptPoints.join() !== result.breakpoints.join()) {
+          const asBefore = {
+            ...result,
+            breakpoints: keptPoints,
+            overfull: keptPoints.map(() => false)
+          };
+          const linesAsBefore = layOut(asBefore);
+          if (!linesAsBefore.some(line => line.overfull === true)) {
+            result = asBefore;
+            lines = linesAsBefore;
+          }
+        }
+        lineEnds.push(lineEndsOf(part.para, result, lines));
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
         visualLineCount += lines.length;
@@ -5552,6 +5594,10 @@ function createPatchPass(host) {
         fingerprintParts.push(`${partIndex}:${result.breakpoints.join(",")}:${result.endingMinWidth ?? ""}:${lines.map(line => `${line.glueRatio.toFixed(4)}:${line.trackRatio.toFixed(4)}:${line.fontStretch}`).join(",")}`);
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
+        lineEnds.push({
+          text: "",
+          ends: []
+        });
       }
       if (part.breakAfter !== null) {
         if (lines.length === 0) {
@@ -5565,6 +5611,7 @@ function createPatchPass(host) {
         });
       }
     }
+    state.lineEnds = lineEnds;
     return {
       rendered,
       lineWidths,
@@ -5598,6 +5645,7 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
+    state.keptLineEnds = null;
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
     if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
@@ -5686,7 +5734,8 @@ function createAdoptionRecord() {
     decidedStyleKey: /* @__PURE__ */new WeakMap(),
     floatDecisions: /* @__PURE__ */new WeakSet(),
     awaitingImages: /* @__PURE__ */new WeakSet(),
-    carriedStyleAttr: /* @__PURE__ */new WeakMap()
+    carriedStyleAttr: /* @__PURE__ */new WeakMap(),
+    keptLineEnds: /* @__PURE__ */new WeakMap()
   };
 }
 function createRereadPass(host) {
@@ -5741,6 +5790,12 @@ function createRereadPass(host) {
       const state = host.ownedState(p);
       if (state !== void 0) {
         if (state.enhanced) wasEnhanced.add(p);
+        if (edit !== void 0 && state.enhanced) {
+          record.keptLineEnds.set(p, {
+            width: state.width,
+            parts: state.lineEnds
+          });
+        }
         const saved = state.originalStyleAttr;
         if (releaseAuthorStyle(p, state)) {
           record.carriedStyleAttr.set(p, saved);
@@ -5772,6 +5827,7 @@ function createRereadPass(host) {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
+      record.keptLineEnds.delete(p);
       host.resyncObservation(p);
       if (host.ownedState(p) === void 0 && wasEnhanced.has(p)) host.emitRelayout(p);
     }
@@ -6204,219 +6260,6 @@ function resolveOptions(options) {
   };
 }
 
-// src/dom/author-points.ts
-function authorContent(paragraph) {
-  const state = paragraph instanceof HTMLElement ? states.get(paragraph) : void 0;
-  return state?.enhanced === true ? state.original : null;
-}
-function authorParagraph(node) {
-  const root = node.getRootNode();
-  const p = authorParagraphs.get(root);
-  return p !== void 0 && authorContent(p) === root ? p : null;
-}
-function renderedParagraph(node) {
-  const el = node instanceof Element ? node : node.parentElement;
-  const p = el?.closest("[data-justif]");
-  return p instanceof HTMLElement && authorContent(p) !== null ? p : null;
-}
-var LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
-var PARTING = /[^\S\ufeff]/;
-var OBJECTS = "img,svg,math,video,canvas,iframe,object,embed";
-function eachMark(node, visit) {
-  let index = 0;
-  for (let child = node.firstChild; child !== null; child = child.nextSibling, index++) {
-    if (child.nodeType === Node.TEXT_NODE) {
-      const _child = child,
-        data = _child.data;
-      for (let i = 0; i < data.length; i++) {
-        if (LAYOUT_OWNED.test(data[i])) continue;
-        if (visit({
-          node: child,
-          offset: i
-        }, {
-          node: child,
-          offset: i + 1
-        })) return true;
-      }
-    } else if (child.nodeType === Node.ELEMENT_NODE) {
-      const done = child.matches(OBJECTS) ? visit({
-        node,
-        offset: index
-      }, {
-        node,
-        offset: index + 1
-      }) : eachMark(child, visit);
-      if (done) return true;
-    }
-  }
-  return false;
-}
-function placeOf(root, point) {
-  const doc = root.ownerDocument;
-  const upTo = doc.createRange();
-  upTo.setStart(root, 0);
-  upTo.setEnd(point.node, point.offset);
-  let count = 0;
-  let last = null;
-  let next = null;
-  eachMark(root, (before, after) => {
-    if (upTo.comparePoint(after.node, after.offset) > 0) {
-      next = before;
-      return true;
-    }
-    count++;
-    last = after;
-    return false;
-  });
-  const touches = (from, to) => {
-    const between = doc.createRange();
-    between.setStart(from.node, from.offset);
-    between.setEnd(to.node, to.offset);
-    return !PARTING.test(between.toString());
-  };
-  return {
-    count,
-    touchesBefore: last !== null && touches(last, point),
-    touchesAfter: next !== null && touches(point, next)
-  };
-}
-function pastSpace(root, point) {
-  if (point.node.nodeType !== Node.TEXT_NODE) return point;
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  walker.currentNode = point.node;
-  let offset = point.offset;
-  for (let node = point.node; node !== null; node = walker.nextNode()) {
-    if (node.nodeType !== Node.TEXT_NODE) {
-      if (node.matches(OBJECTS)) return point;
-      continue;
-    }
-    const t = node;
-    let spaced = false;
-    for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]); offset++) {
-      spaced || (spaced = PARTING.test(t.data[offset]));
-    }
-    if (spaced || offset < t.data.length) return spaced ? {
-      node: t,
-      offset
-    } : point;
-    offset = 0;
-  }
-  return point;
-}
-function outOfObject(root, point, side) {
-  let object = null;
-  for (let n = point.node; n !== null && n !== root; n = n.parentNode) {
-    if (n.nodeType === Node.ELEMENT_NODE && n.matches(OBJECTS)) object = n;
-  }
-  if (object === null || object.parentNode === null) return point;
-  const index = Array.prototype.indexOf.call(object.parentNode.childNodes, object);
-  return {
-    node: object.parentNode,
-    offset: side === "end" ? index + 1 : index
-  };
-}
-var JOINER = /[\u2060\ufeff]/;
-function beforeJoiners(point) {
-  if (point.node.nodeType !== Node.TEXT_NODE) return point;
-  const data = point.node.data;
-  let offset = point.offset;
-  while (offset > 0 && JOINER.test(data[offset - 1])) offset--;
-  return {
-    node: point.node,
-    offset
-  };
-}
-function pointAt2(root, place, side) {
-  const afterLast = place.count > 0 && (side === "end" || place.touchesBefore && !place.touchesAfter);
-  const target = afterLast ? place.count : place.count + 1;
-  let seen = 0;
-  let found = null;
-  let last = {
-    node: root,
-    offset: 0
-  };
-  eachMark(root, (before, after) => {
-    if (++seen < target) {
-      last = after;
-      return false;
-    }
-    found = afterLast ? after : before;
-    return true;
-  });
-  if (found === null) return last;
-  if (!afterLast) return beforeJoiners(found);
-  return place.touchesBefore ? found : pastSpace(root, found);
-}
-function edgeOf(from, to, point) {
-  if (point.node !== from) return null;
-  if (point.offset === 0) return {
-    node: to,
-    offset: 0
-  };
-  return point.offset >= from.childNodes.length ? {
-    node: to,
-    offset: to.childNodes.length
-  } : null;
-}
-function authorPoint(point, side) {
-  if (side === void 0) {
-    side = "start";
-  }
-  const p = renderedParagraph(point.node);
-  const content = p === null ? null : authorContent(p);
-  if (p === null || content === null) return null;
-  const beside = outOfObject(p, point, side);
-  return edgeOf(p, content, beside) ?? pointAt2(content, placeOf(p, beside), side);
-}
-function renderedPoint(point, side) {
-  if (side === void 0) {
-    side = "start";
-  }
-  const p = authorParagraph(point.node);
-  if (p === null) return null;
-  const content = point.node.getRootNode();
-  const beside = outOfObject(content, point, side);
-  return edgeOf(content, p, beside) ?? pointAt2(p, placeOf(content, beside), side);
-}
-var LAYOUT_CLASSES = /* @__PURE__ */new Set([...SCAFFOLD_EMPTY_CLASSES, ...SCAFFOLD_WRAPPER_CLASSES, "justif-joint-void", "justif-weld-end", "justif-generated-weld-start", "justif-generated-weld-end"]);
-function isLayoutElement(el) {
-  if (el.localName !== "span" || el.classList.length === 0) return false;
-  for (const name of el.classList) if (!LAYOUT_CLASSES.has(name)) return false;
-  return true;
-}
-
-// src/dom/author-fragment.ts
-function ownPiece(share) {
-  const start = authorPoint({
-    node: share.startContainer,
-    offset: share.startOffset
-  }, "start");
-  const end = authorPoint({
-    node: share.endContainer,
-    offset: share.endOffset
-  }, "end");
-  const own = share.cloneRange();
-  if (start === null || end === null) return own.cloneContents();
-  own.setStart(start.node, start.offset);
-  own.setEnd(end.node, end.offset);
-  return own.cloneContents();
-}
-function authorFragment(range) {
-  if (range.collapsed) return range.cloneContents();
-  if (renderedParagraph(range.commonAncestorContainer) !== null) return ownPiece(range);
-  const copy = range.cloneContents();
-  const pairs = pairClones(range, copy);
-  if (pairs === null) return copy;
-  for (const _ref39 of pairs) {
-    const element = _ref39[0];
-    const live = _ref39[1];
-    if (!(live instanceof HTMLElement) || !states.has(live)) continue;
-    if (authorContent(live) !== null) element.replaceChildren(ownPiece(clampTo(range, live)));
-    restoreParagraphAttributes(element, live);
-  }
-  return copy;
-}
-
 // src/index.ts
 var fontsAtLastClear = null;
 function fontSetNow() {
@@ -6429,9 +6272,9 @@ var reconcilingOthers = false;
 function clearFontCaches(unlessCurrentFor) {
   const now = fontSetNow();
   const last = fontsAtLastClear;
-  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref40, i) => {
-    let face = _ref40[0],
-      status = _ref40[1];
+  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref39, i) => {
+    let face = _ref39[0],
+      status = _ref39[1];
     return last[i][0] === face && last[i][1] === status;
   }) && probesMatchLastClear(unlessCurrentFor)) {
     return;
@@ -6721,9 +6564,9 @@ function justify(targets, options) {
       endScanBatch(scanBatch);
       restoreScanStyles();
     }
-    for (const _ref41 of pendingSkips.splice(0)) {
-      const p = _ref41.p;
-      const reason = _ref41.reason;
+    for (const _ref40 of pendingSkips.splice(0)) {
+      const p = _ref40.p;
+      const reason = _ref40.reason;
       emitSkip(p, reason);
     }
     commit(scannable);
@@ -6835,5 +6678,5 @@ function unjustify(targets) {
     if (el instanceof HTMLElement) restoreParagraph(el);
   }
 }
-export { authorContent, authorFragment, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedLines, renderedPoint, unjustify };
+export { justify, layoutDefaults, unjustify };
 //# sourceMappingURL=index.js.map
