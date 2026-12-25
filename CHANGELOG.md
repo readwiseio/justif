@@ -10,14 +10,8 @@
 - `authorContent()`, `authorParagraph()`, `authorPoint()`, `renderedPoint()` and
   `isLayoutElement()`: a host that addresses content by the author's nodes can
   reach them while a paragraph is enhanced, and carry a point between them and
-  the rendered lines.
-- `editContent(paragraphs, edit)` on the controller: runs `edit` with those
-  paragraphs showing their author DOM, then sets their lines again from what it
-  left. A host uses it to wrap a passage or add an element without a fresh
-  controller.
-- A paragraph holding an inline element with `display: none` is now set. The
-  hidden element takes no part in the lines and stays in the output; before,
-  it made justif decline the whole paragraph.
+  the rendered lines. `authorFragment(range)` copies what a range on the
+  page holds as the author wrote it.
 
 ## 0.10.0 (2026-12-03)
 

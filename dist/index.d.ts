@@ -281,6 +281,21 @@ declare const layoutDefaults: Readonly<{
 }>;
 
 /**
+ * What a range on the page holds, as the author wrote it.
+ *
+ * A selection over enhanced paragraphs covers justif's lines: the author's
+ * whitespace has collapsed, soft hyphens are gone, and the markup is line
+ * segments. A host that saves what the reader selected, as a highlight's text
+ * and HTML, wants the author's own. This gives it a copy of the range's
+ * contents in which every enhanced paragraph shows its own nodes.
+ */
+/**
+ * A copy of `range`'s contents with the author's nodes in place of justif's
+ * lines. Outside enhanced paragraphs it is `range.cloneContents()`.
+ */
+declare function authorFragment(range: Range): DocumentFragment;
+
+/**
  * Where a point in an enhanced paragraph sits in the author's own nodes, and
  * back.
  *
@@ -441,4 +456,4 @@ declare function justify(targets: Element | Iterable<Element>, options?: Justify
 /** Restore paragraphs enhanced by any controller to their original DOM. */
 declare function unjustify(targets: Element | Iterable<Element>): void;
 
-export { type DomPoint, ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, type PointSide, ProtrusionTable, TrackingOptions, authorContent, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };
+export { type DomPoint, ExpansionOptions, HangingPunctuationMode, type HangingPunctuationOptions, type JustifyController, type JustifyOptions, type LayoutOptions, type PointSide, ProtrusionTable, TrackingOptions, authorContent, authorFragment, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };

@@ -24,6 +24,7 @@ declare global {
       justify: (t: Iterable<Element> | Element, o?: object) => TestController;
       unjustify: (t: Iterable<Element>) => void;
       authorContent: (paragraph: Element) => DocumentFragment | null;
+      authorFragment: (range: Range) => DocumentFragment;
       authorParagraph: (node: Node) => HTMLElement | null;
       authorPoint: (
         point: { node: Node; offset: number },
