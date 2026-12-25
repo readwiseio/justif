@@ -11,6 +11,10 @@
   `isLayoutElement()`: a host that addresses content by the author's nodes can
   reach them while a paragraph is enhanced, and carry a point between them and
   the rendered lines.
+- `editContent(paragraphs, edit)` on the controller: runs `edit` with those
+  paragraphs showing their author DOM, then sets their lines again from what it
+  left. A host uses it to wrap a passage or add an element without a fresh
+  controller.
 
 ## 0.10.0 (2026-12-03)
 

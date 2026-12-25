@@ -265,8 +265,11 @@ export function createRereadPass(host: RereadHost) {
     }
   };
 
-  /** Restore `stale` to author styling, read it again, and enhance what can be. */
-  const readapt = (stale: readonly HTMLElement[]): readonly HTMLElement[] => {
+  /**
+   * Restore `stale` to author styling, run `edit` on that author DOM if there
+   * is one, then read the paragraphs again and enhance what can be.
+   */
+  const readapt = (stale: readonly HTMLElement[], edit?: () => void): readonly HTMLElement[] => {
     /** Had rendered output to lose, for the relayout report below. */
     const wasEnhanced = new Set<HTMLElement>();
     for (const p of stale) {
@@ -295,6 +298,18 @@ export function createRereadPass(host: RereadHost) {
       record.floatDecisions.delete(p);
       record.scanned.delete(p);
     }
+    try {
+      edit?.();
+    } finally {
+      readoptRestored(stale, wasEnhanced);
+    }
+    return stale;
+  };
+
+  const readoptRestored = (
+    stale: readonly HTMLElement[],
+    wasEnhanced: ReadonlySet<HTMLElement>,
+  ) => {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
@@ -307,8 +322,17 @@ export function createRereadPass(host: RereadHost) {
       if (host.ownedState(p) === undefined && wasEnhanced.has(p)) host.emitRelayout(p);
     }
     host.reprobeBaselines();
-    return stale;
   };
 
-  return { reread };
+  /** Re-adopt `targets` around `edit`, whatever their styling reads: their content is what moves. */
+  const editContent = (targets: readonly HTMLElement[], edit: () => void): void => {
+    const restore = suppressTransitions(targets);
+    try {
+      readapt(targets, edit);
+    } finally {
+      restore();
+    }
+  };
+
+  return { reread, editContent };
 }
