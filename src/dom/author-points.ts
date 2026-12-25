@@ -50,6 +50,10 @@ export function renderedParagraph(node: Node): HTMLElement | null {
 /** Whitespace, soft hyphen, zero-width space, word joiner. */
 const LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
 
+/** Whitespace that parts two marks. U+FEFF is in `\s` and is not one: like
+ * the word joiner it glues what it stands between. */
+const PARTING = /[^\S\ufeff]/;
+
 /** Elements that stand in the text as one thing, whatever they hold: an image
  * has no character to count, yet a range can cover it alone. */
 const OBJECTS = "img,svg,math,video,canvas,iframe,object,embed";
@@ -115,7 +119,7 @@ function placeOf(root: Node, point: DomPoint): Place {
     const between = doc.createRange();
     between.setStart(from.node, from.offset);
     between.setEnd(to.node, to.offset);
-    return !/\s/.test(between.toString());
+    return !PARTING.test(between.toString());
   };
   return {
     count,
@@ -143,7 +147,7 @@ function pastSpace(root: Node, point: DomPoint): DomPoint {
     const t = node as Text;
     let spaced = false;
     for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]!); offset++) {
-      spaced ||= /\s/.test(t.data[offset]!);
+      spaced ||= PARTING.test(t.data[offset]!);
     }
     if (spaced || offset < t.data.length) return spaced ? { node: t, offset } : point;
     offset = 0;
