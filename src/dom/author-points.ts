@@ -108,12 +108,13 @@ function placeOf(root: Node, point: DomPoint): Place {
     last = after;
     return false;
   });
-  // Between two marks there is only what layout owns, so an empty stretch is none of it
+  // Between two marks there is only what layout owns. A word joiner glues what
+  // it stands between; any whitespace parts it.
   const touches = (from: DomPoint, to: DomPoint): boolean => {
     const between = doc.createRange();
     between.setStart(from.node, from.offset);
     between.setEnd(to.node, to.offset);
-    return between.toString() === "";
+    return !/\s/.test(between.toString());
   };
   return {
     count,
@@ -123,13 +124,22 @@ function placeOf(root: Node, point: DomPoint): Place {
 }
 
 /** The end of the layout-owned run after `point`, within the first text node
- * that holds whitespace of it: where a range's end rests after a space. */
+ * that holds whitespace of it: where a range's end rests after a space. An
+ * object met first ends the search, since the point stays before it. */
 function pastSpace(root: Node, point: DomPoint): DomPoint {
   if (point.node.nodeType !== Node.TEXT_NODE) return point;
-  const walker = root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = root.ownerDocument!.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
   walker.currentNode = point.node;
   let { offset } = point;
-  for (let t = point.node as Text | null; t !== null; t = walker.nextNode() as Text | null) {
+  for (let node: Node | null = point.node; node !== null; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) {
+      if ((node as Element).matches(OBJECTS)) return point;
+      continue;
+    }
+    const t = node as Text;
     let spaced = false;
     for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]!); offset++) {
       spaced ||= /\s/.test(t.data[offset]!);
@@ -138,6 +148,19 @@ function pastSpace(root: Node, point: DomPoint): DomPoint {
     offset = 0;
   }
   return point;
+}
+
+/** A point inside an object is one beside it: before it for a start, after it
+ * for an end. Both trees hold the object whole, so nothing inside it is a
+ * place the other tree could tell apart. */
+function outOfObject(root: Node, point: DomPoint, side: PointSide): DomPoint {
+  let object: Element | null = null;
+  for (let n: Node | null = point.node; n !== null && n !== root; n = n.parentNode) {
+    if (n.nodeType === Node.ELEMENT_NODE && (n as Element).matches(OBJECTS)) object = n as Element;
+  }
+  if (object === null || object.parentNode === null) return point;
+  const index = Array.prototype.indexOf.call(object.parentNode!.childNodes, object) as number;
+  return { node: object.parentNode!, offset: side === "end" ? index + 1 : index };
 }
 
 function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
@@ -174,7 +197,8 @@ export function authorPoint(point: DomPoint, side: PointSide = "start"): DomPoin
   const p = renderedParagraph(point.node);
   const content = p === null ? null : authorContent(p);
   if (p === null || content === null) return null;
-  return edgeOf(p, content, point) ?? pointAt(content, placeOf(p, point), side);
+  const beside = outOfObject(p, point, side);
+  return edgeOf(p, content, beside) ?? pointAt(content, placeOf(p, beside), side);
 }
 
 /** The point on the lines that renders a point in an enhanced paragraph's
@@ -183,7 +207,8 @@ export function renderedPoint(point: DomPoint, side: PointSide = "start"): DomPo
   const p = authorParagraph(point.node);
   if (p === null) return null;
   const content = point.node.getRootNode();
-  return edgeOf(content, p, point) ?? pointAt(p, placeOf(content, point), side);
+  const beside = outOfObject(content, point, side);
+  return edgeOf(content, p, beside) ?? pointAt(p, placeOf(content, beside), side);
 }
 
 /** The classes of the spans justif makes for layout. A clone of the author's

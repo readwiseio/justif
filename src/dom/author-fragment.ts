@@ -10,6 +10,7 @@
 
 import { authorContent, authorPoint, renderedParagraph } from "./author-points.js";
 import { clampTo, pairClones, restoreParagraphAttributes } from "./clipboard.js";
+import { states } from "./paragraph-state.js";
 
 /** The author's nodes that the part of `p`'s lines inside `share` renders. */
 function ownPiece(share: Range): DocumentFragment {
@@ -34,8 +35,10 @@ export function authorFragment(range: Range): DocumentFragment {
   const pairs = pairClones(range, copy);
   if (pairs === null) return copy;
   for (const [element, live] of pairs) {
-    if (!(live instanceof HTMLElement) || authorContent(live) === null) continue;
-    element.replaceChildren(ownPiece(clampTo(range, live)));
+    if (!(live instanceof HTMLElement) || !states.has(live)) continue;
+    // A managed paragraph in native one-line layout shows its own nodes
+    // already, and still carries what justif wrote on it.
+    if (authorContent(live) !== null) element.replaceChildren(ownPiece(clampTo(range, live)));
     restoreParagraphAttributes(element, live);
   }
   return copy;

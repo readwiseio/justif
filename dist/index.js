@@ -6240,7 +6240,7 @@ function placeOf(root, point) {
     const between = doc.createRange();
     between.setStart(from.node, from.offset);
     between.setEnd(to.node, to.offset);
-    return between.toString() === "";
+    return !/\s/.test(between.toString());
   };
   return {
     count,
@@ -6250,10 +6250,15 @@ function placeOf(root, point) {
 }
 function pastSpace(root, point) {
   if (point.node.nodeType !== Node.TEXT_NODE) return point;
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   walker.currentNode = point.node;
   let offset = point.offset;
-  for (let t = point.node; t !== null; t = walker.nextNode()) {
+  for (let node = point.node; node !== null; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) {
+      if (node.matches(OBJECTS)) return point;
+      continue;
+    }
+    const t = node;
     let spaced = false;
     for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]); offset++) {
       spaced || (spaced = /\s/.test(t.data[offset]));
@@ -6265,6 +6270,18 @@ function pastSpace(root, point) {
     offset = 0;
   }
   return point;
+}
+function outOfObject(root, point, side) {
+  let object = null;
+  for (let n = point.node; n !== null && n !== root; n = n.parentNode) {
+    if (n.nodeType === Node.ELEMENT_NODE && n.matches(OBJECTS)) object = n;
+  }
+  if (object === null || object.parentNode === null) return point;
+  const index = Array.prototype.indexOf.call(object.parentNode.childNodes, object);
+  return {
+    node: object.parentNode,
+    offset: side === "end" ? index + 1 : index
+  };
 }
 function pointAt2(root, place, side) {
   const afterLast = place.count > 0 && (side === "end" || place.touchesBefore && !place.touchesAfter);
@@ -6304,7 +6321,8 @@ function authorPoint(point, side) {
   const p = renderedParagraph(point.node);
   const content = p === null ? null : authorContent(p);
   if (p === null || content === null) return null;
-  return edgeOf(p, content, point) ?? pointAt2(content, placeOf(p, point), side);
+  const beside = outOfObject(p, point, side);
+  return edgeOf(p, content, beside) ?? pointAt2(content, placeOf(p, beside), side);
 }
 function renderedPoint(point, side) {
   if (side === void 0) {
@@ -6313,7 +6331,8 @@ function renderedPoint(point, side) {
   const p = authorParagraph(point.node);
   if (p === null) return null;
   const content = point.node.getRootNode();
-  return edgeOf(content, p, point) ?? pointAt2(p, placeOf(content, point), side);
+  const beside = outOfObject(content, point, side);
+  return edgeOf(content, p, beside) ?? pointAt2(p, placeOf(content, beside), side);
 }
 var LAYOUT_CLASSES = /* @__PURE__ */new Set(["justif-seg", "justif-joint", "justif-joint-void", "justif-break", "justif-soft-break", "justif-hyphen", "justif-hanging-end", "justif-weld-end", "justif-float-source", "justif-float-fragment", "justif-generated-weld-start", "justif-generated-weld-end", "justif-generated-outer-weld"]);
 function isLayoutElement(el) {
@@ -6347,8 +6366,8 @@ function authorFragment(range) {
   for (const _ref39 of pairs) {
     const element = _ref39[0];
     const live = _ref39[1];
-    if (!(live instanceof HTMLElement) || authorContent(live) === null) continue;
-    element.replaceChildren(ownPiece(clampTo(range, live)));
+    if (!(live instanceof HTMLElement) || !states.has(live)) continue;
+    if (authorContent(live) !== null) element.replaceChildren(ownPiece(clampTo(range, live)));
     restoreParagraphAttributes(element, live);
   }
   return copy;
