@@ -4,6 +4,8 @@ import { enhance, openFixture } from "./helpers/fixture.js";
 /**
  * A host changes the content of enhanced paragraphs through `editContent()`:
  * its edit runs on the author DOM, and the lines are set again from the result.
+ * An edit that leaves the text as it was leaves each line where it was when
+ * the lines still fit.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -231,4 +233,48 @@ test("an edit that leaves the text as it was leaves every line where it was", as
   });
   expect(result.set).toBeGreaterThan(50);
   expect(result.moved).toEqual([]);
+});
+
+test("an edit that makes a line too long for its measure lets the lines be chosen again", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face.";
+    const widths = Array.from({ length: 40 }, (_, at) => 240 + at * 9);
+    host.innerHTML = widths.map((width) => `<p style="width:${width}px">${prose}</p>`).join("");
+    const paragraphs = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(paragraphs, {});
+    await j.controller.ready;
+    // five words set much wider: the line they stood on cannot hold them
+    j.controller.editContent(paragraphs, () => {
+      for (const p of paragraphs) {
+        const text = p.firstChild as Text;
+        const passage = text.splitText(text.data.indexOf("the youngest"));
+        passage.splitText("the youngest was so beautiful".length);
+        const wide = document.createElement("span");
+        wide.style.letterSpacing = "4px";
+        passage.replaceWith(wide);
+        wide.append(passage);
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const past = paragraphs.flatMap((p, at) => {
+      const right = p.getBoundingClientRect().right;
+      return Array.from(p.querySelectorAll(".justif-seg"))
+        .filter((segment) => segment.getBoundingClientRect().right > right + 6)
+        .map((segment) => `${widths[at]}px: "${segment.textContent!.slice(-20)}"`);
+    });
+    return {
+      set: paragraphs.filter((p) => p.hasAttribute("data-justif")).length,
+      past: past.slice(0, 3),
+    };
+  });
+  expect(result.set).toBeGreaterThan(30);
+  expect(result.past).toEqual([]);
 });

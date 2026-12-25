@@ -46,7 +46,7 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
   let chars = 0;
   let text = "";
   let end = 0;
-  /** The best break seen for the pending line end, and whether a glue. */
+  /** The first legal break at the pending line end, or -1. */
   let found = -1;
   const take = (): boolean => {
     if (found === -1) return false;
@@ -67,6 +67,8 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
       continue;
     }
     if (wanted === undefined || chars !== wanted.chars || found !== -1) continue;
+    // What may be broken at is the breaker's rule (`attempt` in breaker.ts):
+    // change one, change both.
     if (it.type === ItemType.Penalty) {
       // a hyphenated end is a penalty that draws a hyphen; any other is the first break offered
       if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
