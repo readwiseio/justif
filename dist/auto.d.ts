@@ -212,7 +212,7 @@ interface JustifyOptions {
     /**
      * Clean library-introduced characters out of copied text (default true).
      * Wrap determinism renders mid-line run-boundary spaces as NBSP and rare
-     * dash junctions carry a U+2060 word joiner — plumbing that shouldn't
+     * breakable junctions carry a U+2060 word joiner — plumbing that shouldn't
      * survive into the clipboard. Word joiners are always removed; NBSPs are
      * normalized back to spaces only when the selection's paragraphs
      * contained no author NBSPs (author intent like `Fig.&nbsp;7` wins over

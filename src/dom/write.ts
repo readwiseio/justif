@@ -70,7 +70,7 @@ export const OBJECT_WRAP_SPARE_PX = 0.25;
 const STYLE_ID = "justif-style";
 /** U+2060 WORD JOINER: forbids a break at either of its sides, and is
  * stripped from copies by the clipboard cleanup like the ones segments.ts
- * writes at dash junctions. */
+ * writes at breakable junctions. */
 const WORD_JOINER = "\u2060";
 export const px = (v: number): string => `${Math.round(v * 1000) / 1000}px`;
 
