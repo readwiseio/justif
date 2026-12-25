@@ -83,6 +83,23 @@ test("an inline-block element added during the edit is set on a line", async ({ 
   expect(result).toEqual({ enhanced: true, inColumn: true });
 });
 
+test("a style the edit writes on a target is the author's from then on", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const p2 = document.getElementById("p2")!;
+    p2.setAttribute("style", "margin-top: 3px");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(document.querySelectorAll("#host p"), {});
+    j.controller.editContent([p2], () => {
+      p2.style.color = "red";
+    });
+    const enhanced = p2.hasAttribute("data-justif");
+    j.controller.destroy();
+    return { enhanced, color: p2.style.color, marginTop: p2.style.marginTop };
+  });
+  expect(result).toEqual({ enhanced: true, color: "red", marginTop: "3px" });
+});
+
 test("a paragraph that is not a target keeps its lines exactly as they were", async ({ page }) => {
   const kept = await page.evaluate(() => {
     const line = document.querySelector("#p1 .justif-seg")!;

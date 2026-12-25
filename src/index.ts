@@ -110,8 +110,9 @@ export interface JustifyController {
    *
    * `edit` is synchronous and nothing paints while it runs, so the reader never
    * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
-   * computed styles and selectors work as on a page justif never touched. It
-   * must not call back into this controller. If it throws, the targets are set
+   * computed styles and selectors work as on a page justif never touched,
+   * except that each carries the `justif-no-transition` class until the call
+   * ends. It must not call back into this controller. If it throws, the targets are set
    * again from whatever it had done, and the error is thrown on.
    *
    * Every target is restored, scanned and enhanced again, `rescan()`'s way and
