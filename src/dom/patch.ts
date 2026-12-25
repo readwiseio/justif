@@ -282,10 +282,18 @@ export function createPatchPass(host: PatchHost) {
    * mode is the sole exception, and only when the breaker reached the FULL
    * target rather than one of lastLineMinWidth's degraded fallback rungs: an
    * unreachable line remains native instead of being partially widened.
+   * A line that fits only tightened, or with its end hung, is set too.
    */
-  const oneLineStaysNative = (layout: PartsLayout, paragraphMinWidth: number): boolean => {
+  const oneLineStaysNative = (
+    state: ParaState,
+    layout: PartsLayout,
+    paragraphMinWidth: number,
+  ): boolean => {
     const { onlyLine, onlyResult } = layout;
     if (onlyLine === null || onlyResult === null) return false;
+    // The browser neither tightens a line nor hangs its end, so it would wrap this one
+    const nativeHang = nativeHangIndent(state, onlyLine.leftHang) === null ? 0 : onlyLine.leftHang;
+    if (onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
     const adjusted =
       Math.abs(onlyLine.glueRatio) > 1e-9 ||
       Math.abs(onlyLine.trackRatio) > 1e-9 ||
@@ -324,7 +332,7 @@ export function createPatchPass(host: PatchHost) {
     const oneLineNative =
       layout.visualLineCount === 1 &&
       state.scan.hardBreaks.length === 0 &&
-      oneLineStaysNative(layout, paragraphMinWidth);
+      oneLineStaysNative(state, layout, paragraphMinWidth);
     const nativeIndent = oneLineNative
       ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0)
       : null;

@@ -3626,7 +3626,8 @@ function layoutLines(para, breaks, widths, opts, priorLastLineFit) {
       rightHang,
       overfull,
       overflowPx,
-      width: W
+      width: W,
+      unhungWidth: L + leftHang + rightHang
     });
   }
   return lines;
@@ -3641,4 +3642,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-QE7NAXWZ.js.map
+//# sourceMappingURL=chunk-OV7VX2UF.js.map

@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-QE7NAXWZ.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-QE7NAXWZ.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-OV7VX2UF.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-OV7VX2UF.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -5717,10 +5717,12 @@ function createPatchPass(host) {
       onlyResult
     };
   };
-  const oneLineStaysNative = (layout, paragraphMinWidth) => {
+  const oneLineStaysNative = (state, layout, paragraphMinWidth) => {
     const onlyLine = layout.onlyLine,
       onlyResult = layout.onlyResult;
     if (onlyLine === null || onlyResult === null) return false;
+    const nativeHang = nativeHangIndent(state, onlyLine.leftHang) === null ? 0 : onlyLine.leftHang;
+    if (onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
     const adjusted = Math.abs(onlyLine.glueRatio) > 1e-9 || Math.abs(onlyLine.trackRatio) > 1e-9 || Math.abs(onlyLine.fontStretch - 100) > 1e-9;
     const reachedFullWidth = paragraphMinWidth === 1 && (onlyResult.endingMinWidth ?? paragraphMinWidth) >= 1 - 1e-9 && onlyLine.overfull !== true && adjusted;
     return !reachedFullWidth;
@@ -5747,7 +5749,7 @@ function createPatchPass(host) {
         parts: lineEndsOfState(state)
       } : null;
     }
-    const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
+    const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(state, layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
     if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);

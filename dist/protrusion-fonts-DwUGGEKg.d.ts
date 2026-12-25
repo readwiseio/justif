@@ -531,6 +531,8 @@ interface Line {
     overflowPx: number;
     /** Target width this line was set to. */
     width: number;
+    /** Px the line's content takes unadjusted, with nothing hung past either edge. */
+    unhungWidth: number;
 }
 declare function lineWidthAt(widths: LineWidths, line: number): number;
 /**
