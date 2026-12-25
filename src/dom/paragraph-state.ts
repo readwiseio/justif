@@ -99,6 +99,9 @@ export interface ParaState {
  * state carries the owner of the controller that created it. */
 export const states = new WeakMap<HTMLElement, ParaState>();
 
+/** The paragraph each fragment of parked author nodes (`ParaState.original`) belongs to. */
+export const authorParagraphs = new WeakMap<Node, HTMLElement>();
+
 /**
  * Put an inline style attribute's TEXT back exactly, after CSSOM writes have
  * re-serialized it. A no-op when the text already matches.
@@ -506,6 +509,7 @@ export function restoreParagraph(p: HTMLElement): void {
  */
 export function beginEnhancement(p: HTMLElement, state: ParaState): void {
   state.original.append(...p.childNodes);
+  authorParagraphs.set(state.original, p);
   state.enhanced = true;
   p.setAttribute("data-justif", "");
   if (state.scan.floatIntrusion?.kind === "first-letter") {
