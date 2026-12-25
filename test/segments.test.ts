@@ -490,7 +490,7 @@ describe("buildRenderSegments", () => {
     const i = element("i");
     const texts = (runs: Parameters<typeof scanOf>[0]) =>
       segment(scanOf(runs), 1000).segments.map((s) => s.text);
-    for (const mark of ["…", "?", "‽", ".”"]) {
+    for (const mark of ["…", "?", "‽", ".”", "؟"]) {
       expect(texts([{ text: `Is there${mark}` }, { text: "something", ancestors: [i] }])).toEqual([
         `Is there${mark}`,
         "⁠something",
@@ -511,6 +511,15 @@ describe("buildRenderSegments", () => {
     expect(
       texts([{ text: "as shown." }, { text: "[1]", ancestors: [a] }, { text: " Then" }]),
     ).toEqual(["as shown.", "\u2060[1]", "\u00a0Then"]);
+    // a low opening quote after a period, and a dagger after an exclamation mark
+    expect(texts([{ text: "Er sagte." }, { text: "„Nein", ancestors: [a] }])).toEqual([
+      "Er sagte.",
+      "⁠„Nein",
+    ]);
+    expect(texts([{ text: "What a day!" }, { text: "†", ancestors: [a] }])).toEqual([
+      "What a day!",
+      "⁠†",
+    ]);
     // after a space the bracket starts a word of its own
     expect(texts([{ text: "as shown. " }, { text: "[1]", ancestors: [a] }])).toEqual([
       "as shown. ",
