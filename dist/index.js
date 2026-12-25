@@ -6262,13 +6262,12 @@ function outOfObject(root, point, side) {
     offset: side === "end" ? index + 1 : index
   };
 }
+var JOINER = /[\u2060\ufeff]/;
 function beforeJoiners(point) {
   if (point.node.nodeType !== Node.TEXT_NODE) return point;
   const data = point.node.data;
   let offset = point.offset;
-  while (offset > 0 && LAYOUT_OWNED.test(data[offset - 1]) && !PARTING.test(data[offset - 1])) {
-    offset--;
-  }
+  while (offset > 0 && JOINER.test(data[offset - 1])) offset--;
   return {
     node: point.node,
     offset

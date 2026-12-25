@@ -168,15 +168,17 @@ function outOfObject(root: Node, point: DomPoint, side: PointSide): DomPoint {
   return { node: object.parentNode!, offset: side === "end" ? index + 1 : index };
 }
 
+/** The two characters that glue what they stand between. A zero-width space
+ * and a soft hyphen are layout's too, but they are places to break. */
+const JOINER = /[\u2060\ufeff]/;
+
 /** A start before a mark takes in the joiners that lead it in its own text
  * node: they are glued to it, and a range that starts there starts with them. */
 function beforeJoiners(point: DomPoint): DomPoint {
   if (point.node.nodeType !== Node.TEXT_NODE) return point;
   const { data } = point.node as Text;
   let { offset } = point;
-  while (offset > 0 && LAYOUT_OWNED.test(data[offset - 1]!) && !PARTING.test(data[offset - 1]!)) {
-    offset--;
-  }
+  while (offset > 0 && JOINER.test(data[offset - 1]!)) offset--;
   return { node: point.node, offset };
 }
 
