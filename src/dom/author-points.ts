@@ -100,19 +100,30 @@ function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
   return last;
 }
 
+/** A paragraph's own start and end are its content's in either tree, and
+ * stay element points: neither is a place in the text. */
+function edgeOf(from: Node, to: Node, point: DomPoint): DomPoint | null {
+  if (point.node !== from) return null;
+  if (point.offset === 0) return { node: to, offset: 0 };
+  return point.offset >= from.childNodes.length ? { node: to, offset: to.childNodes.length } : null;
+}
+
 /** The point in the author's nodes that a point on an enhanced paragraph's
  * lines renders; null when `point` is on no such lines. */
 export function authorPoint(point: DomPoint, side: PointSide = "start"): DomPoint | null {
   const p = renderedParagraph(point.node);
   const content = p === null ? null : authorContent(p);
-  return p === null || content === null ? null : pointAt(content, placeOf(p, point), side);
+  if (p === null || content === null) return null;
+  return edgeOf(p, content, point) ?? pointAt(content, placeOf(p, point), side);
 }
 
 /** The point on the lines that renders a point in an enhanced paragraph's
  * parked author nodes; null when `point` is in no such nodes. */
 export function renderedPoint(point: DomPoint, side: PointSide = "start"): DomPoint | null {
   const p = authorParagraph(point.node);
-  return p === null ? null : pointAt(p, placeOf(point.node.getRootNode(), point), side);
+  if (p === null) return null;
+  const content = point.node.getRootNode();
+  return edgeOf(content, p, point) ?? pointAt(p, placeOf(content, point), side);
 }
 
 /** The classes of the spans justif makes for layout. A clone of the author's

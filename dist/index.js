@@ -6210,20 +6210,34 @@ function pointAt2(root, place, side) {
   }
   return last;
 }
+function edgeOf(from, to, point) {
+  if (point.node !== from) return null;
+  if (point.offset === 0) return {
+    node: to,
+    offset: 0
+  };
+  return point.offset >= from.childNodes.length ? {
+    node: to,
+    offset: to.childNodes.length
+  } : null;
+}
 function authorPoint(point, side) {
   if (side === void 0) {
     side = "start";
   }
   const p = renderedParagraph(point.node);
   const content = p === null ? null : authorContent(p);
-  return p === null || content === null ? null : pointAt2(content, placeOf(p, point), side);
+  if (p === null || content === null) return null;
+  return edgeOf(p, content, point) ?? pointAt2(content, placeOf(p, point), side);
 }
 function renderedPoint(point, side) {
   if (side === void 0) {
     side = "start";
   }
   const p = authorParagraph(point.node);
-  return p === null ? null : pointAt2(p, placeOf(point.node.getRootNode(), point), side);
+  if (p === null) return null;
+  const content = point.node.getRootNode();
+  return edgeOf(content, p, point) ?? pointAt2(p, placeOf(content, point), side);
 }
 var LAYOUT_CLASSES = /* @__PURE__ */new Set(["justif-seg", "justif-joint", "justif-joint-void", "justif-break", "justif-soft-break", "justif-hyphen", "justif-hanging-end", "justif-weld-end", "justif-float-source", "justif-float-fragment", "justif-generated-weld-start", "justif-generated-weld-end", "justif-generated-outer-weld"]);
 function isLayoutElement(el) {

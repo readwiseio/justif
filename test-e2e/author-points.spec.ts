@@ -58,6 +58,23 @@ test("a range over an author's element covers the same words on the lines", asyn
   for (const { author, rendered } of texts) expect(rendered).toBe(author);
 });
 
+test("a paragraph's own start and end stay its start and end", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const { authorContent, authorPoint, renderedPoint } = window.__justif;
+    const p = document.getElementById("p2")!;
+    const content = authorContent(p)!;
+    const start = authorPoint({ node: p, offset: 0 })!;
+    const end = authorPoint({ node: p, offset: p.childNodes.length })!;
+    const back = renderedPoint({ node: content, offset: content.childNodes.length })!;
+    return {
+      start: start.node === content && start.offset === 0,
+      end: end.node === content && end.offset === content.childNodes.length,
+      back: back.node === p && back.offset === p.childNodes.length,
+    };
+  });
+  expect(result).toEqual({ start: true, end: true, back: true });
+});
+
 test("the author's nodes are reachable only while the paragraph is enhanced", async ({ page }) => {
   const result = await page.evaluate(() => {
     const { authorContent, authorParagraph, authorPoint, renderedPoint, controller } =
