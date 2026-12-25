@@ -10,11 +10,12 @@
  * or a selection on the lines. The parked nodes are read-only while the
  * paragraph is enhanced: nothing re-reads them, so an edit there is not shown.
  *
- * Both trees hold the same characters in the same order. They differ only in
- * what layout owns: how whitespace collapsed, where a soft hyphen or a
- * zero-width space sits, the word joiners and joints the lines add. A point
- * is therefore carried across by the count of the other characters before it.
- * Nothing is recorded per layout; a lookup walks one paragraph's text.
+ * Both trees hold the same characters and the same objects (an image, an
+ * inline SVG) in the same order. They differ only in what layout owns: how
+ * whitespace collapsed, where a soft hyphen or a zero-width space sits, the
+ * word joiners and joints the lines add. A point is therefore carried across
+ * by the count of the shared marks before it. Nothing is recorded per layout;
+ * a lookup walks one paragraph's content.
  */
 
 import { authorParagraphs, states } from "./paragraph-state.js";
@@ -48,48 +49,85 @@ function renderedParagraph(node: Node): HTMLElement | null {
 /** Whitespace, soft hyphen, zero-width space, word joiner. */
 const LAYOUT_OWNED = /[\s\u00ad\u200b\u2060]/;
 
-/** Which neighbour a point between two touching characters stays with when
- * the other tree parts them, as a line break parts a hyphenated word: the one
+/** Elements that stand in the text as one thing, whatever they hold: an image
+ * has no character to count, yet a range can cover it alone. */
+const OBJECTS = "img,svg,math,video,canvas,iframe,object,embed";
+
+/**
+ * Walks what the two trees share, in order: each character layout does not
+ * own, and each object. `visit` gets the points on either side of one, and
+ * ends the walk by returning true.
+ */
+function eachMark(node: Node, visit: (before: DomPoint, after: DomPoint) => boolean): boolean {
+  let index = 0;
+  for (let child = node.firstChild; child !== null; child = child.nextSibling, index++) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      const { data } = child as Text;
+      for (let i = 0; i < data.length; i++) {
+        if (LAYOUT_OWNED.test(data[i]!)) continue;
+        if (visit({ node: child, offset: i }, { node: child, offset: i + 1 })) return true;
+      }
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const done = (child as Element).matches(OBJECTS)
+        ? visit({ node, offset: index }, { node, offset: index + 1 })
+        : eachMark(child, visit);
+      if (done) return true;
+    }
+  }
+  return false;
+}
+
+/** Which neighbour a point between two touching marks stays with when the
+ * other tree parts them, as a line break parts a hyphenated word: the one
  * after it, as the start of a range does, or the one before it, as an end. */
 export type PointSide = "start" | "end";
 
 interface Place {
-  /** Characters layout does not own before the point. */
+  /** Marks before the point. */
   count: number;
-  /** The point touches the character before it, and the one after it. */
+  /** Nothing layout owns lies between the point and the mark before it, and
+   * the mark after it. */
   touchesBefore: boolean;
   touchesAfter: boolean;
 }
 
 function placeOf(root: Node, point: DomPoint): Place {
   const doc = root.ownerDocument!;
-  const before = doc.createRange();
-  before.setStart(root, 0);
-  before.setEnd(point.node, point.offset);
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const place: Place = { count: 0, touchesBefore: false, touchesAfter: false };
-  for (let t = walker.nextNode() as Text | null; t !== null; t = walker.nextNode() as Text | null) {
-    const end =
-      t === point.node
-        ? point.offset
-        : before.comparePoint(t, t.data.length) === 0
-          ? t.data.length
-          : 0;
-    for (let i = 0; i < end; i++) {
-      place.touchesBefore = !LAYOUT_OWNED.test(t.data[i]!);
-      if (place.touchesBefore) place.count++;
+  const upTo = doc.createRange();
+  upTo.setStart(root, 0);
+  upTo.setEnd(point.node, point.offset);
+  let count = 0;
+  let last: DomPoint | null = null;
+  let next: DomPoint | null = null;
+  eachMark(root, (before, after) => {
+    if (upTo.comparePoint(after.node, after.offset) > 0) {
+      next = before;
+      return true;
     }
-    if (end < t.data.length) {
-      place.touchesAfter = !LAYOUT_OWNED.test(t.data[end]!);
-      break;
-    }
-  }
-  return place;
+    count++;
+    last = after;
+    return false;
+  });
+  // Between two marks there is only what layout owns, so an empty stretch is none of it
+  const touches = (from: DomPoint, to: DomPoint): boolean => {
+    const between = doc.createRange();
+    between.setStart(from.node, from.offset);
+    between.setEnd(to.node, to.offset);
+    return between.toString() === "";
+  };
+  return {
+    count,
+    touchesBefore: last !== null && touches(last, point),
+    touchesAfter: next !== null && touches(point, next),
+  };
 }
 
 /** The end of the layout-owned run after `point`, within the first text node
  * that holds whitespace of it: where a range's end rests after a space. */
-function pastSpace(walker: TreeWalker, point: DomPoint): DomPoint {
+function pastSpace(root: Node, point: DomPoint): DomPoint {
+  if (point.node.nodeType !== Node.TEXT_NODE) return point;
+  const walker = root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  walker.currentNode = point.node;
   let { offset } = point;
   for (let t = point.node as Text | null; t !== null; t = walker.nextNode() as Text | null) {
     let spaced = false;
@@ -107,22 +145,19 @@ function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
   const afterLast =
     place.count > 0 && (side === "end" || (place.touchesBefore && !place.touchesAfter));
   const target = afterLast ? place.count : place.count + 1;
-  const walker = root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let seen = 0;
+  let found: DomPoint | null = null;
   let last: DomPoint = { node: root, offset: 0 };
-  for (let t = walker.nextNode() as Text | null; t !== null; t = walker.nextNode() as Text | null) {
-    for (let i = 0; i < t.data.length; i++) {
-      if (LAYOUT_OWNED.test(t.data[i]!)) continue;
-      if (++seen < target) {
-        last = { node: t, offset: i + 1 };
-        continue;
-      }
-      if (!afterLast) return { node: t, offset: i };
-      const after = { node: t, offset: i + 1 };
-      return place.touchesBefore ? after : pastSpace(walker, after);
+  eachMark(root, (before, after) => {
+    if (++seen < target) {
+      last = after;
+      return false;
     }
-  }
-  return last;
+    found = afterLast ? after : before;
+    return true;
+  });
+  if (found === null) return last;
+  return afterLast && !place.touchesBefore ? pastSpace(root, found) : found;
 }
 
 /** A paragraph's own start and end are its content's in either tree, and
