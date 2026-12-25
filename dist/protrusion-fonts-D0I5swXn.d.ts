@@ -227,6 +227,9 @@ interface Box {
  * is the line's edge. One that closes or opens a padded inline carries that
  * edge, and is the line's edge itself. */
 declare function isEdgelessBoxless(it: Item): boolean;
+/** What stands between a boxless object that opens a line and the line's
+ * first glyph, with no width: the leading space, and the penalty before it. */
+declare function isUndrawnAfterObject(it: Item): boolean;
 interface Glue {
     type: typeof ItemType.Glue;
     width: number;
@@ -448,7 +451,8 @@ interface ParagraphItems {
     cumTrackY: Float64Array;
     /** Index of the first box at or after item i (items.length if none). */
     firstBoxAfter: Int32Array;
-    /** Index of the last box STRICTLY BEFORE item i (−1 if none). A break at i
+    /** Index of the last box STRICTLY BEFORE item i that is not an edgeless
+     * boxless object (−1 if none). A break at i
      * inherits that box's protrusion and hang flex, so the breaker resolves it
      * at every breakpoint; precomputing turns the walk back over penalties and
      * glue into one array read. */
@@ -708,4 +712,4 @@ declare function composeProtrusion(base: ProtrusionTable, user: ProtrusionTable 
  */
 declare function fontProtrusion(familyList: string): ProtrusionTable | undefined;
 
-export { protrusionCodes as A, type BuildOptions as B, CJK_CHAR as C, type ExpansionOptions as E, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, isEdgelessBoxless as v, kinsokuNotAtLineEnd as w, kinsokuNotAtLineStart as x, latinProtrusion as y, lineWidthAt as z };
+export { lineWidthAt as A, type BuildOptions as B, CJK_CHAR as C, protrusionCodes as D, type ExpansionOptions as E, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, isEdgelessBoxless as v, isUndrawnAfterObject as w, kinsokuNotAtLineEnd as x, kinsokuNotAtLineStart as y, latinProtrusion as z };

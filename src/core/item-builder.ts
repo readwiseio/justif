@@ -67,7 +67,7 @@ export class ItemBuilder {
   private pendingLeadingSpace = false;
   private hasBox = false;
   /** Some box so far occupies flow (has text left after a float's exclusion,
-   * or is an atomic object). */
+   * or is an in-flow atomic object). */
   private hasFlowBox = false;
 
   // Inline boundaries (RunText.startEdge/endEdge) and no-break scopes

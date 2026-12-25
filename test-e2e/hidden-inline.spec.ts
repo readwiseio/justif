@@ -234,6 +234,8 @@ test("a hidden element beside hanging punctuation leaves the line's edges where 
     // a quote that opens a line after the element, and a period that ends one before it
     const cases = [
       [`“Near the castle,” they said, ${body}`, `${hidden}“Near the castle,” they said, ${body}`],
+      // a page number at a paragraph's start, as a converter writes it: with a space after
+      [`“Near the castle,” they said, ${body}`, `${hidden} “Near the castle,” they said, ${body}`],
       [`In olden times ${body} “Near.”`, `In olden times ${body}${hidden} “Near.”`],
     ];
     const widths = Array.from({ length: 40 }, (_, at) => 300 + at * 6);
@@ -333,6 +335,90 @@ test("a hidden element after a comma beside a drop cap leaves the lines beside t
     return found;
   });
   expect(taller).toEqual([]);
+});
+
+test("the text copied across a hidden element leaves the element's text out", async ({ page }) => {
+  const copied = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.innerHTML = `<p style="width:320px">In olden times when wishing still helped one, there lived a king <span style="display:none">page 12</span> whose daughters were all beautiful; and the youngest was so beautiful that the sun itself was astonished.</p>`;
+    const p = host.querySelector("p")!;
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify([p]);
+    await j.controller.ready;
+    getSelection()!.selectAllChildren(p);
+    const data = new DataTransfer();
+    document.dispatchEvent(
+      new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    return { text: data.getData("text/plain"), set: p.hasAttribute("data-justif") };
+  });
+  expect(copied.set).toBe(true);
+  expect(copied.text).toContain("a king whose daughters");
+  expect(copied.text).not.toContain("page 12");
+});
+
+test("punctuation that closes a painted inline before a hidden element stays inside the paint", async ({
+  page,
+}) => {
+  const moved = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const hidden = `<span class="page" style="display:none">12</span>`;
+    const words =
+      "there lived a king, whose daughters, were all beautiful; and the youngest, was so beautiful, that the sun itself, which has seen, so much, was astonished.";
+    // every clause is a painted inline that closes on its punctuation, then on a hidden element
+    const prose = (close: string, padding: string) =>
+      words.replace(
+        /([^,;.]+[,;.])/g,
+        `<mark style="background:#ff0;${padding}">$1${close}</mark>`,
+      );
+    const widths = Array.from({ length: 40 }, (_, at) => 280 + at * 6);
+    const paddings = ["", "padding:0 3px"];
+    host.innerHTML = widths
+      .flatMap((width) =>
+        paddings.map(
+          (padding) =>
+            `<div style="width:${width}px"><p class="plain">${prose("", padding)}</p><p class="hiding">${prose(hidden, padding)}</p></div>`,
+        ),
+      )
+      .join("");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // the right edge of the text on each line, from the paragraph's left
+    const endsOf = (p: Element): number[] => {
+      const box = p.getBoundingClientRect();
+      const byTop = new Map<number, number>();
+      const range = document.createRange();
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentElement!.closest(".page") !== null) continue;
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) {
+          if (rect.width === 0) continue;
+          const top = Math.round(rect.top - box.top);
+          byTop.set(top, Math.max(byTop.get(top) ?? -Infinity, rect.right - box.left));
+        }
+      }
+      return [...byTop.values()];
+    };
+    const plain = Array.from(host.querySelectorAll(".plain"), endsOf);
+    return Array.from(host.querySelectorAll(".hiding"), endsOf)
+      .map((ends, at) => ({ at, ends, plain: plain[at]! }))
+      .filter(
+        ({ ends, plain }) =>
+          ends.length !== plain.length ||
+          ends.some((end, line) => Math.abs(end - plain[line]!) >= 1),
+      )
+      .map(
+        ({ at, ends, plain }) =>
+          `${widths[Math.floor(at / 2)]}px ${paddings[at % 2]}: ${ends.map((e) => e.toFixed(1)).join(" ")} | plain ${plain.map((e) => e.toFixed(1)).join(" ")}`,
+      )
+      .slice(0, 3);
+  });
+  expect(moved).toEqual([]);
 });
 
 test("an inline-block with no width keeps the space on each side of it", async ({ page }) => {

@@ -7,6 +7,9 @@ var ItemType = {
 function isEdgelessBoxless(it) {
   return it.type === ItemType.Box && it.boxless === true && it.padPx === void 0 && it.paintedEnd !== true;
 }
+function isUndrawnAfterObject(it) {
+  return it.type === ItemType.Glue ? it.leading === true : it.type === ItemType.Penalty && it.width === 0;
+}
 var defaultBuildOptions = {
   hyphenPenalty: 50,
   exHyphenPenalty: 50,
@@ -965,7 +968,7 @@ var ItemBuilder = class {
     this.pendingLeadingSpace = false;
     this.hasBox = false;
     /** Some box so far occupies flow (has text left after a float's exclusion,
-     * or is an atomic object). */
+     * or is an in-flow atomic object). */
     this.hasFlowBox = false;
     // Inline boundaries (RunText.startEdge/endEdge) and no-break scopes
     // (atomicKey). An opening edge waits in pendingPad until the element's first
@@ -2974,7 +2977,11 @@ function rpAt(it, endBox) {
 }
 function startHang(items, start, line) {
   let at = start;
-  for (let it2 = items[at]; it2 !== void 0 && isEdgelessBoxless(it2); it2 = items[at]) at++;
+  let pastObject = false;
+  for (let it2 = items[at]; it2 !== void 0; it2 = items[at]) {
+    if (isEdgelessBoxless(it2)) pastObject = true;else if (!pastObject || !isUndrawnAfterObject(it2)) break;
+    at++;
+  }
   const it = items[at];
   if (it === void 0 || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
@@ -3633,5 +3640,5 @@ function lineText(para, line) {
   if (line.hyphenated) out += "\u2010";
   return out;
 }
-export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-RHFQD7KP.js.map
+export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
+//# sourceMappingURL=chunk-677TRQTY.js.map

@@ -236,6 +236,14 @@ export function isEdgelessBoxless(it: Item): boolean {
   );
 }
 
+/** What stands between a boxless object that opens a line and the line's
+ * first glyph, with no width: the leading space, and the penalty before it. */
+export function isUndrawnAfterObject(it: Item): boolean {
+  return it.type === ItemType.Glue
+    ? it.leading === true
+    : it.type === ItemType.Penalty && it.width === 0;
+}
+
 export interface Glue {
   type: typeof ItemType.Glue;
   width: number;
@@ -485,7 +493,8 @@ export interface ParagraphItems {
   cumTrackY: Float64Array;
   /** Index of the first box at or after item i (items.length if none). */
   firstBoxAfter: Int32Array;
-  /** Index of the last box STRICTLY BEFORE item i (−1 if none). A break at i
+  /** Index of the last box STRICTLY BEFORE item i that is not an edgeless
+   * boxless object (−1 if none). A break at i
    * inherits that box's protrusion and hang flex, so the breaker resolves it
    * at every breakpoint; precomputing turns the walk back over penalties and
    * glue into one array read. */

@@ -41,6 +41,9 @@ const BLOCKY_TAGS =
  */
 function plainTextOf(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  // The clone of an element that is not displayed carries that inline (see
+  // readAtomicBox): a selection's text leaves its text out.
+  if ((node as Partial<HTMLElement>).style?.display === "none") return "";
   let out = "";
   for (let c = node.firstChild; c !== null; c = c.nextSibling) out += plainTextOf(c);
   if (node.nodeType === Node.ELEMENT_NODE) {
