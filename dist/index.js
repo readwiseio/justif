@@ -4988,8 +4988,10 @@ function shedSafetyPad(shed, paragraph, built, last, endBox) {
 var AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 var DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
 var BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
+var BREAKS_BEFORE = /[([\u00A1\u00BF\u201C\u2018]/;
+var LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 function isBreakableJunction(last, first) {
-  return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last);
+  return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last) || BREAKS_BEFORE.test(first) && last !== "" && !LETTER_OR_DIGIT.test(last);
 }
 var LIGA_EXPLICITLY_OFF = /["']liga["']\s*(?:0|off)\b/i;
 var CLIG_EXPLICITLY_OFF = /["']clig["']\s*(?:0|off)\b/i;

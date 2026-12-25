@@ -7,7 +7,7 @@ import { openFixture } from "./helpers/fixture.js";
  * boundary between two elements the line has to forbid it.
  *
  * WebKit also breaks after a closing double quote. No paragraph here makes it
- * take that break, so the rule has no case below.
+ * take that break: test/segments.test.ts holds the rule on every engine.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -43,6 +43,7 @@ for (const [name, mark] of [
       await j.controller.ready;
       await new Promise((resolve) => setTimeout(resolve, 500));
       const found: string[] = [];
+      let checked = 0;
       for (const [at, p] of Array.from(host.querySelectorAll("p")).entries()) {
         if (!p.hasAttribute("data-justif")) continue;
         for (const element of p.querySelectorAll("i")) {
@@ -50,6 +51,7 @@ for (const [name, mark] of [
           // a joint or a break between them is a place justif itself broke the line
           if (!(before instanceof HTMLElement) || !before.classList.contains("justif-seg"))
             continue;
+          checked++;
           const [last, first] = [before.getBoundingClientRect(), element.getBoundingClientRect()];
           if (Math.abs(last.top - first.top) > 4) {
             found.push(
@@ -58,8 +60,9 @@ for (const [name, mark] of [
           }
         }
       }
-      return found.slice(0, 4);
+      return { found: found.slice(0, 4), checked };
     }, mark);
-    expect(broken).toEqual([]);
+    expect(broken.checked).toBeGreaterThan(100);
+    expect(broken.found).toEqual([]);
   });
 }

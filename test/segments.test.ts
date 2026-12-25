@@ -486,6 +486,38 @@ describe("buildRenderSegments", () => {
     ]);
   });
 
+  it("forbids a break where two runs meet after a mark a browser breaks after", () => {
+    const i = element("i");
+    const texts = (runs: Parameters<typeof scanOf>[0]) =>
+      segment(scanOf(runs), 1000).segments.map((s) => s.text);
+    for (const mark of ["…", "?", "‽", ".”"]) {
+      expect(texts([{ text: `Is there${mark}` }, { text: "something", ancestors: [i] }])).toEqual([
+        `Is there${mark}`,
+        "⁠something",
+      ]);
+    }
+    // an apostrophe and a period are not such marks
+    expect(texts([{ text: "cats’" }, { text: "toys", ancestors: [i] }])).toEqual(["cats’", "toys"]);
+    expect(texts([{ text: "the end." }, { text: "Then", ancestors: [i] }])).toEqual([
+      "the end.",
+      "Then",
+    ]);
+  });
+
+  it("forbids a break where a run that opens with a bracket follows punctuation", () => {
+    const a = element("a");
+    const texts = (runs: Parameters<typeof scanOf>[0]) =>
+      segment(scanOf(runs), 1000).segments.map((s) => s.text);
+    expect(
+      texts([{ text: "as shown." }, { text: "[1]", ancestors: [a] }, { text: " Then" }]),
+    ).toEqual(["as shown.", "\u2060[1]", "\u00a0Then"]);
+    // after a letter no browser breaks before the bracket
+    expect(texts([{ text: "as shown" }, { text: "[1]", ancestors: [a] }])).toEqual([
+      "as shown",
+      "[1]",
+    ]);
+  });
+
   it("places an object alone, welded only where the line does not end", () => {
     const { segments } = segment(
       scanOf([{ text: "before " }, { text: "", objectPx: 30 }, { text: " after it" }]),
