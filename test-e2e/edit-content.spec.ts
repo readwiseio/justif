@@ -207,7 +207,7 @@ test("an edit that leaves the text as it was leaves every line where it was", as
         const passage = text.splitText(text.data.indexOf("the youngest"));
         passage.splitText("the youngest was".length);
         const mark = document.createElement("span");
-        mark.style.letterSpacing = "-0.6px";
+        mark.style.letterSpacing = "-0.2px";
         passage.replaceWith(mark);
         mark.append(passage);
       }
@@ -277,4 +277,74 @@ test("an edit that makes a line too long for its measure lets the lines be chose
   });
   expect(result.set).toBeGreaterThan(30);
   expect(result.past).toEqual([]);
+});
+
+test("an icon added after a passage and taken away again leaves no line loose", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face.";
+    const widths = Array.from({ length: 60 }, (_, at) => 240 + at * 7);
+    host.innerHTML = widths.map((width) => `<p style="width:${width}px">${prose}</p>`).join("");
+    const paragraphs = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(paragraphs, {});
+    await j.controller.ready;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const widestSpace = (p: Element): number =>
+      Math.max(
+        0,
+        ...Array.from(
+          p.querySelectorAll<HTMLElement>(".justif-seg"),
+          (segment) => parseFloat(getComputedStyle(segment).wordSpacing) || 0,
+        ),
+      );
+    const before = paragraphs.map(widestSpace);
+    const icons: HTMLElement[] = [];
+    j.controller.editContent(paragraphs, () => {
+      for (const p of paragraphs) {
+        const text = p.firstChild as Text;
+        const rest = text.splitText(
+          text.data.indexOf("the youngest was") + "the youngest was".length,
+        );
+        const icon = document.createElement("span");
+        icon.style.cssText = "display:inline-block;width:24px;height:10px";
+        p.insertBefore(icon, rest);
+        icons.push(icon);
+      }
+    });
+    // on its line the icon stands against the word it follows
+    const apart = paragraphs.filter((p) => {
+      const icon = p.querySelector<HTMLElement>("span[style*=inline-block]");
+      const box = icon?.getBoundingClientRect();
+      return (
+        box !== undefined &&
+        p.hasAttribute("data-justif") &&
+        box.left - p.getBoundingClientRect().left < 2
+      );
+    }).length;
+    j.controller.editContent(paragraphs, () => {
+      for (const icon of icons) {
+        const p = icon.parentElement!;
+        icon.remove();
+        p.normalize();
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const looser = paragraphs
+      .map((p, at) => ({ width: widths[at]!, before: before[at]!, after: widestSpace(p) }))
+      .filter(({ before, after }) => after > Math.max(before, 3) + 0.5)
+      .map(
+        ({ width, before, after }) => `${width}px: ${before.toFixed(1)}px => ${after.toFixed(1)}px`,
+      );
+    return { apart, looser: looser.slice(0, 4) };
+  });
+  // a breaker asked afresh starts a line with the icon at one width in sixty
+  expect(result.apart).toBeLessThanOrEqual(2);
+  expect(result.looser).toEqual([]);
 });

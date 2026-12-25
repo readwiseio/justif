@@ -19,7 +19,7 @@ const penalty = (penalty: number, width = 0): Item =>
 const para = (items: Item[]): ParagraphItems =>
   ({ items: [...items, penalty(-10000)] }) as unknown as ParagraphItems;
 const lines = (...hyphenated: boolean[]): Line[] =>
-  hyphenated.map((h) => ({ hyphenated: h }) as Line);
+  hyphenated.map((h) => ({ hyphenated: h, ratio: 0 }) as Line);
 
 describe("kept line ends", () => {
   // one two-| three four, and a word broken on its hyphen: hyphen-| ated
@@ -53,6 +53,24 @@ describe("kept line ends", () => {
       glue(),
       box("t"),
       box("wo"),
+      box(""),
+      glue(),
+      box("hy"),
+      penalty(50, 4),
+      box("phen"),
+      glue(),
+      box("end"),
+    ]);
+    expect(keptBreakpoints(after, ends)).toEqual([5, 7, 11]);
+  });
+
+  it("ends a line at the space after an object set against its last word", () => {
+    // an icon straight after "two": the builder offers a break between the two, and the space after
+    const after = para([
+      box("one"),
+      glue(),
+      box("two"),
+      penalty(500),
       box(""),
       glue(),
       box("hy"),

@@ -10,7 +10,13 @@
  */
 
 import { breakParagraph } from "../core/breaker.js";
-import { keptBreakpoints, type LineEnds, lineEndsOf } from "../core/kept-breaks.js";
+import {
+  KEPT_LINE_SLACK,
+  keptBreakpoints,
+  type LineEnds,
+  lineEndsOf,
+  loosestRatio,
+} from "../core/kept-breaks.js";
 import { describeError } from "../core/errors.js";
 import { layoutLines } from "../core/layout.js";
 import type { BreakOptions, BreakResult, BuildOptions, Line, LineWidths } from "../core/types.js";
@@ -193,7 +199,18 @@ export function createPatchPass(host: PatchHost) {
             overfull: keptPoints.map(() => false),
           };
           const linesAsBefore = layOut(asBefore);
-          if (!linesAsBefore.some((line) => line.overfull === true)) {
+          // They have to fit, and to be about as tight as the lines the
+          // breaker would choose now, or no looser than it leaves a line: an
+          // edit that took width away (an icon removed) is better served by
+          // lines chosen again.
+          const allowed = Math.max(
+            loosestRatio(lines) + KEPT_LINE_SLACK,
+            Math.cbrt(paragraphBreakOpts.tolerance / 100),
+          );
+          if (
+            !linesAsBefore.some((line) => line.overfull === true) &&
+            loosestRatio(linesAsBefore) <= allowed
+          ) {
             result = asBefore;
             lines = linesAsBefore;
           }

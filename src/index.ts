@@ -120,7 +120,10 @@ export interface JustifyController {
    * one in native one-line layout.
    *
    * An edit that leaves the text as it was, such as a highlight, leaves each
-   * line where it was when the lines still fit.
+   * line where it was when the lines still fit and are no looser than a line
+   * may be. An element that begins or ends inside a word hyphenated at a line's
+   * end is the exception: that word can no longer be hyphenated, and the
+   * lines are chosen again.
    *
    * `edit` is synchronous and nothing paints while it runs, so the reader never
    * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
