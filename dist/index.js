@@ -4816,8 +4816,9 @@ function createMetricsPass(host) {
 }
 
 // src/core/kept-breaks.ts
-var isText = it => it.type === ItemType.Box && it.text.length > 0;
-var isObject = it => it.type === ItemType.Box && it.text.length === 0;
+var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
+var isText = it => textOf(it).length > 0;
+var isObject = it => it.type === ItemType.Box && !isText(it);
 function lineEndsOf(para, result, lines) {
   const items = para.items;
   const ends = [];
@@ -4841,7 +4842,7 @@ function lineEndsOf(para, result, lines) {
       next++;
     }
     if (isText(it)) {
-      text += it.text;
+      text += textOf(it);
       objects = 0;
     } else if (isObject(it)) objects++;
   }
@@ -4878,7 +4879,7 @@ function keptBreakpoints(para, kept) {
         breakpoints.push(at);
         end++;
       }
-      text += it.text;
+      text += textOf(it);
       candidates = [];
       objects = 0;
       continue;

@@ -95,6 +95,23 @@ describe("kept line ends", () => {
     expect(keptBreakpoints(after, ends)).toEqual([5, 7, 11]);
   });
 
+  it("finds the same ends when the edit brought word joiners with it", () => {
+    // a highlight's handles: joiners either side of "two", in its boxes and in boxes of their own
+    const after = para([
+      box("one"),
+      glue(),
+      box("\u2060\u2060two"),
+      box("\u2060\u2060"),
+      glue(),
+      box("hy"),
+      penalty(50, 4),
+      box("phen"),
+      glue(),
+      box("end"),
+    ]);
+    expect(keptBreakpoints(after, ends)).toEqual([4, 6, 10]);
+  });
+
   it("finds none when the text is another", () => {
     const after = para([
       box("one"),

@@ -27,8 +27,12 @@ export interface LineEnds {
   readonly ends: readonly LineEnd[];
 }
 
-const isText = (it: Item): boolean => it.type === ItemType.Box && it.text.length > 0;
-const isObject = (it: Item): boolean => it.type === ItemType.Box && it.text.length === 0;
+/** A box's text as a reader counts it: a host's markup may bring word joiners
+ * and zero-width no-break spaces with it, which are no text of the paragraph's. */
+const textOf = (it: Item): string =>
+  it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
+const isText = (it: Item): boolean => textOf(it).length > 0;
+const isObject = (it: Item): boolean => it.type === ItemType.Box && !isText(it);
 
 /** The line ends of a part as it was just broken. */
 export function lineEndsOf(
@@ -58,7 +62,7 @@ export function lineEndsOf(
       next++;
     }
     if (isText(it)) {
-      text += (it as { text: string }).text;
+      text += textOf(it);
       objects = 0;
     } else if (isObject(it)) objects++;
   }
@@ -114,7 +118,7 @@ export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] 
         breakpoints.push(at);
         end++;
       }
-      text += (it as { text: string }).text;
+      text += textOf(it);
       candidates = [];
       objects = 0;
       continue;

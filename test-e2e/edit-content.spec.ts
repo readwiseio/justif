@@ -194,7 +194,10 @@ test("an edit that leaves the text as it was leaves every line where it was", as
       const top = p.getBoundingClientRect().top;
       for (const segment of p.querySelectorAll(".justif-seg")) {
         const row = Math.round((segment.getBoundingClientRect().top - top) / 4);
-        rows.set(row, [...(rows.get(row) ?? []), segment.textContent!.replace(/[\s⁠]+/g, " ")]);
+        rows.set(row, [
+          ...(rows.get(row) ?? []),
+          segment.textContent!.replace(/\u2060/g, "").replace(/\s+/g, " "),
+        ]);
       }
       return [...rows.values()].map((words) => words.join("").trim()).join(" / ");
     };
@@ -209,7 +212,8 @@ test("an edit that leaves the text as it was leaves every line where it was", as
         const mark = document.createElement("span");
         mark.style.letterSpacing = "-0.2px";
         passage.replaceWith(mark);
-        mark.append(passage);
+        // with a word joiner at each end, as a host's handles bring: no text of the paragraph's
+        mark.append("\u2060", passage, "\u2060");
       }
     });
     await new Promise((resolve) => setTimeout(resolve, 300));
