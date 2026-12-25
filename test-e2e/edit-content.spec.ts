@@ -194,7 +194,10 @@ test("an edit that leaves the text as it was leaves every line where it was", as
       const top = p.getBoundingClientRect().top;
       for (const segment of p.querySelectorAll(".justif-seg")) {
         const row = Math.round((segment.getBoundingClientRect().top - top) / 4);
-        rows.set(row, [...(rows.get(row) ?? []), segment.textContent!.replace(/[\s⁠]+/g, " ")]);
+        rows.set(row, [
+          ...(rows.get(row) ?? []),
+          segment.textContent!.replace(/\u2060/g, "").replace(/\s+/g, " "),
+        ]);
       }
       return [...rows.values()].map((words) => words.join("").trim()).join(" / ");
     };
@@ -209,7 +212,8 @@ test("an edit that leaves the text as it was leaves every line where it was", as
         const mark = document.createElement("span");
         mark.style.letterSpacing = "-0.2px";
         passage.replaceWith(mark);
-        mark.append(passage);
+        // with a word joiner at each end, as a host's handles bring: no text of the paragraph's
+        mark.append("\u2060", passage, "\u2060");
       }
     });
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -347,4 +351,77 @@ test("an icon added after a passage and taken away again leaves no line loose", 
   // a breaker asked afresh starts a line with the icon at one width in sixty
   expect(result.apart).toBeLessThanOrEqual(2);
   expect(result.looser).toEqual([]);
+});
+
+test("an edit leaves each inline object on its line, and a refresh after it leaves the lines too", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const words = (
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face."
+    ).split(" ");
+    // an object after every seventh word, with a space on each side
+    const object = `<span class="object" style="display:inline-block;width:16px;height:10px"></span>`;
+    const prose = words.map((word, at) => (at % 7 === 6 ? `${word} ${object}` : word)).join(" ");
+    const widths = Array.from({ length: 60 }, (_, at) => 240 + at * 7);
+    host.innerHTML = widths.map((width) => `<p style="width:${width}px">${prose}</p>`).join("");
+    const paragraphs = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(paragraphs, { hyphenate: j.hyphenateEnUS });
+    await j.controller.ready;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // the words and objects (#) on each row
+    const linesOf = (p: Element): string => {
+      const rows = new Map<number, string[]>();
+      const top = p.getBoundingClientRect().top;
+      for (const piece of p.querySelectorAll(".justif-seg")) {
+        const box = piece.getBoundingClientRect();
+        const row = Math.round(((box.top + box.bottom) / 2 - top) / 8);
+        const text = piece.querySelector(".object")
+          ? "#"
+          : piece.textContent!.replace(/[\s⁠]+/g, " ");
+        rows.set(row, [...(rows.get(row) ?? []), text]);
+      }
+      return [...rows.values()].map((row) => row.join("").trim()).join(" / ");
+    };
+    const moved = (before: string[]): number =>
+      paragraphs.filter((p, at) => p.hasAttribute("data-justif") && linesOf(p) !== before[at])
+        .length;
+    const before = paragraphs.map(linesOf);
+    j.controller.editContent(paragraphs, () => {});
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const afterAnEdit = moved(before);
+    j.controller.editContent(paragraphs, () => {
+      for (const p of paragraphs) {
+        const text = Array.from(p.childNodes).find(
+          (node): node is Text => node instanceof Text && node.data.includes("the youngest"),
+        )!;
+        const passage = text.splitText(text.data.indexOf("the youngest"));
+        passage.splitText("the youngest".length);
+        const mark = document.createElement("span");
+        mark.style.letterSpacing = "-0.2px";
+        passage.replaceWith(mark);
+        mark.append(passage);
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const afterAHighlight = moved(before);
+    j.controller.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return {
+      set: paragraphs.filter((p) => p.hasAttribute("data-justif")).length,
+      afterAnEdit,
+      afterAHighlight,
+      afterARefresh: moved(before),
+    };
+  });
+  expect(result.set).toBeGreaterThan(50);
+  expect(result.afterAnEdit).toBe(0);
+  // at a width or two the narrower passage leaves a kept line too loose, and the lines are chosen again
+  expect(result.afterAHighlight).toBeLessThanOrEqual(2);
+  expect(result.afterARefresh).toBe(result.afterAHighlight);
 });

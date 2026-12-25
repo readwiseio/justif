@@ -1,18 +1,38 @@
 /**
  * Line ends that survive a change to a paragraph's markup. A host that wraps
  * words in an element (a highlight) has not changed the text, and a reader
- * expects the lines to stay where they are. The ends are kept as counts of
- * text characters, which the new item stream can be asked for again.
+ * expects the lines to stay where they are. The ends are kept as places in
+ * the text, which the new item stream can be asked for again.
  */
 import { INF_PENALTY } from "./badness.js";
-import { type BreakResult, ItemType, type Line, type ParagraphItems } from "./types.js";
+import { type BreakResult, type Item, ItemType, type Line, type ParagraphItems } from "./types.js";
 
-/** Where one part's lines ended: after how many characters of its text, and
- * whether on a hyphen. The last line's end is the part's, and is not listed. */
+/**
+ * Where a line ended: after `chars` characters of the part's text, with
+ * `objectsBefore` of the objects that stand between those characters and the
+ * next ahead of the break and `objectsAfter` behind it; at a word space or at
+ * another break; on a hyphen or not.
+ */
+export interface LineEnd {
+  readonly chars: number;
+  readonly objectsBefore: number;
+  readonly objectsAfter: number;
+  readonly space: boolean;
+  readonly hyphenated: boolean;
+}
+
+/** Where one part's lines ended. The last line's end is the part's, and is not listed. */
 export interface LineEnds {
   readonly text: string;
-  readonly ends: readonly { readonly chars: number; readonly hyphenated: boolean }[];
+  readonly ends: readonly LineEnd[];
 }
+
+/** A box's text as a reader counts it: a host's markup may bring word joiners
+ * and zero-width no-break spaces with it, which are no text of the paragraph's. */
+const textOf = (it: Item): string =>
+  it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
+const isText = (it: Item): boolean => textOf(it).length > 0;
+const isObject = (it: Item): boolean => it.type === ItemType.Box && !isText(it);
 
 /** The line ends of a part as it was just broken. */
 export function lineEndsOf(
@@ -21,18 +41,107 @@ export function lineEndsOf(
   lines: readonly Line[],
 ): LineEnds {
   const { items } = para;
-  const ends: { chars: number; hyphenated: boolean }[] = [];
+  const ends: LineEnd[] = [];
   let text = "";
+  let objects = 0;
   let next = 0;
   for (let i = 0; i < items.length; i++) {
+    const it = items[i]!;
     if (next < result.breakpoints.length - 1 && result.breakpoints[next] === i) {
-      ends.push({ chars: text.length, hyphenated: lines[next]?.hyphenated === true });
+      let objectsAfter = 0;
+      for (let j = i + 1; j < items.length && !isText(items[j]!); j++) {
+        if (isObject(items[j]!)) objectsAfter++;
+      }
+      ends.push({
+        chars: text.length,
+        objectsBefore: objects,
+        objectsAfter,
+        space: it.type === ItemType.Glue,
+        hyphenated: lines[next]?.hyphenated === true,
+      });
       next++;
     }
-    const it = items[i]!;
-    if (it.type === ItemType.Box) text += it.text;
+    if (isText(it)) {
+      text += textOf(it);
+      objects = 0;
+    } else if (isObject(it)) objects++;
   }
   return { text, ends };
+}
+
+/** A place the gap after some text may break at, and the objects ahead of it there. */
+interface Candidate {
+  readonly at: number;
+  readonly space: boolean;
+  readonly objectsBefore: number;
+}
+
+/**
+ * Which of a gap's breaks is the kept end. With the objects the gap had, it
+ * is the one with as many ahead of it, of the kind it was if there is one.
+ * With others (the edit put an object there, or took one away) it is the
+ * space that keeps what stood on the line's side of the break there: the
+ * last when nothing followed the break, the first when nothing preceded it.
+ */
+function chosen(candidates: readonly Candidate[], objects: number, end: LineEnd): number {
+  const spaces = candidates.filter((candidate) => candidate.space);
+  if (objects === end.objectsBefore + end.objectsAfter) {
+    const there = candidates.filter((candidate) => candidate.objectsBefore === end.objectsBefore);
+    return (there.find((candidate) => candidate.space === end.space) ?? there[0])?.at ?? -1;
+  }
+  if (!end.space) return candidates.find((candidate) => !candidate.space)?.at ?? -1;
+  if (end.objectsAfter === 0) return spaces[spaces.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return spaces[0]?.at ?? -1;
+  return -1;
+}
+
+/**
+ * The breakpoints that end this part's lines where `kept` says they ended, or
+ * null when its text is another, or when a line end is no longer a place the
+ * part may break at.
+ */
+export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] | null {
+  const { items } = para;
+  const breakpoints: number[] = [];
+  let text = "";
+  let end = 0;
+  let candidates: Candidate[] = [];
+  let objects = 0;
+  for (let i = 0; i < items.length - 1; i++) {
+    const it = items[i]!;
+    const wanted = kept.ends[end];
+    if (isText(it)) {
+      // text follows the wanted end: the break is among what the gap before it offered
+      if (wanted !== undefined && text.length === wanted.chars) {
+        const at = chosen(candidates, objects, wanted);
+        if (at === -1) return null;
+        breakpoints.push(at);
+        end++;
+      }
+      text += textOf(it);
+      candidates = [];
+      objects = 0;
+      continue;
+    }
+    if (isObject(it)) {
+      objects++;
+      continue;
+    }
+    if (wanted === undefined || text.length !== wanted.chars) continue;
+    // What may be broken at is the breaker's rule (`attempt` in breaker.ts):
+    // change one, change both.
+    if (it.type === ItemType.Penalty) {
+      // a hyphenated end is a penalty that draws a hyphen
+      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) {
+        candidates.push({ at: i, space: false, objectsBefore: objects });
+      }
+    } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
+      candidates.push({ at: i, space: true, objectsBefore: objects });
+    }
+  }
+  if (end !== kept.ends.length || text !== kept.text) return null;
+  breakpoints.push(items.length - 1);
+  return breakpoints;
 }
 
 /** The adjustment ratio of the loosest line but the last, which is set as it falls. */
@@ -44,55 +153,3 @@ export function loosestRatio(lines: readonly Line[]): number {
  * breaker would choose now: what an element's own kerning and style take off
  * a line, not an object's width. */
 export const KEPT_LINE_SLACK = 0.25;
-
-/**
- * The breakpoints that end this part's lines where `kept` says they ended, or
- * null when its text is another, or when a line end is no longer a place the
- * part may break at.
- */
-export function keptBreakpoints(para: ParagraphItems, kept: LineEnds): number[] | null {
-  const { items } = para;
-  const breakpoints: number[] = [];
-  let chars = 0;
-  let text = "";
-  let end = 0;
-  /** The break chosen so far for the pending line end, or -1, and whether
-   * it is a word space, which nothing else at the same end replaces. */
-  let found = -1;
-  let foundSpace = false;
-  const take = (): boolean => {
-    if (found === -1) return false;
-    breakpoints.push(found);
-    found = -1;
-    foundSpace = false;
-    end++;
-    return true;
-  };
-  for (let i = 0; i < items.length - 1; i++) {
-    const it = items[i]!;
-    const wanted = kept.ends[end];
-    if (it.type === ItemType.Box) {
-      if (it.text.length === 0) continue;
-      // text follows the wanted end: the break has to be among what came before it
-      if (wanted !== undefined && chars === wanted.chars && !take()) return null;
-      chars += it.text.length;
-      text += it.text;
-      continue;
-    }
-    if (wanted === undefined || chars !== wanted.chars || foundSpace) continue;
-    // What may be broken at is the breaker's rule (`attempt` in breaker.ts):
-    // change one, change both.
-    if (it.type === ItemType.Penalty) {
-      // a hyphenated end is a penalty that draws a hyphen; any other is the first break offered
-      if (found === -1 && it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
-    } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
-      // The space ends the line even when a junction came first: an object set
-      // against the last word, such as an icon after a highlight, stays with it.
-      found = i;
-      foundSpace = true;
-    }
-  }
-  if (end !== kept.ends.length || text !== kept.text) return null;
-  breakpoints.push(items.length - 1);
-  return breakpoints;
-}

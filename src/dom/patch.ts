@@ -318,8 +318,15 @@ export function createPatchPass(host: PatchHost) {
     // default remains 0.33 for multi-line endings only.
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
-    // one patch keeps them: the next is for a width or a style that changed
-    state.keptLineEnds = null;
+    // From here the kept lines are the ones this patch set, for as long as
+    // the measure is this one: a refresh, a font that lands or an image that
+    // loads leaves them where the edit left them.
+    if (state.keptLineEnds !== null) {
+      state.keptLineEnds =
+        state.keptLineEnds.width === state.width
+          ? { width: state.width, parts: state.lineEnds }
+          : null;
+    }
 
     const oneLineNative =
       layout.visualLineCount === 1 &&
