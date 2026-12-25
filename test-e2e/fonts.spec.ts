@@ -177,6 +177,65 @@ test("observeFonts: false keeps a paragraph's lines when a late face is followed
   expect(r.others).toBe(0);
 });
 
+test("observeFonts: false keeps the lines when another controller finds the late face", async ({
+  page,
+}) => {
+  const r = await page.evaluate(async () => {
+    const FACE = "JunicodeFoundByAnother";
+    const host = document.getElementById("host")!;
+    const paragraph = (): HTMLElement => {
+      const p = document.createElement("p");
+      p.style.cssText = `font-family:"${FACE}", monospace;text-align:justify;width:300px`;
+      p.textContent =
+        "them the that this then they there their theme thence thermal took time " +
+        "these those through thought thorough threshold therefore thereafter";
+      host.append(p);
+      return p;
+    };
+    const left = paragraph();
+    const watched = paragraph();
+    const linesOf = (el: HTMLElement): string[] =>
+      [...el.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => (s.textContent ?? "").trim());
+
+    let relayouts = 0;
+    const leaving = window.__justif.justify(left, {
+      hyphenate: undefined,
+      observeFonts: false,
+      onRelayout: () => relayouts++,
+    });
+    // observeFonts off here too, so the face is found by its rescan() and not by a font event
+    const finding = window.__justif.justify(watched, { hyphenate: undefined, observeFonts: false });
+    await Promise.all([leaving.ready, finding.ready]);
+    const before = linesOf(left);
+    const watchedBefore = linesOf(watched);
+
+    const face = new FontFace(FACE, 'url("/demo/fonts/Junicode-Roman.ttf")');
+    document.fonts.add(face);
+    await face.load();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    relayouts = 0;
+    finding.rescan();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const after = linesOf(left);
+    const watchedAfter = linesOf(watched);
+    leaving.destroy();
+    finding.destroy();
+    left.remove();
+    watched.remove();
+    document.fonts.delete(face);
+    return {
+      before,
+      after,
+      relayouts,
+      foundTheFace: watchedAfter.join("|") !== watchedBefore.join("|"),
+    };
+  });
+  expect(r.before.length, "fixture did not produce a multi-line paragraph").toBeGreaterThan(1);
+  expect(r.foundTheFace, "the other controller's rescan() did not pick the face up").toBe(true);
+  expect(r.after, "another controller's finding laid the paragraph out again").toEqual(r.before);
+  expect(r.relayouts).toBe(0);
+});
+
 test("tracking's letter-spacing does not cost ligatures", async ({ page }) => {
   const r = await page.evaluate(async () => {
     // Georgia has no common ligatures; use Junicode (fi/ffi/ffl) so the

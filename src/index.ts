@@ -71,13 +71,12 @@ export interface JustifyController {
    */
   readonly ready: Promise<void>;
   /**
-   * Re-measure with the currently loaded font files and re-layout. Unless
-   * `observeFonts` is false, the same
-   * happens automatically when webfonts finish loading, and when a later
-   * layout (a resize, `rescan()`, `applyLayoutOptions()`) finds that the fonts
-   * now measure differently, as when an engine switches the system fallback
-   * it draws a script with. The original scan is reused, so CSS changes need
-   * `rescan()` and content changes a fresh controller.
+   * Re-measure with the currently loaded font files and re-layout. The same
+   * happens when a later `rescan()` or `applyLayoutOptions()` finds that the
+   * fonts now measure differently, and, unless `observeFonts` is false, when
+   * webfonts finish loading or a resize finds it, as when an engine switches
+   * the system fallback it draws a script with. The original scan is reused,
+   * so CSS changes need `rescan()` and content changes a fresh controller.
    */
   refresh(): void;
   /**
