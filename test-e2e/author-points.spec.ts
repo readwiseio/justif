@@ -143,6 +143,70 @@ test("a range over an inline object alone covers the object on the lines, and le
   expect(result).toEqual({ enhanced: true, objects: 1, text: "", back: true });
 });
 
+test("the end of a range before an object glued to a word stays before the object", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const p = document.getElementById("p1")!;
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("width", "14");
+    icon.setAttribute("height", "10");
+    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.textContent = "Fig";
+    icon.append(label);
+    const text = p.firstChild as Text;
+    // straight after a word, with no space between
+    p.insertBefore(icon, text.splitText(text.data.indexOf(" there")));
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const clone = p.querySelector("svg")!;
+    const at = Array.prototype.indexOf.call(clone.parentNode!.childNodes, clone) as number;
+    const beforeTheObject = j.authorPoint({ node: clone.parentNode!, offset: at }, "end")!;
+    const content = j.authorContent(p)!;
+    const upTo = document.createRange();
+    upTo.setStart(content, 0);
+    upTo.setEnd(beforeTheObject.node, beforeTheObject.offset);
+    const copy = upTo.cloneContents();
+    const insideTheObject = j.authorPoint(
+      { node: clone.querySelector("text")!.firstChild!, offset: 1 },
+      "end",
+    )!;
+    const through = document.createRange();
+    through.setStart(content, 0);
+    through.setEnd(insideTheObject.node, insideTheObject.offset);
+    return {
+      objectsBefore: copy.querySelectorAll("svg").length,
+      endsOnTheWord: /\S$/.test(copy.textContent!),
+      objectsWhenTheEndIsInside: through.cloneContents().querySelectorAll("svg").length,
+    };
+  });
+  expect(result).toEqual({ objectsBefore: 0, endsOnTheWord: true, objectsWhenTheEndIsInside: 1 });
+});
+
+test("authorFragment takes justif's own styling off a one-line paragraph too", async ({ page }) => {
+  const html = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const host = document.getElementById("host")!;
+    const short = document.createElement("p");
+    short.id = "short";
+    short.textContent = "\u201cYes,\u201d he said.";
+    host.append(short);
+    j.controller = j.justify(host.querySelectorAll("p"), { protrusion: j.hangingPunctuation });
+    await j.controller.ready;
+    const range = document.createRange();
+    range.setStart(document.getElementById("p2")!, 0);
+    range.setEnd(short, short.childNodes.length);
+    const holder = document.createElement("div");
+    holder.append(j.authorFragment(range));
+    const copy = holder.querySelector("#short")!;
+    return { native: !short.hasAttribute("data-justif"), style: copy.getAttribute("style") };
+  });
+  expect(html).toEqual({ native: true, style: null });
+});
+
 test("a paragraph's own start and end stay its start and end", async ({ page }) => {
   const result = await page.evaluate(() => {
     const { authorContent, authorPoint, renderedPoint } = window.__justif;
