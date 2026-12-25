@@ -106,6 +106,82 @@ test("a hidden element followed by a space leaves no space at the start of its l
   expect(new Set(lefts.broken)).toEqual(new Set(lefts.plain));
 });
 
+test("a hidden element between two spaces sets every word where the paragraph without it does", async ({
+  page,
+}) => {
+  const moved = await page.evaluate(async (prose) => {
+    const host = document.getElementById("host")!;
+    const words = prose.split(" ");
+    // the hidden element after each word in turn, a space on both sides of it
+    const hiding = words
+      .slice(1)
+      .map(
+        (_word, at) =>
+          `<p class="hiding">${words.slice(0, at + 1).join(" ")} <span class="page" style="display:none">12</span> ${words.slice(at + 1).join(" ")}</p>`,
+      );
+    host.innerHTML = `<p id="plain">${prose}</p>${hiding.join("")}`;
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    // every word's place in its paragraph, whichever segments justif put it in
+    type Place = { word: string; left: number; right: number; top: number };
+    const placesOf = (p: Element): Place[] => {
+      const origin = p.getBoundingClientRect();
+      const places: Place[] = [];
+      const range = document.createRange();
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentElement!.closest(".page") !== null) continue;
+        for (const match of node.textContent!.matchAll(/[^\s\u00a0\u2060]+/g)) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rect = range.getBoundingClientRect();
+          places.push({
+            word: match[0],
+            left: rect.left - origin.left,
+            right: rect.right - origin.left,
+            top: rect.top - origin.top,
+          });
+        }
+      }
+      return places;
+    };
+    const plain = placesOf(document.getElementById("plain")!);
+    const isOnTheLineOf = (a: Place, b: Place): boolean => Math.abs(a.top - b.top) < 1.5;
+    return Array.from(document.querySelectorAll(".hiding"), (p, at) => {
+      const places = placesOf(p);
+      const wrong: string[] = [];
+      plain.forEach((place, i) => {
+        const here = places[i];
+        if (here?.word !== place.word || !isOnTheLineOf(here, place)) {
+          wrong.push(`${place.word} is not on the line it is on without the element`);
+        } else if (place.left < 1.5 && here.left >= 1.5) {
+          wrong.push(`the line that starts with ${place.word} starts ${here.left.toFixed(1)}px in`);
+        }
+      });
+      // the words either side of the element, when one line holds both: one word space apart, as without it
+      const [before, after] = [places[at], places[at + 1]];
+      if (
+        before &&
+        after &&
+        isOnTheLineOf(before, after) &&
+        isOnTheLineOf(plain[at]!, plain[at + 1]!)
+      ) {
+        const gap = after.left - before.right;
+        const plainGap = plain[at + 1]!.left - plain[at]!.right;
+        if (Math.abs(gap - plainGap) >= 1.5) {
+          wrong.push(
+            `the gap across the element is ${gap.toFixed(1)}px, ${plainGap.toFixed(1)}px without it`,
+          );
+        }
+      }
+      return wrong.length === 0 ? null : `hidden after word ${at}: ${wrong.slice(0, 2).join("; ")}`;
+    }).filter((line) => line !== null);
+  }, PROSE);
+  expect(moved).toEqual([]);
+});
+
 test("destroy() puts the hidden element back where the author had it", async ({ page }) => {
   const restored = await page.evaluate(async (prose) => {
     const host = document.getElementById("host")!;

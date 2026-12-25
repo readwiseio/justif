@@ -1327,7 +1327,7 @@ var ItemBuilder = class {
    */
   pushAtomic(widthPx, runIndex) {
     const occupies = widthPx > 0;
-    this.flushPendingSpace(runIndex, false, false, "", occupies);
+    if (occupies) this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox({
       type: ItemType.Box,
       width: widthPx,
@@ -3606,4 +3606,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-OZCJX2GZ.js.map
+//# sourceMappingURL=chunk-EZZDERPU.js.map

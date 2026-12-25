@@ -561,7 +561,10 @@ export class ItemBuilder {
     // breaking there leaves the hidden half on the line above, which is a
     // difference nothing can see.
     const occupies = widthPx > 0;
-    this.flushPendingSpace(runIndex, false, false, "", occupies);
+    // A space before a zero-width object stays pending, so a space after it
+    // joins that one: the browser collapses the two across an element with
+    // no box, and two glues would set a double word space there.
+    if (occupies) this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox(
       {
         type: ItemType.Box,
