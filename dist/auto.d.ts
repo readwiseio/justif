@@ -350,14 +350,22 @@ interface JustifyController {
     /**
      * Read these paragraphs' content again and enhance them from it: what to call
      * after editing a managed paragraph's author nodes, as a host does to wrap a
-     * passage in a highlight or to add an icon beside it. While a paragraph is
-     * enhanced those nodes are parked off the page and nothing watches them, so
-     * an edit there shows only once this is called.
+     * passage in a highlight or to add an icon beside it. The controller reads a
+     * paragraph's content once and nothing watches it afterwards. That holds for
+     * an enhanced paragraph, whose author nodes are parked off the page, and for
+     * one in native one-line layout, whose nodes are in the page but whose scan
+     * is just as old.
      *
      * Every target is restored to its author DOM, scanned and enhanced again,
      * `rescan()`'s way and at the same cost per paragraph, whether or not anything
-     * changed: the caller knows what it edited. Returns the paragraphs re-read.
-     * Paragraphs released by `unjustify()` stay released.
+     * changed: the caller knows what it edited. As with `rescan()`, a selection,
+     * caret or focus inside a target does not survive, and a declined target is
+     * tried again, so `onSkip` may report it again.
+     *
+     * Returns the paragraphs re-read, and that return is the signal that their
+     * lines were rebuilt. `onRelayout` fires inside the call for the ones whose
+     * rendering changed, so do not call this from `onRelayout`. Paragraphs
+     * released by `unjustify()` stay released.
      */
     rereadContent(targets: Iterable<Element>): readonly HTMLElement[];
     /**

@@ -145,8 +145,8 @@ CSS of paragraphs already justified, such as the font or `hyphens`, call
 `rescan()`, which re-lays out only the paragraphs whose styling changed and
 reconsiders any it previously declined. To change Justif's own settings, call
 `applyLayoutOptions()` with the complete set; a setting left out returns to
-its default. After editing the author nodes of paragraphs already justified,
-call `rereadContent()` with those paragraphs. For any other content change,
+its default. After editing the author nodes of paragraphs the controller
+manages, enhanced or not, call `rereadContent()` with those paragraphs. For any other content change,
 call `destroy()` and run `justify()` again.
 
 `justify()` accepts one `Element` or any iterable of elements. The returned

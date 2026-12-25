@@ -75,3 +75,47 @@ test("text edited in the parked nodes is set on the lines, and a release keeps i
   });
   expect(result).toEqual({ stale: false, shown: true, restored: true });
 });
+
+test("a one-line paragraph edited in the page keeps the edit when a narrower column sets it", async ({
+  page,
+}) => {
+  const marks = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const p = document.createElement("p");
+    p.textContent = "A short line here.";
+    host.append(p);
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify([p], {});
+    await j.controller.ready;
+    const text = p.firstChild as Text;
+    const mark = document.createElement("mark");
+    const word = text.splitText(2);
+    word.splitText(5);
+    word.replaceWith(mark);
+    mark.append(word);
+    const wasNative = !p.hasAttribute("data-justif");
+    j.controller.rereadContent([p]);
+    host.style.width = "70px";
+    j.controller.refresh();
+    return {
+      wasNative,
+      enhanced: p.hasAttribute("data-justif"),
+      marks: p.querySelectorAll("mark").length,
+    };
+  });
+  expect(marks.wasNative).toBe(true);
+  expect(marks.enhanced).toBe(true);
+  expect(marks.marks).toBeGreaterThan(0);
+});
+
+test("a paragraph released by unjustify() stays released", async ({ page }) => {
+  await enhance(page, { hyphenate: true });
+  const result = await page.evaluate(() => {
+    const p1 = document.getElementById("p1")!;
+    window.__justif.unjustify([p1]);
+    const reread = window.__justif.controller!.rereadContent([p1]);
+    return { reread: reread.length, enhanced: p1.hasAttribute("data-justif") };
+  });
+  expect(result).toEqual({ reread: 0, enhanced: false });
+});
