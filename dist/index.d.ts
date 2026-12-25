@@ -329,30 +329,31 @@ interface JustifyController {
      * A re-read paragraph is restored to its author DOM and enhanced again, so a
      * selection, caret or focus inside one does not survive. (`refresh()` and a
      * resize re-render in place, and put focus and a single-range selection back.)
-     * What gets re-read is the CSS: a change to the text needs `rereadContent()`.
+     * What gets re-read is the CSS: a change to the content goes through `editContent()`.
      */
     rescan(targets?: Iterable<Element>): readonly HTMLElement[];
     /**
-     * Read these paragraphs' content again and enhance them from it: what to call
-     * after editing a managed paragraph's author nodes, as a host does to wrap a
-     * passage in a highlight or to add an icon beside it. The controller reads a
-     * paragraph's content once and nothing watches it afterwards. That holds for
-     * an enhanced paragraph, whose author nodes are parked off the page, and for
-     * one in native one-line layout, whose nodes are in the page but whose scan
-     * is just as old.
+     * Change the content of managed paragraphs: `edit` runs with every target
+     * showing its author DOM in the page, and the targets' lines are then set
+     * again from what it left. This is how a host wraps a passage in a highlight
+     * or puts an icon beside it. The controller reads a paragraph's content once,
+     * so an edit made any other way is not seen, on an enhanced paragraph or on
+     * one in native one-line layout.
      *
-     * Every target is restored to its author DOM, scanned and enhanced again,
-     * `rescan()`'s way and at the same cost per paragraph, whether or not anything
-     * changed: the caller knows what it edited. As with `rescan()`, a selection,
-     * caret or focus inside a target does not survive, and a declined target is
-     * tried again, so `onSkip` may report it again.
+     * `edit` is synchronous and nothing paints while it runs, so the reader never
+     * sees the author DOM. Inside it the targets are ordinary paragraphs: ranges,
+     * computed styles and selectors work as on a page justif never touched. It
+     * must not call back into this controller. If it throws, the targets are set
+     * again from whatever it had done, and the error is thrown on.
      *
-     * Returns the paragraphs re-read, and that return is the signal that their
-     * lines were rebuilt. `onRelayout` fires inside the call for the ones whose
-     * rendering changed, so do not call this from `onRelayout`. Paragraphs
-     * released by `unjustify()` stay released.
+     * Every target is restored, scanned and enhanced again, `rescan()`'s way and
+     * at the same cost per paragraph. As with `rescan()`, a selection, caret or
+     * focus inside a target does not survive, a declined target is tried again
+     * (so `onSkip` may report it again), and `onRelayout` fires inside the call
+     * for targets whose rendering changed. Targets this controller does not
+     * manage, or that `unjustify()` released, are left out; `edit` still runs.
      */
-    rereadContent(targets: Iterable<Element>): readonly HTMLElement[];
+    editContent(targets: Iterable<Element>, edit: () => void): void;
     /**
      * Replace this controller's layout settings and re-lay out its paragraphs,
      * reusing the existing scan. Cheaper than `destroy()` + `justify()`, and it

@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- `rereadContent()` on the controller: after a host edits the author nodes of
-  an enhanced paragraph, this reads the paragraph's content again and sets its
-  lines from it, without a fresh controller.
+- `editContent(paragraphs, edit)` on the controller: runs `edit` with those
+  paragraphs showing their author DOM, then sets their lines again from what it
+  left. A host uses it to wrap a passage or add an element without a fresh
+  controller.
 
 ## 0.10.0 (2026-12-03)
 

@@ -5698,7 +5698,7 @@ function createRereadPass(host) {
       restoreStale();
     }
   };
-  const readapt = stale => {
+  const readapt = (stale, edit) => {
     const wasEnhanced = /* @__PURE__ */new Set();
     for (const p of stale) {
       const state = host.ownedState(p);
@@ -5719,6 +5719,14 @@ function createRereadPass(host) {
       record.floatDecisions.delete(p);
       record.scanned.delete(p);
     }
+    try {
+      edit?.();
+    } finally {
+      readoptRestored(stale, wasEnhanced);
+    }
+    return stale;
+  };
+  const readoptRestored = (stale, wasEnhanced) => {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
@@ -5726,20 +5734,18 @@ function createRereadPass(host) {
       if (host.ownedState(p) === void 0 && wasEnhanced.has(p)) host.emitRelayout(p);
     }
     host.reprobeBaselines();
-    return stale;
   };
-  const rereadContent = changed => {
-    if (changed.length === 0) return [];
-    const restore = suppressTransitions(changed);
+  const editContent = (targets, edit) => {
+    const restore = suppressTransitions(targets);
     try {
-      return readapt(changed);
+      readapt(targets, edit);
     } finally {
       restore();
     }
   };
   return {
     reread,
-    rereadContent
+    editContent
   };
 }
 
@@ -6187,7 +6193,7 @@ function noopController() {
     ready: Promise.resolve(),
     refresh() {},
     rescan: () => [],
-    rereadContent: () => [],
+    editContent: (_targets, edit) => edit(),
     applyLayoutOptions() {},
     destroy() {},
     paragraphs: [],
@@ -6241,7 +6247,7 @@ function justify(targets, options) {
   const flushPatches = ctx.corrections.flushPatches;
   const _ctx$reread = ctx.reread,
     reread = _ctx$reread.reread,
-    rereadContent = _ctx$reread.rereadContent;
+    editContent = _ctx$reread.editContent;
   const pendingSkips = [];
   const scanParagraph = (p, batch) => {
     if (states.has(p)) return true;
@@ -6525,11 +6531,11 @@ function justify(targets, options) {
       reconcileFonts();
       return reread(considered);
     },
-    rereadContent(targets2) {
-      if (ctx.destroyed) return [];
+    editContent(targets2, edit) {
+      if (ctx.destroyed) return edit();
       const considered = consideredAmong(targets2);
       reconcileFonts();
-      return rereadContent(considered);
+      editContent(considered, edit);
     },
     applyLayoutOptions(config) {
       if (ctx.destroyed) return;
