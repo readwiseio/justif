@@ -310,5 +310,16 @@ export function createRereadPass(host: RereadHost) {
     return stale;
   };
 
-  return { reread };
+  /** Re-adopt `changed` whatever its styling reads: its content is what moved. */
+  const rereadContent = (changed: readonly HTMLElement[]): readonly HTMLElement[] => {
+    if (changed.length === 0) return [];
+    const restore = suppressTransitions(changed);
+    try {
+      return readapt(changed);
+    } finally {
+      restore();
+    }
+  };
+
+  return { reread, rereadContent };
 }

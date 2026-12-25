@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `rereadContent()` on the controller: after a host edits the author nodes of
+  an enhanced paragraph, this reads the paragraph's content again and sets its
+  lines from it, without a fresh controller.
+
 ## 0.10.0 (2026-12-03)
 
 ### Notable changes

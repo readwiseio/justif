@@ -329,9 +329,22 @@ interface JustifyController {
      * A re-read paragraph is restored to its author DOM and enhanced again, so a
      * selection, caret or focus inside one does not survive. (`refresh()` and a
      * resize re-render in place, and put focus and a single-range selection back.)
-     * Text `content` changes are still out of scope: what gets re-read is the CSS.
+     * What gets re-read is the CSS: a change to the text needs `rereadContent()`.
      */
     rescan(targets?: Iterable<Element>): readonly HTMLElement[];
+    /**
+     * Read these paragraphs' content again and enhance them from it: what to call
+     * after editing a managed paragraph's author nodes, as a host does to wrap a
+     * passage in a highlight or to add an icon beside it. While a paragraph is
+     * enhanced those nodes are parked off the page and nothing watches them, so
+     * an edit there shows only once this is called.
+     *
+     * Every target is restored to its author DOM, scanned and enhanced again,
+     * `rescan()`'s way and at the same cost per paragraph, whether or not anything
+     * changed: the caller knows what it edited. Returns the paragraphs re-read.
+     * Paragraphs released by `unjustify()` stay released.
+     */
+    rereadContent(targets: Iterable<Element>): readonly HTMLElement[];
     /**
      * Replace this controller's layout settings and re-lay out its paragraphs,
      * reusing the existing scan. Cheaper than `destroy()` + `justify()`, and it

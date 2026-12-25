@@ -5728,8 +5728,18 @@ function createRereadPass(host) {
     host.reprobeBaselines();
     return stale;
   };
+  const rereadContent = changed => {
+    if (changed.length === 0) return [];
+    const restore = suppressTransitions(changed);
+    try {
+      return readapt(changed);
+    } finally {
+      restore();
+    }
+  };
   return {
-    reread
+    reread,
+    rereadContent
   };
 }
 
@@ -6177,6 +6187,7 @@ function noopController() {
     ready: Promise.resolve(),
     refresh() {},
     rescan: () => [],
+    rereadContent: () => [],
     applyLayoutOptions() {},
     destroy() {},
     paragraphs: [],
@@ -6228,7 +6239,9 @@ function justify(targets, options) {
     warmDomWidths = _ctx$metrics.warmDomWidths;
   const safePatch = ctx.patch.safePatch;
   const flushPatches = ctx.corrections.flushPatches;
-  const reread = ctx.reread.reread;
+  const _ctx$reread = ctx.reread,
+    reread = _ctx$reread.reread,
+    rereadContent = _ctx$reread.rereadContent;
   const pendingSkips = [];
   const scanParagraph = (p, batch) => {
     if (states.has(p)) return true;
@@ -6491,6 +6504,7 @@ function justify(targets, options) {
     ready = Promise.reject(error instanceof Error ? error : new Error(describeError(error)));
   }
   ready.catch(() => {});
+  const consideredAmong = targets2 => [...targets2].filter(el => el instanceof HTMLElement && owned.has(el) && (ownedState(el) !== void 0 || bailed.has(el)));
   return {
     ready,
     paragraphs,
@@ -6507,10 +6521,15 @@ function justify(targets, options) {
     },
     rescan(targets2) {
       if (ctx.destroyed) return [];
-      const candidates = targets2 === void 0 ? paragraphs : [...targets2].filter(el => el instanceof HTMLElement && owned.has(el));
-      const considered = candidates.filter(p => ownedState(p) !== void 0 || bailed.has(p));
+      const considered = consideredAmong(targets2 === void 0 ? paragraphs : targets2);
       reconcileFonts();
       return reread(considered);
+    },
+    rereadContent(targets2) {
+      if (ctx.destroyed) return [];
+      const considered = consideredAmong(targets2);
+      reconcileFonts();
+      return rereadContent(considered);
     },
     applyLayoutOptions(config) {
       if (ctx.destroyed) return;
