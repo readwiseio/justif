@@ -54,7 +54,9 @@ const BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
  * space: an opening bracket or inverted mark, and in WebKit an opening quote.
  * `text.<a>[1]</a>` is the common case. After a letter or a digit it does not. */
 const BREAKS_BEFORE = /[([\u00A1\u00BF\u201C\u2018]/;
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** After these the junction is not one of punctuation against a bracket: a
+ * letter or digit never breaks there, and a space is its own break. */
+const LETTER_DIGIT_OR_SPACE = /[\p{L}\p{N}\s]/u;
 
 /** Whether a browser may break the line between these two characters, which
  * stand either side of a run boundary with no space. */
@@ -62,7 +64,7 @@ function isBreakableJunction(last: string, first: string): boolean {
   return (
     DASH_JUNCTION.test(last + first) ||
     BREAKS_AFTER.test(last) ||
-    (BREAKS_BEFORE.test(first) && last !== "" && !LETTER_OR_DIGIT.test(last))
+    (BREAKS_BEFORE.test(first) && last !== "" && !LETTER_DIGIT_OR_SPACE.test(last))
   );
 }
 

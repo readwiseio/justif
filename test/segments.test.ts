@@ -511,6 +511,11 @@ describe("buildRenderSegments", () => {
     expect(
       texts([{ text: "as shown." }, { text: "[1]", ancestors: [a] }, { text: " Then" }]),
     ).toEqual(["as shown.", "\u2060[1]", "\u00a0Then"]);
+    // after a space the bracket starts a word of its own
+    expect(texts([{ text: "as shown. " }, { text: "[1]", ancestors: [a] }])).toEqual([
+      "as shown. ",
+      "[1]",
+    ]);
     // after a letter no browser breaks before the bracket
     expect(texts([{ text: "as shown" }, { text: "[1]", ancestors: [a] }])).toEqual([
       "as shown",
