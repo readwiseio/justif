@@ -225,8 +225,12 @@ export class ItemBuilder {
     this.hasBox = true;
     // Emptiness only: UTF-16 length and code-point count are zero together.
     // An atomic box holds no text but does occupy flow, so a space after one
-    // is an ordinary word space rather than a collapsed leading one.
-    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true) this.hasFlowBox = true;
+    // is an ordinary word space rather than a collapsed leading one. A
+    // zero-width one is carried for its DOM alone (see pushAtomic): the space
+    // after it at the start of a line is still a leading space.
+    if ((box.flowChars ?? box.text.length) > 0 || (box.atomic === true && box.width > 0)) {
+      this.hasFlowBox = true;
+    }
     this.lastBox = box;
     this.lastBoxRun = runIndex;
     this.lastBoxKey = this.pieceKey;

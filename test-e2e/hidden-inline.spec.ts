@@ -61,6 +61,51 @@ test("a paragraph holding a hidden inline element is set like the same paragraph
   expect(result.sameLines).toBe(true);
 });
 
+test("a hidden element followed by a space leaves no space at the start of its line", async ({
+  page,
+}) => {
+  const lefts = await page.evaluate(async (prose) => {
+    const host = document.getElementById("host")!;
+    const [first, second] = [prose.slice(0, 96), prose.slice(96)];
+    host.innerHTML =
+      `<p id="plain">${prose}</p>` +
+      `<p id="opening"><span style="display:none">12</span> ${prose}</p>` +
+      `<p id="broken">${first}<br><span style="display:none">13</span> ${second}</p>` +
+      `<p id="floated"><span style="display:none;float:left">14</span>${prose}</p>`;
+    const skipped: string[] = [];
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"), {
+      onSkip: (_p: Element, reason: string) => skipped.push(reason),
+    });
+    await j.controller.ready;
+    // the left edge of each line's first drawn segment, from the column's edge
+    const lineStarts = (id: string) => {
+      const column = document.getElementById(id)!.getBoundingClientRect().left;
+      const byTop = new Map<number, number>();
+      for (const seg of document.querySelectorAll(`#${id} .justif-seg`)) {
+        const rect = seg.getBoundingClientRect();
+        if (rect.width === 0) continue;
+        const top = Math.round(rect.top);
+        byTop.set(top, Math.min(byTop.get(top) ?? Infinity, Math.round(rect.left - column) + 0));
+      }
+      return [...byTop.values()];
+    };
+    return {
+      skipped,
+      plain: lineStarts("plain"),
+      opening: lineStarts("opening"),
+      broken: lineStarts("broken"),
+      floated: lineStarts("floated"),
+    };
+  }, PROSE);
+  expect(lefts.skipped).toEqual([]);
+  expect(new Set(lefts.plain).size).toBe(1);
+  expect(lefts.opening).toEqual(lefts.plain);
+  expect(lefts.floated).toEqual(lefts.plain);
+  expect(new Set(lefts.broken)).toEqual(new Set(lefts.plain));
+});
+
 test("destroy() puts the hidden element back where the author had it", async ({ page }) => {
   const restored = await page.evaluate(async (prose) => {
     const host = document.getElementById("host")!;
