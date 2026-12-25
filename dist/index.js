@@ -5542,7 +5542,7 @@ function createPatchPass(host) {
       onlyResult = layout.onlyResult;
     if (onlyLine === null || onlyResult === null) return false;
     const nativeHang = nativeHangIndent(state, onlyLine.leftHang) === null ? 0 : onlyLine.leftHang;
-    if (onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
+    if (!onlyLine.overfull && onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
     const adjusted = Math.abs(onlyLine.glueRatio) > 1e-9 || Math.abs(onlyLine.trackRatio) > 1e-9 || Math.abs(onlyLine.fontStretch - 100) > 1e-9;
     const reachedFullWidth = paragraphMinWidth === 1 && (onlyResult.endingMinWidth ?? paragraphMinWidth) >= 1 - 1e-9 && onlyLine.overfull !== true && adjusted;
     return !reachedFullWidth;
