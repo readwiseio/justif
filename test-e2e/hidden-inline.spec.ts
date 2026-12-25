@@ -296,6 +296,45 @@ test("a hidden element beside hanging punctuation leaves the line's edges where 
   expect(moved).toEqual([]);
 });
 
+test("a hidden element after a comma beside a drop cap leaves the lines beside the cap", async ({
+  page,
+}) => {
+  const taller = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const style = document.createElement("style");
+    style.textContent =
+      ".cap::first-letter { float: left; font-size: 70px; line-height: 0.8; padding-right: 6px }";
+    document.head.append(style);
+    const hidden = `<span class="page" style="display:none">12</span>`;
+    const rest =
+      " there lived a king whose daughters were all beautiful; and the youngest was so " +
+      "beautiful that the sun itself, which has seen so much, was astonished whenever it shone.";
+    const widths = Array.from({ length: 60 }, (_, at) => 280 + at * 4);
+    host.innerHTML = widths
+      .map(
+        (width) =>
+          `<div style="width:${width}px">` +
+          `<p class="cap plain">In olden times when wishing still helped one,${rest}</p>` +
+          `<p class="cap hiding">In olden times when wishing still helped one,${hidden}${rest}</p></div>`,
+      )
+      .join("");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const heights = (selector: string) =>
+      Array.from(host.querySelectorAll(selector), (p) => p.getBoundingClientRect().height);
+    const plain = heights(".plain");
+    const found = heights(".hiding")
+      .map((height, at) => ({ width: widths[at]!, height, plain: plain[at]! }))
+      .filter(({ height, plain }) => Math.abs(height - plain) > 1);
+    style.remove();
+    return found;
+  });
+  expect(taller).toEqual([]);
+});
+
 test("an inline-block with no width keeps the space on each side of it", async ({ page }) => {
   const gaps = await page.evaluate(async () => {
     const host = document.getElementById("host")!;
