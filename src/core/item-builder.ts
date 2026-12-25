@@ -140,7 +140,9 @@ export class ItemBuilder {
       if ((pi & 1) === 1) {
         const separator = part.charCodeAt(0);
         if (separator === 0x09 || separator === 0x0a || separator === 0x0d || separator === 0x20) {
-          if (this.hasBox) {
+          // A space after zero-width objects that themselves follow a space
+          // is the second of two the browser collapses into the first.
+          if (this.hasBox && !this.spaceBeforeZeroWidthObjects()) {
             this.pendingSpaceRun = run;
             this.pendingLeadingSpace = !this.hasFlowBox;
           }
@@ -552,6 +554,19 @@ export class ItemBuilder {
    * begins with one therefore sets flush against it, which is what the
    * object's own edge is.
    */
+  /** Whether the items so far end in one or more zero-width objects right
+   * after a glue: an element with no box, with a space before it. */
+  private spaceBeforeZeroWidthObjects(): boolean {
+    const { items } = this;
+    let i = items.length - 1;
+    let objects = 0;
+    for (; i >= 0; i--, objects++) {
+      const it = items[i]!;
+      if (it.type !== ItemType.Box || it.atomic !== true || it.width !== 0) break;
+    }
+    return objects > 0 && i >= 0 && items[i]!.type === ItemType.Glue;
+  }
+
   private pushAtomic(widthPx: number, runIndex: number): void {
     // A ZERO-WIDTH object offers no junction of its own, in either
     // direction: it is an out-of-flow subtree carried for its DOM, and there
@@ -562,10 +577,7 @@ export class ItemBuilder {
     // breaking there leaves the hidden half on the line above, which is a
     // difference nothing can see.
     const occupies = widthPx > 0;
-    // A space before a zero-width object stays pending, so a space after it
-    // joins that one: the browser collapses the two across an element with
-    // no box, and two glues would set a double word space there.
-    if (occupies) this.flushPendingSpace(runIndex, false, false, "", occupies);
+    this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox(
       {
         type: ItemType.Box,

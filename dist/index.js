@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-MKFP6I2S.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-MKFP6I2S.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AUPJ2M3Y.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AUPJ2M3Y.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -5282,7 +5282,7 @@ function placeGlue(ctx, lc, pending, it) {
     pending.cjkZ += it.shrink;
     return;
   }
-  if (it.leading === true) return;
+  if (it.leading === true && lc.afterObject) return;
   const scan = ctx.scan;
   const glueSpec = scan.specs[scan.runs[it.run].spec];
   if (glueSpec.variantPosition !== "normal") {
