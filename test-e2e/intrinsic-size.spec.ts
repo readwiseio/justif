@@ -184,6 +184,7 @@ test("destroy() takes the guard off a paragraph whose author CSS contains its la
 
 test("destroy() takes the guard off a table cell's paragraph whose author CSS contains its layout", async ({
   page,
+  browserName,
 }) => {
   await openFixture(page);
   const r = await page.evaluate(async () => {
@@ -195,21 +196,29 @@ test("destroy() takes the guard off a table cell's paragraph whose author CSS co
     const table = document.createElement("table");
     table.style.width = "600px";
     const row = table.insertRow();
-    const paragraphs = ["Short cell text that wraps.", ""].map((lead) => {
+    const paragraphs = [
+      "Short cell text that wraps over a few lines here.",
+      " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
+        "The values remain editable in the viewport while their printed dimensions stay stable.",
+    ].map((text) => {
       const p = document.createElement("p");
-      p.textContent =
-        lead +
-        " Handling dynamic hotspots is one of the core experiences in a parametric model. " +
-        "The values remain editable in the viewport while their printed dimensions stay stable.";
+      p.textContent = text;
       row.insertCell().append(p);
       return p;
     });
-    paragraphs[0]!.textContent = "Short cell text that wraps over a few lines here.";
     host.replaceChildren(table);
     const cellWidths = () =>
       Array.from(row.cells, (cell) => Math.round(cell.getBoundingClientRect().width));
 
     const before = cellWidths();
+    // The guard is taken and reverted while the corrections settle: its trace is the old attribute values.
+    let guardWasWritten = false;
+    const watcher = new MutationObserver((records) => {
+      guardWasWritten ||= records.some((record) => (record.oldValue ?? "").includes("contain"));
+    });
+    for (const p of paragraphs) {
+      watcher.observe(p, { attributes: true, attributeFilter: ["style"], attributeOldValue: true });
+    }
     const controller = window.__justif.justify(paragraphs, {
       protrusion: false,
       expansion: false,
@@ -217,13 +226,20 @@ test("destroy() takes the guard off a table cell's paragraph whose author CSS co
     });
     await controller.ready;
     controller.destroy();
+    guardWasWritten ||= watcher
+      .takeRecords()
+      .some((record) => (record.oldValue ?? "").includes("contain"));
+    watcher.disconnect();
     return {
+      guardWasWritten,
       before,
       after: cellWidths(),
       styleAttributes: paragraphs.map((p) => p.getAttribute("style")),
     };
   });
 
+  // Chromium is the engine that guards a table cell's paragraph; without the guard the release proves nothing.
+  if (browserName === "chromium") expect(r.guardWasWritten).toBe(true);
   expect(r.styleAttributes).toEqual([null, null]);
   expect(r.after).toEqual(r.before);
 });
