@@ -6188,8 +6188,23 @@ function placeOf(root, point) {
   }
   return place;
 }
+function pastSpace(walker, point) {
+  let offset = point.offset;
+  for (let t = point.node; t !== null; t = walker.nextNode()) {
+    let spaced = false;
+    for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]); offset++) {
+      spaced || (spaced = /\s/.test(t.data[offset]));
+    }
+    if (spaced || offset < t.data.length) return spaced ? {
+      node: t,
+      offset
+    } : point;
+    offset = 0;
+  }
+  return point;
+}
 function pointAt2(root, place, side) {
-  const afterLast = place.touchesBefore && (side === "end" || !place.touchesAfter);
+  const afterLast = place.count > 0 && (side === "end" || place.touchesBefore && !place.touchesAfter);
   const target = afterLast ? place.count : place.count + 1;
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let seen = 0;
@@ -6200,14 +6215,22 @@ function pointAt2(root, place, side) {
   for (let t = walker.nextNode(); t !== null; t = walker.nextNode()) {
     for (let i = 0; i < t.data.length; i++) {
       if (LAYOUT_OWNED.test(t.data[i])) continue;
-      if (++seen === target) return {
+      if (++seen < target) {
+        last = {
+          node: t,
+          offset: i + 1
+        };
+        continue;
+      }
+      if (!afterLast) return {
         node: t,
-        offset: afterLast ? i + 1 : i
+        offset: i
       };
-      last = {
+      const after = {
         node: t,
         offset: i + 1
       };
+      return place.touchesBefore ? after : pastSpace(walker, after);
     }
   }
   return last;

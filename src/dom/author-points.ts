@@ -87,8 +87,25 @@ function placeOf(root: Node, point: DomPoint): Place {
   return place;
 }
 
+/** The end of the layout-owned run after `point`, within the first text node
+ * that holds whitespace of it: where a range's end rests after a space. */
+function pastSpace(walker: TreeWalker, point: DomPoint): DomPoint {
+  let { offset } = point;
+  for (let t = point.node as Text | null; t !== null; t = walker.nextNode() as Text | null) {
+    let spaced = false;
+    for (; offset < t.data.length && LAYOUT_OWNED.test(t.data[offset]!); offset++) {
+      spaced ||= /\s/.test(t.data[offset]!);
+    }
+    if (spaced || offset < t.data.length) return spaced ? { node: t, offset } : point;
+    offset = 0;
+  }
+  return point;
+}
+
 function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
-  const afterLast = place.touchesBefore && (side === "end" || !place.touchesAfter);
+  // An end stays with what it follows, a start goes to what it precedes; a point touching one side only has no choice
+  const afterLast =
+    place.count > 0 && (side === "end" || (place.touchesBefore && !place.touchesAfter));
   const target = afterLast ? place.count : place.count + 1;
   const walker = root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let seen = 0;
@@ -96,8 +113,13 @@ function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
   for (let t = walker.nextNode() as Text | null; t !== null; t = walker.nextNode() as Text | null) {
     for (let i = 0; i < t.data.length; i++) {
       if (LAYOUT_OWNED.test(t.data[i]!)) continue;
-      if (++seen === target) return { node: t, offset: afterLast ? i + 1 : i };
-      last = { node: t, offset: i + 1 };
+      if (++seen < target) {
+        last = { node: t, offset: i + 1 };
+        continue;
+      }
+      if (!afterLast) return { node: t, offset: i };
+      const after = { node: t, offset: i + 1 };
+      return place.touchesBefore ? after : pastSpace(walker, after);
     }
   }
   return last;
