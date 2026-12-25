@@ -1,4 +1,4 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-AYDG4OC6.js';
 export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
 
 // src/core/errors.ts
@@ -4791,6 +4791,8 @@ function createMetricsPass(host) {
         parts: [],
         width: scan.contentWidth,
         lastPatch: "",
+        lineEnds: [],
+        keptLineEnds: record.keptLineEnds.get(p) ?? null,
         enhanced: false,
         renderedFloat: null,
         nativeIndent: null,
@@ -4811,6 +4813,64 @@ function createMetricsPass(host) {
     rebuildMetrics,
     warmDomWidths
   };
+}
+
+// src/core/kept-breaks.ts
+function lineEndsOf(para, result, lines) {
+  const items = para.items;
+  const ends = [];
+  let text = "";
+  let next = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (next < result.breakpoints.length - 1 && result.breakpoints[next] === i) {
+      ends.push({
+        chars: text.length,
+        hyphenated: lines[next]?.hyphenated === true
+      });
+      next++;
+    }
+    const it = items[i];
+    if (it.type === ItemType.Box) text += it.text;
+  }
+  return {
+    text,
+    ends
+  };
+}
+function keptBreakpoints(para, kept) {
+  const items = para.items;
+  const breakpoints = [];
+  let chars = 0;
+  let text = "";
+  let end = 0;
+  let found = -1;
+  const take = () => {
+    if (found === -1) return false;
+    breakpoints.push(found);
+    found = -1;
+    end++;
+    return true;
+  };
+  for (let i = 0; i < items.length - 1; i++) {
+    const it = items[i];
+    const wanted = kept.ends[end];
+    if (it.type === ItemType.Box) {
+      if (it.text.length === 0) continue;
+      if (wanted !== void 0 && chars === wanted.chars && !take()) return null;
+      chars += it.text.length;
+      text += it.text;
+      continue;
+    }
+    if (wanted === void 0 || chars !== wanted.chars || found !== -1) continue;
+    if (it.type === ItemType.Penalty) {
+      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) found = i;
+    } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
+      found = i;
+    }
+  }
+  if (end !== kept.ends.length || text !== kept.text) return null;
+  breakpoints.push(items.length - 1);
+  return breakpoints;
 }
 
 // src/dom/line-end.ts
@@ -5484,6 +5544,9 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
+    const lineEnds = [];
+    const carried = state.keptLineEnds;
+    const keptEnds = carried !== null && carried.width === state.width && carried.parts.length === state.parts.length ? carried.parts : null;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex];
       const partLineOffset = visualLineCount;
@@ -5495,8 +5558,24 @@ function createPatchPass(host) {
           ...paragraphBuildOpts,
           lastLineFit: 0
         } : paragraphBuildOpts;
-        const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
-        lines = layoutLines(part.para, result, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        let result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
+        const layOut = breaks => layoutLines(part.para, breaks, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
+        lines = layOut(result);
+        const kept = keptEnds?.[partIndex];
+        const keptPoints = kept === void 0 ? null : keptBreakpoints(part.para, kept);
+        if (keptPoints !== null && keptPoints.join() !== result.breakpoints.join()) {
+          const asBefore = {
+            ...result,
+            breakpoints: keptPoints,
+            overfull: keptPoints.map(() => false)
+          };
+          const linesAsBefore = layOut(asBefore);
+          if (!linesAsBefore.some(line => line.overfull === true)) {
+            result = asBefore;
+            lines = linesAsBefore;
+          }
+        }
+        lineEnds.push(lineEndsOf(part.para, result, lines));
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
         visualLineCount += lines.length;
@@ -5515,6 +5594,10 @@ function createPatchPass(host) {
         fingerprintParts.push(`${partIndex}:${result.breakpoints.join(",")}:${result.endingMinWidth ?? ""}:${lines.map(line => `${line.glueRatio.toFixed(4)}:${line.trackRatio.toFixed(4)}:${line.fontStretch}`).join(",")}`);
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
+        lineEnds.push({
+          text: "",
+          ends: []
+        });
       }
       if (part.breakAfter !== null) {
         if (lines.length === 0) {
@@ -5528,6 +5611,7 @@ function createPatchPass(host) {
         });
       }
     }
+    state.lineEnds = lineEnds;
     return {
       rendered,
       lineWidths,
@@ -5561,6 +5645,7 @@ function createPatchPass(host) {
     }
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
+    state.keptLineEnds = null;
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
     if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
@@ -5649,7 +5734,8 @@ function createAdoptionRecord() {
     decidedStyleKey: /* @__PURE__ */new WeakMap(),
     floatDecisions: /* @__PURE__ */new WeakSet(),
     awaitingImages: /* @__PURE__ */new WeakSet(),
-    carriedStyleAttr: /* @__PURE__ */new WeakMap()
+    carriedStyleAttr: /* @__PURE__ */new WeakMap(),
+    keptLineEnds: /* @__PURE__ */new WeakMap()
   };
 }
 function createRereadPass(host) {
@@ -5704,6 +5790,12 @@ function createRereadPass(host) {
       const state = host.ownedState(p);
       if (state !== void 0) {
         if (state.enhanced) wasEnhanced.add(p);
+        if (edit !== void 0 && state.enhanced) {
+          record.keptLineEnds.set(p, {
+            width: state.width,
+            parts: state.lineEnds
+          });
+        }
         const saved = state.originalStyleAttr;
         if (releaseAuthorStyle(p, state)) {
           record.carriedStyleAttr.set(p, saved);
@@ -5735,6 +5827,7 @@ function createRereadPass(host) {
     host.adopt(stale);
     for (const p of stale) {
       record.carriedStyleAttr.delete(p);
+      record.keptLineEnds.delete(p);
       host.resyncObservation(p);
       if (host.ownedState(p) === void 0 && wasEnhanced.has(p)) host.emitRelayout(p);
     }

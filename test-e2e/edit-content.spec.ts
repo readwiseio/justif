@@ -170,3 +170,65 @@ test("a paragraph released by unjustify() stays released, and the edit still run
   });
   expect(result).toEqual({ ran: true, enhanced: false });
 });
+
+test("an edit that leaves the text as it was leaves every line where it was", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "In olden times when wishing still helped one, there lived a king whose daughters were all " +
+      "beautiful; and the youngest was so beautiful that the sun itself, which has seen so much, " +
+      "was astonished whenever it shone in her face. Close by the king's castle lay a great dark " +
+      "forest, and under an old lime-tree in the forest was a well.";
+    const widths = Array.from({ length: 60 }, (_, at) => 240 + at * 7);
+    host.innerHTML = widths.map((width) => `<p style="width:${width}px">${prose}</p>`).join("");
+    const paragraphs = Array.from(host.querySelectorAll("p"));
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(paragraphs, { hyphenate: j.hyphenateEnUS });
+    await j.controller.ready;
+    // the words on each line, by the row they stand on
+    const linesOf = (p: Element): string => {
+      const rows = new Map<number, string[]>();
+      const top = p.getBoundingClientRect().top;
+      for (const segment of p.querySelectorAll(".justif-seg")) {
+        const row = Math.round((segment.getBoundingClientRect().top - top) / 4);
+        rows.set(row, [...(rows.get(row) ?? []), segment.textContent!.replace(/[\s⁠]+/g, " ")]);
+      }
+      return [...rows.values()].map((words) => words.join("").trim()).join(" / ");
+    };
+    const before = paragraphs.map(linesOf);
+    // a highlight: three words in the middle go into an element whose style sets them a little narrower, so
+    // every line still fits, and a breaker asked afresh would still choose other lines at some widths
+    j.controller.editContent(paragraphs, () => {
+      for (const p of paragraphs) {
+        const text = p.firstChild as Text;
+        const passage = text.splitText(text.data.indexOf("the youngest"));
+        passage.splitText("the youngest was".length);
+        const mark = document.createElement("span");
+        mark.style.letterSpacing = "-0.6px";
+        passage.replaceWith(mark);
+        mark.append(passage);
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const moved = paragraphs
+      .map((p, at) => ({
+        width: widths[at]!,
+        set: p.hasAttribute("data-justif"),
+        before: before[at]!,
+        after: linesOf(p),
+      }))
+      .filter(({ set, before, after }) => set && before !== after);
+    return {
+      set: paragraphs.filter((p) => p.hasAttribute("data-justif")).length,
+      moved: moved.slice(0, 2).map(({ width, before, after }) => {
+        const [was, is] = [before.split(" / "), after.split(" / ")];
+        const at = was.findIndex((line, index) => line !== is[index]);
+        return `${width}px line ${at}: "${was[at]}" => "${is[at]}" (${was.length} lines, ${is.length} after)`;
+      }),
+      movedCount: moved.length,
+    };
+  });
+  expect(result.set).toBeGreaterThan(50);
+  expect(result.moved).toEqual([]);
+});
