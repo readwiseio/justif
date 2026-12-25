@@ -6297,6 +6297,38 @@ function isLayoutElement(el) {
   return true;
 }
 
+// src/dom/author-fragment.ts
+function ownPiece(share) {
+  const start = authorPoint({
+    node: share.startContainer,
+    offset: share.startOffset
+  }, "start");
+  const end = authorPoint({
+    node: share.endContainer,
+    offset: share.endOffset
+  }, "end");
+  const own = share.cloneRange();
+  if (start === null || end === null) return own.cloneContents();
+  own.setStart(start.node, start.offset);
+  own.setEnd(end.node, end.offset);
+  return own.cloneContents();
+}
+function authorFragment(range) {
+  if (range.collapsed) return range.cloneContents();
+  if (renderedParagraph(range.commonAncestorContainer) !== null) return ownPiece(range);
+  const copy = range.cloneContents();
+  const pairs = pairClones(range, copy);
+  if (pairs === null) return copy;
+  for (const _ref39 of pairs) {
+    const element = _ref39[0];
+    const live = _ref39[1];
+    if (!(live instanceof HTMLElement) || authorContent(live) === null) continue;
+    element.replaceChildren(ownPiece(clampTo(range, live)));
+    restoreParagraphAttributes(element, live);
+  }
+  return copy;
+}
+
 // src/index.ts
 var fontsAtLastClear = null;
 function fontSetNow() {
@@ -6309,9 +6341,9 @@ var reconcilingOthers = false;
 function clearFontCaches(unlessCurrentFor) {
   const now = fontSetNow();
   const last = fontsAtLastClear;
-  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref39, i) => {
-    let face = _ref39[0],
-      status = _ref39[1];
+  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref40, i) => {
+    let face = _ref40[0],
+      status = _ref40[1];
     return last[i][0] === face && last[i][1] === status;
   }) && probesMatchLastClear(unlessCurrentFor)) {
     return;
@@ -6598,9 +6630,9 @@ function justify(targets, options) {
       endScanBatch(scanBatch);
       restoreScanStyles();
     }
-    for (const _ref40 of pendingSkips.splice(0)) {
-      const p = _ref40.p;
-      const reason = _ref40.reason;
+    for (const _ref41 of pendingSkips.splice(0)) {
+      const p = _ref41.p;
+      const reason = _ref41.reason;
       emitSkip(p, reason);
     }
     commit(scannable);
@@ -6706,5 +6738,5 @@ function unjustify(targets) {
     if (el instanceof HTMLElement) restoreParagraph(el);
   }
 }
-export { authorContent, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };
+export { authorContent, authorFragment, authorParagraph, authorPoint, isLayoutElement, justify, layoutDefaults, renderedPoint, unjustify };
 //# sourceMappingURL=index.js.map

@@ -209,3 +209,60 @@ test("justif's own spans are told apart from clones of the author's elements", a
   expect(result.layout).toBe(true);
   expect(new Set(result.authors)).toEqual(new Set(["em", "a"]));
 });
+
+test("a selection's content comes back as the author wrote it", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const j = window.__justif;
+    j.controller?.destroy();
+    const [p1, p2] = [document.getElementById("p1")!, document.getElementById("p2")!];
+    (p1.firstChild as Text).data = (p1.firstChild as Text).data.replace("wishing", "wish\u00ading");
+    // the same range on the author's own markup, before any line is set
+    const authored = document.createRange();
+    authored.setStart(p1.firstChild!, 3);
+    authored.setEnd(p2.querySelector("a")!.firstChild!, 6);
+    const expected = { text: authored.toString(), html: "" };
+    const holder = document.createElement("div");
+    holder.append(authored.cloneContents());
+    expected.html = holder.innerHTML;
+    const inOne = document.createRange();
+    inOne.setStart(p1.firstChild!, 3);
+    inOne.setEnd(p1.firstChild!, 160);
+    const expectedInOne = inOne.toString();
+
+    j.controller = j.justify([p1, p2], { hyphenate: j.hyphenateEnUS });
+    await j.controller.ready;
+    const onLines = (node: Node, offset: number, side: "start" | "end") =>
+      j.renderedPoint({ node, offset }, side)!;
+    const content1 = j.authorContent(p1)!;
+    const content2 = j.authorContent(p2)!;
+    const selected = (from: [Node, number], to: [Node, number]) => {
+      const range = document.createRange();
+      const start = onLines(from[0], from[1], "start");
+      const end = onLines(to[0], to[1], "end");
+      range.setStart(start.node, start.offset);
+      range.setEnd(end.node, end.offset);
+      const out = document.createElement("div");
+      out.append(j.authorFragment(range));
+      return out;
+    };
+    const across = selected(
+      [content1.firstChild!, 3],
+      [content2.querySelector("a")!.firstChild!, 6],
+    );
+    const one = selected([content1.firstChild!, 3], [content1.firstChild!, 160]);
+    return {
+      acrossText: across.textContent === expected.text,
+      acrossHtml: across.innerHTML === expected.html,
+      justifLeft: across.querySelectorAll("[class*=justif-], [data-justif]").length,
+      inOne: one.textContent === expectedInOne,
+      softHyphenKept: one.textContent!.includes("wish\u00ading"),
+    };
+  });
+  expect(result).toEqual({
+    acrossText: true,
+    acrossHtml: true,
+    justifLeft: 0,
+    inOne: true,
+    softHyphenKept: true,
+  });
+});

@@ -48,6 +48,7 @@ import {
 } from "./options.js";
 
 export { kinsokuNotAtLineEnd, kinsokuNotAtLineStart } from "./core/cjk.js";
+export { authorFragment } from "./dom/author-fragment.js";
 export {
   authorContent,
   authorParagraph,

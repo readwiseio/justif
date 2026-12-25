@@ -40,7 +40,7 @@ export function authorParagraph(node: Node): HTMLElement | null {
 }
 
 /** The enhanced paragraph whose rendered lines hold `node`. */
-function renderedParagraph(node: Node): HTMLElement | null {
+export function renderedParagraph(node: Node): HTMLElement | null {
   const el = node instanceof Element ? node : node.parentElement;
   const p = el?.closest("[data-justif]");
   return p instanceof HTMLElement && authorContent(p) !== null ? p : null;

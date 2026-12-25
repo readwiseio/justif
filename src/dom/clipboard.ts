@@ -194,7 +194,7 @@ function removeScaffolding(fragment: DocumentFragment): void {
  * order, so the two sequences line up. Null if they do not, and the caller
  * falls back to cleaning up by class name alone.
  */
-function pairClones(range: Range, fragment: DocumentFragment): Map<Element, Element> | null {
+export function pairClones(range: Range, fragment: DocumentFragment): Map<Element, Element> | null {
   const copies = fragment.querySelectorAll("*");
   const pairs = new Map<Element, Element>();
   const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_ELEMENT, {
@@ -233,7 +233,7 @@ function restoreCloneAttributes(copy: Element, source: Element): void {
  * declaration it wrote over the author's. A declaration that no longer holds
  * the enhancement's value is the author's, written since, and stays.
  */
-function restoreParagraphAttributes(copy: Element, live: HTMLElement): void {
+export function restoreParagraphAttributes(copy: Element, live: HTMLElement): void {
   copy.removeAttribute("data-justif");
   copy.removeAttribute("data-justif-dropcap");
   copy.removeAttribute("data-justif-keep-before");
@@ -262,7 +262,7 @@ function managedAncestor(node: Node | null, managed: ReadonlySet<Node>): Node | 
 }
 
 /** `range` narrowed to the contents of `el`, which it intersects. */
-function clampTo(range: Range, el: Element): Range {
+export function clampTo(range: Range, el: Element): Range {
   const piece = document.createRange();
   piece.selectNodeContents(el);
   if (range.compareBoundaryPoints(Range.START_TO_START, piece) > 0) {
