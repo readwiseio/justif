@@ -219,7 +219,7 @@ export function createMetricsPass(host: MetricsHost) {
         parts: [],
         width: scan.contentWidth,
         lastPatch: "",
-        lineEnds: [],
+        partBreaks: [],
         keptLineEnds: record.keptLineEnds.get(p) ?? null,
         enhanced: false,
         renderedFloat: null,

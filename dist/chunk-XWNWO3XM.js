@@ -39,35 +39,6 @@ function caseTransformedText(text, transform, lang) {
   return transform === "uppercase" ? text.toUpperCase() : text.toLowerCase();
 }
 
-// src/core/cjk.ts
-var CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\u30A0\u30FB\u30FC\u31F0-\u31FF\uFF00-\uFF65\uFFE0-\uFFE6]/u;
-var kinsokuNotAtLineStart = "\u3001\u3002\uFF0C\uFF0E\u30FB\uFF1A\uFF1B\uFF1F\uFF01\u309B\u309C\xB4\xA8\u2010\u2013\u2014\u301C\u30A0\u2026\u2025\u300D\u300F\uFF09\u3015\uFF3D\uFF5D\u3009\u300B\u3011\u3019\u3017\u301F\u2019\u201D\uFF60\xBB\u203A\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u3095\u3096\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6\u31F0\u31F1\u31F2\u31F3\u31F4\u31F5\u31F6\u31F7\u31F8\u31F9\u31FA\u31FB\u31FC\u31FD\u31FE\u31FF\u30FC\u30FD\u30FE\u309D\u309E\u3005\u303B\uFF61\uFF63\uFF64\uFF65\uFF70!?,.:;)]}\u203C\u2047\u2048\u2049%\u2030\xB0\u2032\u2033\u2103-";
-var kinsokuNotAtLineEnd = "\u300C\u300E\uFF08\u3014\uFF3B\uFF5B\u3008\u300A\u3010\u3018\u3016\u301D\u2018\u201C\uFF5F\xAB\u2039\uFF62([{";
-var NOT_AT_START = new Set(kinsokuNotAtLineStart);
-var NOT_AT_END = new Set(kinsokuNotAtLineEnd);
-function cjkBreakAllowed(before, after) {
-  return !NOT_AT_END.has(before) && !NOT_AT_START.has(after);
-}
-var CJK_GLUE_STRETCH = 0.1;
-var CJK_GLUE_SHRINK = 0.02;
-var segmenter;
-function graphemes(text) {
-  if (segmenter === void 0) {
-    const ctor = typeof Intl !== "undefined" ? Intl.Segmenter : void 0;
-    segmenter = ctor === void 0 ? null : new ctor(void 0, {
-      granularity: "grapheme"
-    });
-  }
-  if (segmenter !== null) {
-    return Array.from(segmenter.segment(text), s => s.segment);
-  }
-  const out = [];
-  for (const cp of text) {
-    if (out.length > 0 && /\p{M}/u.test(cp)) out[out.length - 1] += cp;else out.push(cp);
-  }
-  return out;
-}
-
 // src/core/badness.ts
 var INF_BAD = 1e4;
 var UNDERFULL_RATIO = Math.cbrt(10);
@@ -104,6 +75,35 @@ function demeritsUncapped(linePenalty, b, p) {
   let d = base * base;
   if (p > 0) d += p * p;else if (p > -INF_PENALTY) d -= p * p;
   return d;
+}
+
+// src/core/cjk.ts
+var CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303F\u30A0\u30FB\u30FC\u31F0-\u31FF\uFF00-\uFF65\uFFE0-\uFFE6]/u;
+var kinsokuNotAtLineStart = "\u3001\u3002\uFF0C\uFF0E\u30FB\uFF1A\uFF1B\uFF1F\uFF01\u309B\u309C\xB4\xA8\u2010\u2013\u2014\u301C\u30A0\u2026\u2025\u300D\u300F\uFF09\u3015\uFF3D\uFF5D\u3009\u300B\u3011\u3019\u3017\u301F\u2019\u201D\uFF60\xBB\u203A\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u3095\u3096\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6\u31F0\u31F1\u31F2\u31F3\u31F4\u31F5\u31F6\u31F7\u31F8\u31F9\u31FA\u31FB\u31FC\u31FD\u31FE\u31FF\u30FC\u30FD\u30FE\u309D\u309E\u3005\u303B\uFF61\uFF63\uFF64\uFF65\uFF70!?,.:;)]}\u203C\u2047\u2048\u2049%\u2030\xB0\u2032\u2033\u2103-";
+var kinsokuNotAtLineEnd = "\u300C\u300E\uFF08\u3014\uFF3B\uFF5B\u3008\u300A\u3010\u3018\u3016\u301D\u2018\u201C\uFF5F\xAB\u2039\uFF62([{";
+var NOT_AT_START = new Set(kinsokuNotAtLineStart);
+var NOT_AT_END = new Set(kinsokuNotAtLineEnd);
+function cjkBreakAllowed(before, after) {
+  return !NOT_AT_END.has(before) && !NOT_AT_START.has(after);
+}
+var CJK_GLUE_STRETCH = 0.1;
+var CJK_GLUE_SHRINK = 0.02;
+var segmenter;
+function graphemes(text) {
+  if (segmenter === void 0) {
+    const ctor = typeof Intl !== "undefined" ? Intl.Segmenter : void 0;
+    segmenter = ctor === void 0 ? null : new ctor(void 0, {
+      granularity: "grapheme"
+    });
+  }
+  if (segmenter !== null) {
+    return Array.from(segmenter.segment(text), s => s.segment);
+  }
+  const out = [];
+  for (const cp of text) {
+    if (out.length > 0 && /\p{M}/u.test(cp)) out[out.length - 1] += cp;else out.push(cp);
+  }
+  return out;
 }
 
 // src/core/paragraph-items.ts
@@ -3604,4 +3604,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-LE37XAJF.js.map
+//# sourceMappingURL=chunk-XWNWO3XM.js.map

@@ -23,6 +23,7 @@
 
 import type { DrainQueues } from "./drain.js";
 import {
+  lineEndsOfState,
   NO_TRANSITION_CLASS,
   type ParaState,
   releaseAuthorStyle,
@@ -284,7 +285,7 @@ export function createRereadPass(host: RereadHost) {
         if (state.enhanced) wasEnhanced.add(p);
         // Only a content edit keeps lines: a re-read is for styling that changed.
         if (edit !== undefined && state.enhanced) {
-          record.keptLineEnds.set(p, { width: state.width, parts: state.lineEnds });
+          record.keptLineEnds.set(p, { width: state.width, parts: lineEndsOfState(state) });
         }
         // The scan has to read author CSS, so justif's own declarations come
         // off first — one property at a time, so that an inline edit the author

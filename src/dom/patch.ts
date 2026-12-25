@@ -13,8 +13,7 @@ import { breakParagraph } from "../core/breaker.js";
 import {
   KEPT_LINE_SLACK,
   keptBreakpoints,
-  type LineEnds,
-  lineEndsOf,
+  type PartBreaks,
   loosestRatio,
 } from "../core/kept-breaks.js";
 import { describeError } from "../core/errors.js";
@@ -24,9 +23,10 @@ import { buildRenderSegments } from "./segments.js";
 import {
   applyNativeHang,
   beginEnhancement,
-  maskAuthorStyle,
   clearNativeHang,
   firstLineIndentPx,
+  lineEndsOfState,
+  maskAuthorStyle,
   nativeHangIndent,
   type ParaState,
   restoreManagedOutput,
@@ -155,7 +155,7 @@ export function createPatchPass(host: PatchHost) {
     let modeledLineCount = 0;
     let onlyLine: Line | null = null;
     let onlyResult: BreakResult | null = null;
-    const lineEnds: LineEnds[] = [];
+    const partBreaks: PartBreaks[] = [];
     const carried = state.keptLineEnds;
     const keptEnds =
       carried !== null &&
@@ -215,7 +215,10 @@ export function createPatchPass(host: PatchHost) {
             lines = linesAsBefore;
           }
         }
-        lineEnds.push(lineEndsOf(part.para, result, lines));
+        partBreaks.push({
+          breakpoints: result.breakpoints,
+          hyphenated: lines.map((line) => line.hyphenated),
+        });
         rendered.push(
           ...buildRenderSegments(
             state.scan,
@@ -253,7 +256,7 @@ export function createPatchPass(host: PatchHost) {
         );
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
-        lineEnds.push({ text: "", ends: [] });
+        partBreaks.push({ breakpoints: [], hyphenated: [] });
       }
 
       if (part.breakAfter !== null) {
@@ -272,7 +275,7 @@ export function createPatchPass(host: PatchHost) {
       }
     }
 
-    state.lineEnds = lineEnds;
+    state.partBreaks = partBreaks;
     return {
       rendered,
       lineWidths,
@@ -319,12 +322,12 @@ export function createPatchPass(host: PatchHost) {
     const paragraphMinWidth = state.scan.justifyAll ? 1 : host.layout.lastLineMinWidth;
     const layout = layoutParts(state, widths, paragraphMinWidth);
     // From here the kept lines are the ones this patch set, for as long as
-    // the measure is this one: a refresh, a font that lands or an image that
-    // loads leaves them where the edit left them.
+    // the measure is this one: a refresh or an image that loads leaves them
+    // where the edit left them.
     if (state.keptLineEnds !== null) {
       state.keptLineEnds =
         state.keptLineEnds.width === state.width
-          ? { width: state.width, parts: state.lineEnds }
+          ? { width: state.width, parts: lineEndsOfState(state) }
           : null;
     }
 

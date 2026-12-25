@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-LE37XAJF.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-LE37XAJF.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-XWNWO3XM.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-XWNWO3XM.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -834,6 +834,106 @@ function measure(spec) {
   }
   return Object.keys(table).length > 0 ? table : void 0;
 }
+
+// src/core/kept-breaks.ts
+var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
+var isText = it => textOf(it).length > 0;
+var isObject = it => it.type === ItemType.Box && !isText(it);
+function lineEndsOf(para, breaks) {
+  const items = para.items;
+  const ends = [];
+  let text = "";
+  let objects = 0;
+  let next = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (next < breaks.breakpoints.length - 1 && breaks.breakpoints[next] === i) {
+      let objectsAfter = 0;
+      for (let j = i + 1; j < items.length && !isText(items[j]); j++) {
+        if (isObject(items[j])) objectsAfter++;
+      }
+      ends.push({
+        chars: text.length,
+        objectsBefore: objects,
+        objectsAfter,
+        space: it.type === ItemType.Glue,
+        hyphenated: breaks.hyphenated[next] === true
+      });
+      next++;
+    }
+    if (isText(it)) {
+      text += textOf(it);
+      objects = 0;
+    } else if (isObject(it)) objects++;
+  }
+  return {
+    text,
+    ends
+  };
+}
+function chosen(all, objects, end, after) {
+  const candidates = all.filter(candidate => candidate.at > after && candidate.hyphen === end.hyphenated);
+  if (objects === end.objectsBefore + end.objectsAfter) {
+    const there = candidates.filter(candidate => candidate.objectsBefore === end.objectsBefore);
+    return (there.find(candidate => candidate.space === end.space) ?? there[0])?.at ?? -1;
+  }
+  const kind = candidates.filter(candidate => candidate.space === end.space);
+  if (end.objectsAfter === 0) return kind[kind.length - 1]?.at ?? -1;
+  if (end.objectsBefore === 0) return kind[0]?.at ?? -1;
+  return -1;
+}
+function keptBreakpoints(para, kept) {
+  const items = para.items;
+  const last = items.length - 1;
+  const breakpoints = [];
+  let text = "";
+  let end = 0;
+  let candidates = [];
+  let objects = 0;
+  const closeGap = () => {
+    let after = -1;
+    for (let wanted = kept.ends[end]; wanted?.chars === text.length; wanted = kept.ends[++end]) {
+      after = chosen(candidates, objects, wanted, after);
+      if (after === -1) return false;
+      breakpoints.push(after);
+    }
+    candidates = [];
+    objects = 0;
+    return true;
+  };
+  for (let i = 0; i < last; i++) {
+    const it = items[i];
+    if (isText(it)) {
+      if (!closeGap()) return null;
+      text += textOf(it);
+    } else if (isObject(it)) {
+      objects++;
+    } else if (it.type === ItemType.Penalty) {
+      if (it.penalty < INF_PENALTY) {
+        candidates.push({
+          at: i,
+          space: false,
+          hyphen: it.width > 0,
+          objectsBefore: objects
+        });
+      }
+    } else if (items[i - 1]?.type === ItemType.Box) {
+      candidates.push({
+        at: i,
+        space: true,
+        hyphen: false,
+        objectsBefore: objects
+      });
+    }
+  }
+  if (!closeGap() || end !== kept.ends.length || text !== kept.text) return null;
+  breakpoints.push(last);
+  return breakpoints;
+}
+function loosestRatio(lines) {
+  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
+}
+var KEPT_LINE_SLACK = 0.25;
 
 // src/dom/generated-content.ts
 var OUT_OF_FLOW = /* @__PURE__ */Symbol("out-of-flow");
@@ -2363,6 +2463,12 @@ function withInlineSizeContainment(authorContain) {
   if (authorContain === "strict" || authorContain.includes("size")) return authorContain;
   if (authorContain === "content") return "inline-size layout style paint";
   return !authorContain || authorContain === "none" ? "inline-size" : `${authorContain} inline-size`;
+}
+function lineEndsOfState(state) {
+  return state.parts.map((part, index) => lineEndsOf(part.para, state.partBreaks[index] ?? {
+    breakpoints: [],
+    hyphenated: []
+  }));
 }
 function restoreManagedOutput(p, state, styleAttribute) {
   if (styleAttribute === void 0) {
@@ -4791,7 +4897,7 @@ function createMetricsPass(host) {
         parts: [],
         width: scan.contentWidth,
         lastPatch: "",
-        lineEnds: [],
+        partBreaks: [],
         keptLineEnds: record.keptLineEnds.get(p) ?? null,
         enhanced: false,
         renderedFloat: null,
@@ -4814,104 +4920,6 @@ function createMetricsPass(host) {
     warmDomWidths
   };
 }
-
-// src/core/kept-breaks.ts
-var textOf = it => it.type === ItemType.Box ? it.text.replace(/[\u2060\ufeff]/g, "") : "";
-var isText = it => textOf(it).length > 0;
-var isObject = it => it.type === ItemType.Box && !isText(it);
-function lineEndsOf(para, result, lines) {
-  const items = para.items;
-  const ends = [];
-  let text = "";
-  let objects = 0;
-  let next = 0;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (next < result.breakpoints.length - 1 && result.breakpoints[next] === i) {
-      let objectsAfter = 0;
-      for (let j = i + 1; j < items.length && !isText(items[j]); j++) {
-        if (isObject(items[j])) objectsAfter++;
-      }
-      ends.push({
-        chars: text.length,
-        objectsBefore: objects,
-        objectsAfter,
-        space: it.type === ItemType.Glue,
-        hyphenated: lines[next]?.hyphenated === true
-      });
-      next++;
-    }
-    if (isText(it)) {
-      text += textOf(it);
-      objects = 0;
-    } else if (isObject(it)) objects++;
-  }
-  return {
-    text,
-    ends
-  };
-}
-function chosen(candidates, objects, end) {
-  if (objects === end.objectsBefore + end.objectsAfter) {
-    const there = candidates.filter(candidate => candidate.objectsBefore === end.objectsBefore);
-    return (there.find(candidate => candidate.space === end.space) ?? there[0])?.at ?? -1;
-  }
-  const kind = candidates.filter(candidate => candidate.space === end.space);
-  if (end.objectsAfter === 0) return kind[kind.length - 1]?.at ?? -1;
-  if (end.objectsBefore === 0) return kind[0]?.at ?? -1;
-  return -1;
-}
-function keptBreakpoints(para, kept) {
-  const items = para.items;
-  const breakpoints = [];
-  let text = "";
-  let end = 0;
-  let candidates = [];
-  let objects = 0;
-  for (let i = 0; i < items.length - 1; i++) {
-    const it = items[i];
-    const wanted = kept.ends[end];
-    if (isText(it)) {
-      if (wanted !== void 0 && text.length === wanted.chars) {
-        const at = chosen(candidates, objects, wanted);
-        if (at === -1) return null;
-        breakpoints.push(at);
-        end++;
-      }
-      text += textOf(it);
-      candidates = [];
-      objects = 0;
-      continue;
-    }
-    if (isObject(it)) {
-      objects++;
-      continue;
-    }
-    if (wanted === void 0 || text.length !== wanted.chars) continue;
-    if (it.type === ItemType.Penalty) {
-      if (it.penalty < INF_PENALTY && it.width > 0 === wanted.hyphenated) {
-        candidates.push({
-          at: i,
-          space: false,
-          objectsBefore: objects
-        });
-      }
-    } else if (!wanted.hyphenated && items[i - 1]?.type === ItemType.Box) {
-      candidates.push({
-        at: i,
-        space: true,
-        objectsBefore: objects
-      });
-    }
-  }
-  if (end !== kept.ends.length || text !== kept.text) return null;
-  breakpoints.push(items.length - 1);
-  return breakpoints;
-}
-function loosestRatio(lines) {
-  return lines.slice(0, -1).reduce((most, line) => Math.max(most, line.ratio), 0);
-}
-var KEPT_LINE_SLACK = 0.25;
 
 // src/dom/line-end.ts
 function shedCapacity(advance) {
@@ -5584,7 +5592,7 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
-    const lineEnds = [];
+    const partBreaks = [];
     const carried = state.keptLineEnds;
     const keptEnds = carried !== null && carried.width === state.width && carried.parts.length === state.parts.length ? carried.parts : null;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
@@ -5616,7 +5624,10 @@ function createPatchPass(host) {
             lines = linesAsBefore;
           }
         }
-        lineEnds.push(lineEndsOf(part.para, result, lines));
+        partBreaks.push({
+          breakpoints: result.breakpoints,
+          hyphenated: lines.map(line => line.hyphenated)
+        });
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
         for (const line of lines) lineWidths.push(line.width);
         visualLineCount += lines.length;
@@ -5635,9 +5646,9 @@ function createPatchPass(host) {
         fingerprintParts.push(`${partIndex}:${result.breakpoints.join(",")}:${result.endingMinWidth ?? ""}:${lines.map(line => `${line.glueRatio.toFixed(4)}:${line.trackRatio.toFixed(4)}:${line.fontStretch}`).join(",")}`);
       } else {
         fingerprintParts.push(`${partIndex}:empty`);
-        lineEnds.push({
-          text: "",
-          ends: []
+        partBreaks.push({
+          breakpoints: [],
+          hyphenated: []
         });
       }
       if (part.breakAfter !== null) {
@@ -5652,7 +5663,7 @@ function createPatchPass(host) {
         });
       }
     }
-    state.lineEnds = lineEnds;
+    state.partBreaks = partBreaks;
     return {
       rendered,
       lineWidths,
@@ -5689,7 +5700,7 @@ function createPatchPass(host) {
     if (state.keptLineEnds !== null) {
       state.keptLineEnds = state.keptLineEnds.width === state.width ? {
         width: state.width,
-        parts: state.lineEnds
+        parts: lineEndsOfState(state)
       } : null;
     }
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
@@ -5839,7 +5850,7 @@ function createRereadPass(host) {
         if (edit !== void 0 && state.enhanced) {
           record.keptLineEnds.set(p, {
             width: state.width,
-            parts: state.lineEnds
+            parts: lineEndsOfState(state)
           });
         }
         const saved = state.originalStyleAttr;

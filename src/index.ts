@@ -75,7 +75,7 @@ export interface JustifyController {
    * layout (a resize, `rescan()`, `applyLayoutOptions()`) finds that the fonts
    * now measure differently, as when an engine switches the system fallback
    * it draws a script with. The original scan is reused, so CSS changes need
-   * `rescan()` and content changes a fresh controller.
+   * `rescan()`, and content changes `editContent()` or a fresh controller.
    */
   refresh(): void;
   /**
