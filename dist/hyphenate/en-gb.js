@@ -9,4 +9,5 @@ var hyphenateEnGB = createHyphenator({
   leftmin: 2,
   rightmin: 3
 });
+
 export { hyphenateEnGB };

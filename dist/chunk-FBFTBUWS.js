@@ -37,7 +37,7 @@ function createHyphenator(data) {
   let shift = 0;
   function slot(parent, code) {
     let s = (Math.imul(parent, 2654435761) ^ Math.imul(code, 2246822519)) >>> shift;
-    for (;;) {
+    for (; ; ) {
       const child = slots[s];
       if (child === 0 || nodes[3 * child] === parent && nodes[3 * child + 1] === code) {
         return s;
@@ -106,7 +106,7 @@ function createHyphenator(data) {
     }
     nodes = nodes.slice(0, 3 * count);
     pointData = pointData.slice(0, used);
-    exceptionMap = /* @__PURE__ */new Map();
+    exceptionMap = /* @__PURE__ */ new Map();
     if (data.exceptions !== void 0) {
       for (const entry of data.exceptions.split(/\s+/)) {
         if (entry.length === 0) continue;
@@ -136,7 +136,8 @@ function createHyphenator(data) {
     if (slots.length === 0) compile();
     const word = fold(source);
     const n = word.length + 2;
-    if (points.length < n + 1) points = new Uint8Array(2 * (n + 1));else points.fill(0, 0, n + 1);
+    if (points.length < n + 1) points = new Uint8Array(2 * (n + 1));
+    else points.fill(0, 0, n + 1);
     const exception = exceptionMap.get(word);
     if (exception !== void 0) {
       for (const c of exception) points[c + 1] = 1;
@@ -149,7 +150,7 @@ function createHyphenator(data) {
           if (node === 0) break;
           let at = nodes[3 * node + 2];
           if (at !== 0) {
-            for (let g = i;; g++) {
+            for (let g = i; ; g++) {
               const digit = pointData[at++];
               if (digit === END) break;
               if (digit > points[g]) points[g] = digit;
@@ -179,8 +180,7 @@ function createHyphenator(data) {
     pieces.push(source.slice(start));
     return pieces;
   }
-  return Object.assign(hyphenate, {
-    foldsCase: true
-  });
+  return Object.assign(hyphenate, { foldsCase: true });
 }
+
 export { createHyphenator };

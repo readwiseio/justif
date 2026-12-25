@@ -10,4 +10,5 @@ var hyphenateTr = createHyphenator({
   rightmin: 2,
   locale: "tr"
 });
+
 export { hyphenateTr };
