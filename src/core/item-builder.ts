@@ -557,15 +557,6 @@ export class ItemBuilder {
     }
   }
 
-  /**
-   * Emit one atomic object as a rigid box: an equation, an inline-block, any
-   * inline-level thing the model places whole. Its width was measured in the
-   * author's own layout, and every flex a Box can carry is deliberately zero
-   * — protrusion describes glyph shapes, expansion and letterfit reshape
-   * glyph runs, and this box has no glyphs to speak for. A line that ends or
-   * begins with one therefore sets flush against it, which is what the
-   * object's own edge is.
-   */
   /** Whether the items so far end in one or more zero-width objects right
    * after a glue: an element with no box, with a space before it. */
   private spaceBeforeZeroWidthObjects(): boolean {
@@ -579,6 +570,15 @@ export class ItemBuilder {
     return objects > 0 && i >= 0 && items[i]!.type === ItemType.Glue;
   }
 
+  /**
+   * Emit one atomic object as a rigid box: an equation, an inline-block, any
+   * inline-level thing the model places whole. Its width was measured in the
+   * author's own layout, and every flex a Box can carry is deliberately zero
+   * — protrusion describes glyph shapes, expansion and letterfit reshape
+   * glyph runs, and this box has no glyphs to speak for. A line that ends or
+   * begins with one therefore sets flush against it, which is what the
+   * object's own edge is.
+   */
   private pushAtomic(widthPx: number, runIndex: number, boxless: boolean): void {
     // A ZERO-WIDTH object offers no junction of its own, in either
     // direction: it is an out-of-flow subtree carried for its DOM, and there

@@ -1326,15 +1326,6 @@ var ItemBuilder = class {
       }
     }
   }
-  /**
-   * Emit one atomic object as a rigid box: an equation, an inline-block, any
-   * inline-level thing the model places whole. Its width was measured in the
-   * author's own layout, and every flex a Box can carry is deliberately zero
-   * — protrusion describes glyph shapes, expansion and letterfit reshape
-   * glyph runs, and this box has no glyphs to speak for. A line that ends or
-   * begins with one therefore sets flush against it, which is what the
-   * object's own edge is.
-   */
   /** Whether the items so far end in one or more zero-width objects right
    * after a glue: an element with no box, with a space before it. */
   spaceBeforeZeroWidthObjects() {
@@ -1347,6 +1338,15 @@ var ItemBuilder = class {
     }
     return objects > 0 && i >= 0 && items[i].type === ItemType.Glue;
   }
+  /**
+   * Emit one atomic object as a rigid box: an equation, an inline-block, any
+   * inline-level thing the model places whole. Its width was measured in the
+   * author's own layout, and every flex a Box can carry is deliberately zero
+   * — protrusion describes glyph shapes, expansion and letterfit reshape
+   * glyph runs, and this box has no glyphs to speak for. A line that ends or
+   * begins with one therefore sets flush against it, which is what the
+   * object's own edge is.
+   */
   pushAtomic(widthPx, runIndex, boxless) {
     const occupies = widthPx > 0;
     this.flushPendingSpace(runIndex, false, false, "", occupies);
@@ -3631,4 +3631,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-EB2Z7ELD.js.map
+//# sourceMappingURL=chunk-4C3AVZOQ.js.map
