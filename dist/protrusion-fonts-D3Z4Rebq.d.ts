@@ -245,6 +245,9 @@ interface Glue {
     /** This collapsible space is immediately followed by a fixed-width space.
      * If that separator run ends the line, CSS hangs this glue with it. */
     fixedSpaceInitial?: boolean;
+    /** A space with nothing in flow before it on its line: it takes no width,
+     * and the writer draws no character for it. */
+    leading?: boolean;
 }
 interface Penalty {
     type: typeof ItemType.Penalty;

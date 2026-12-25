@@ -845,7 +845,9 @@ function readAtomicBox(
       inFlow: false,
       fonts: [],
       rendered: null,
-      style: [],
+      // The clone sits in a segment, where a rule that hid the element by its
+      // parent or siblings (`p > .pagenum`) no longer matches it.
+      style: hidden ? [["display", "none"]] : [],
     };
   }
   // An image that has not loaded can still resize the object after it is

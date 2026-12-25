@@ -453,6 +453,7 @@ export class ItemBuilder {
         run: pendingSpaceRun,
         rigid: !pendingLeadingSpace && boundary && opts.boundaryShrink < 1 ? true : undefined,
         fixedSpaceInitial: fixedSpaceInitial || undefined,
+        leading: pendingLeadingSpace || undefined,
       } satisfies Glue);
     }
     this.pendingSpaceRun = -1;

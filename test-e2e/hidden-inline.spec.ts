@@ -79,15 +79,22 @@ test("a hidden element followed by a space leaves no space at the start of its l
       onSkip: (_p: Element, reason: string) => skipped.push(reason),
     });
     await j.controller.ready;
-    // the left edge of each line's first drawn segment, from the column's edge
+    // the left edge of each line's first word, from the column's edge: a drawn space sits inside its segment
     const lineStarts = (id: string) => {
-      const column = document.getElementById(id)!.getBoundingClientRect().left;
+      const p = document.getElementById(id)!;
+      const column = p.getBoundingClientRect().left;
       const byTop = new Map<number, number>();
-      for (const seg of document.querySelectorAll(`#${id} .justif-seg`)) {
-        const rect = seg.getBoundingClientRect();
-        if (rect.width === 0) continue;
-        const top = Math.round(rect.top);
-        byTop.set(top, Math.min(byTop.get(top) ?? Infinity, Math.round(rect.left - column) + 0));
+      const range = document.createRange();
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const match of node.textContent!.matchAll(/[^\s\u00a0\u2060]+/g)) {
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          const rect = range.getBoundingClientRect();
+          if (rect.width === 0) continue;
+          const top = Math.round(rect.top);
+          byTop.set(top, Math.min(byTop.get(top) ?? Infinity, rect.left - column));
+        }
       }
       return [...byTop.values()];
     };
@@ -100,10 +107,14 @@ test("a hidden element followed by a space leaves no space at the start of its l
     };
   }, PROSE);
   expect(lefts.skipped).toEqual([]);
-  expect(new Set(lefts.plain).size).toBe(1);
-  expect(lefts.opening).toEqual(lefts.plain);
-  expect(lefts.floated).toEqual(lefts.plain);
-  expect(new Set(lefts.broken)).toEqual(new Set(lefts.plain));
+  // a drawn space is 4px or more; a line's first glyph sits within a pixel of the column's edge
+  const furthestIn = (starts: number[]): number => Math.max(...starts);
+  const plain = furthestIn(lefts.plain);
+  expect(plain).toBeLessThan(1.5);
+  expect(furthestIn(lefts.opening)).toBeLessThan(plain + 1.5);
+  expect(furthestIn(lefts.floated)).toBeLessThan(plain + 1.5);
+  expect(furthestIn(lefts.broken)).toBeLessThan(plain + 1.5);
+  expect(lefts.opening.length).toBe(lefts.plain.length);
 });
 
 test("a hidden element between two spaces sets every word where the paragraph without it does", async ({
@@ -180,6 +191,33 @@ test("a hidden element between two spaces sets every word where the paragraph wi
     }).filter((line) => line !== null);
   }, PROSE);
   expect(moved).toEqual([]);
+});
+
+test("an element hidden by a rule on its parent stays hidden in the lines", async ({ page }) => {
+  const result = await page.evaluate(async (prose) => {
+    const host = document.getElementById("host")!;
+    const sheet = document.createElement("style");
+    sheet.textContent = "#host > p > span.page { display: none; }";
+    document.head.append(sheet);
+    const words = prose.split(" ");
+    host.innerHTML = `<p>${words.slice(0, 12).join(" ")} <span class="page">page 12</span> ${words.slice(12).join(" ")}</p>`;
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    const p = host.querySelector("p")!;
+    const shown = [...p.querySelectorAll(".page")].filter(
+      (el) => getComputedStyle(el).display !== "none",
+    );
+    const enhanced = p.hasAttribute("data-justif");
+    j.controller.destroy();
+    const back = p.querySelector(".page")!;
+    sheet.remove();
+    return { enhanced, shown: shown.length, styleAfterDestroy: back.getAttribute("style") };
+  }, PROSE);
+  expect(result.enhanced).toBe(true);
+  expect(result.shown).toBe(0);
+  expect(result.styleAfterDestroy).toBeNull();
 });
 
 test("destroy() puts the hidden element back where the author had it", async ({ page }) => {
