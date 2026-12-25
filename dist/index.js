@@ -6290,6 +6290,18 @@ function outOfObject(root, point, side) {
     offset: side === "end" ? index + 1 : index
   };
 }
+function beforeJoiners(point) {
+  if (point.node.nodeType !== Node.TEXT_NODE) return point;
+  const data = point.node.data;
+  let offset = point.offset;
+  while (offset > 0 && LAYOUT_OWNED.test(data[offset - 1]) && !PARTING.test(data[offset - 1])) {
+    offset--;
+  }
+  return {
+    node: point.node,
+    offset
+  };
+}
 function pointAt2(root, place, side) {
   const afterLast = place.count > 0 && (side === "end" || place.touchesBefore && !place.touchesAfter);
   const target = afterLast ? place.count : place.count + 1;
@@ -6308,7 +6320,8 @@ function pointAt2(root, place, side) {
     return true;
   });
   if (found === null) return last;
-  return afterLast && !place.touchesBefore ? pastSpace(root, found) : found;
+  if (!afterLast) return beforeJoiners(found);
+  return place.touchesBefore ? found : pastSpace(root, found);
 }
 function edgeOf(from, to, point) {
   if (point.node !== from) return null;

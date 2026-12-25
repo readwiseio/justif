@@ -210,7 +210,7 @@ test("a range over a marker that opens with zero-width no-break spaces stays ins
     return {
       enhanced: p.hasAttribute("data-justif"),
       shown: onTheLines.toString().replace(/[\ufeff\u2060]/g, ""),
-      startsInTheMarker: backStart.node === own,
+      startsInTheMarker: backStart.node === own && backStart.offset === 0,
       endsInTheMarker: backEnd.node === own && backEnd.offset === own.data.length,
     };
   });

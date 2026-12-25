@@ -168,6 +168,18 @@ function outOfObject(root: Node, point: DomPoint, side: PointSide): DomPoint {
   return { node: object.parentNode!, offset: side === "end" ? index + 1 : index };
 }
 
+/** A start before a mark takes in the joiners that lead it in its own text
+ * node: they are glued to it, and a range that starts there starts with them. */
+function beforeJoiners(point: DomPoint): DomPoint {
+  if (point.node.nodeType !== Node.TEXT_NODE) return point;
+  const { data } = point.node as Text;
+  let { offset } = point;
+  while (offset > 0 && LAYOUT_OWNED.test(data[offset - 1]!) && !PARTING.test(data[offset - 1]!)) {
+    offset--;
+  }
+  return { node: point.node, offset };
+}
+
 function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
   // An end stays with what it follows, a start goes to what it precedes; a point touching one side only has no choice
   const afterLast =
@@ -185,7 +197,8 @@ function pointAt(root: Node, place: Place, side: PointSide): DomPoint {
     return true;
   });
   if (found === null) return last;
-  return afterLast && !place.touchesBefore ? pastSpace(root, found) : found;
+  if (!afterLast) return beforeJoiners(found);
+  return place.touchesBefore ? found : pastSpace(root, found);
 }
 
 /** A paragraph's own start and end are its content's in either tree, and
