@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 import { openFixture } from "./helpers/fixture.js";
 
 /**
- * A browser breaks after an ellipsis, a question mark or (WebKit) a closing
- * quote when a letter follows with no space. Inside a line segment nothing
- * breaks; at a boundary between two elements the line has to forbid it.
+ * A browser breaks after an ellipsis, a question mark or an interrobang when
+ * a letter follows with no space. Inside a line segment nothing breaks; at a
+ * boundary between two elements the line has to forbid it.
+ *
+ * WebKit also breaks after a closing double quote. No paragraph here makes it
+ * take that break, so the rule has no case below.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -14,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 for (const [name, mark] of [
   ["an ellipsis", "…"],
   ["a question mark", "?"],
-  ["a closing quote", ".”"],
+  ["an interrobang", "‽"],
 ] as const) {
   test(`a set line does not break after ${name} where an element starts with no space`, async ({
     page,

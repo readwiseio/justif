@@ -4987,7 +4987,7 @@ function shedSafetyPad(shed, paragraph, built, last, endBox) {
 // src/dom/segments.ts
 var AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 var DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
-var BREAKS_AFTER = /[\u2024-\u2026?\u201D]/;
+var BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
 function isBreakableJunction(last, first) {
   return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last);
 }

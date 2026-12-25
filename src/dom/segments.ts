@@ -44,10 +44,11 @@ import { leadingCollapsibleSpaces, trailingCollapsibleSpaces } from "./whitespac
 
 const AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 const DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
-/** What a browser breaks after when a letter follows with no space: the dot
- * leaders and the ellipsis, a question mark, and in WebKit a closing double
- * quote (measured at a boundary between two elements, both engines). */
-const BREAKS_AFTER = /[\u2024-\u2026?\u201D]/;
+/** What a browser breaks after when a letter follows with no space, besides
+ * a dash: the dot leaders and the ellipsis, a question mark and its doubled
+ * and mixed forms, the interrobang, and in WebKit a closing double quote.
+ * Measured at a boundary between two elements, on both engines. */
+const BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049]/;
 
 /** Whether a browser may break the line between these two characters, which
  * stand either side of a run boundary with no space. */
@@ -244,7 +245,7 @@ interface LineContext extends BuiltLine {
   first: boolean;
   /** A fixed box has already flushed, but an unrendered Penalty may still
    * separate it from the next Box. Retain its source edge so cross-run
-   * dash junctions receive the same WJ protection as unflushed boxes. */
+   * breakable junctions receive the same WJ protection as unflushed boxes. */
   fixedBoundary: { lastChar: string; run: number } | undefined;
   /** The last thing placed on this line was an atomic object, so a space
    * arriving now opens a segment rather than continuing one (see
