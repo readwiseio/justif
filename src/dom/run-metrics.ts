@@ -106,7 +106,10 @@ export function runTexts(scan: ParagraphScan, edges: readonly RunEdges[]): RunTe
       atomicKey: r.atomicKey,
       // The core needs the object's advance and nothing else about it; its
       // element and styling stay on the scan, where the writer reads them.
-      atomic: r.atomic === undefined ? undefined : { widthPx: r.atomic.widthPx },
+      atomic:
+        r.atomic === undefined
+          ? undefined
+          : { widthPx: r.atomic.widthPx, boxless: !r.atomic.inFlow },
     };
   });
 }

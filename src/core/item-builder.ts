@@ -124,7 +124,7 @@ export class ItemBuilder {
       // An atomic piece carries no text to tokenize; its extras (a padded
       // element opening or closing on it) are handled around this block
       // exactly as they are for text.
-      this.pushAtomic(piece.atomic.widthPx, run);
+      this.pushAtomic(piece.atomic.widthPx, run, piece.atomic.boxless === true);
     }
     // Capturing split groups alternate with text. Separator entries are
     // classified from their first code unit: fixed-width separators are
@@ -190,6 +190,18 @@ export class ItemBuilder {
 
   /** Ends the stream with the parfillskip tail and attaches its sums. */
   finish(): ParagraphItems {
+    // A space before boxless objects that end the paragraph is a trailing
+    // space: the browser gives it no width, as it does without the objects.
+    // Left in, it would also be a place to break, with a last line of nothing.
+    let end = this.items.length - 1;
+    while (end >= 0) {
+      const it = this.items[end]!;
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+      end--;
+    }
+    if (end >= 0 && end < this.items.length - 1 && this.items[end]!.type === ItemType.Glue) {
+      this.items.splice(end, 1);
+    }
     // \penalty10000 \parfillskip \penalty-10000
     this.pushPenalty(INF_PENALTY, 0, false, false, 0, 0);
     this.items.push({
@@ -230,7 +242,7 @@ export class ItemBuilder {
     // is an ordinary word space rather than a collapsed leading one. A
     // zero-width one is carried for its DOM alone (see pushAtomic): the space
     // after it at the start of a line is still a leading space.
-    if ((box.flowChars ?? box.text.length) > 0 || (box.atomic === true && box.width > 0)) {
+    if ((box.flowChars ?? box.text.length) > 0 || (box.atomic === true && box.boxless !== true)) {
       this.hasFlowBox = true;
     }
     this.lastBox = box;
@@ -562,12 +574,12 @@ export class ItemBuilder {
     let objects = 0;
     for (; i >= 0; i--, objects++) {
       const it = items[i]!;
-      if (it.type !== ItemType.Box || it.atomic !== true || it.width !== 0) break;
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
     }
     return objects > 0 && i >= 0 && items[i]!.type === ItemType.Glue;
   }
 
-  private pushAtomic(widthPx: number, runIndex: number): void {
+  private pushAtomic(widthPx: number, runIndex: number, boxless: boolean): void {
     // A ZERO-WIDTH object offers no junction of its own, in either
     // direction: it is an out-of-flow subtree carried for its DOM, and there
     // is nothing at it for a line to break around. Offering one would let a
@@ -594,6 +606,7 @@ export class ItemBuilder {
         trackStretch: 0,
         trackShrink: 0,
         atomic: true,
+        boxless: boxless || undefined,
       },
       runIndex,
     );

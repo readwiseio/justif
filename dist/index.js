@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AUPJ2M3Y.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AUPJ2M3Y.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-EB2Z7ELD.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-EB2Z7ELD.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -4613,7 +4613,8 @@ function runTexts(scan, edges) {
       // The core needs the object's advance and nothing else about it; its
       // element and styling stay on the scan, where the writer reads them.
       atomic: r.atomic === void 0 ? void 0 : {
-        widthPx: r.atomic.widthPx
+        widthPx: r.atomic.widthPx,
+        boxless: !r.atomic.inFlow
       }
     };
   });

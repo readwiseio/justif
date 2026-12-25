@@ -193,6 +193,34 @@ test("a hidden element between two spaces sets every word where the paragraph wi
   expect(moved).toEqual([]);
 });
 
+test("a hidden element after a space at a paragraph's end adds no line", async ({ page }) => {
+  const taller = await page.evaluate(async (prose) => {
+    const host = document.getElementById("host")!;
+    // every column width in turn, so that some last line fills its measure
+    const widths = Array.from({ length: 120 }, (_, at) => 300 + at * 2);
+    host.innerHTML = widths
+      .map(
+        (width) =>
+          `<div style="width:${width}px"><p class="plain">${prose}</p>` +
+          `<p class="ending">${prose} <span class="page" style="display:none">12</span></p></div>`,
+      )
+      .join("");
+    const j = window.__justif;
+    j.controller?.destroy();
+    j.controller = j.justify(host.querySelectorAll("p"));
+    await j.controller.ready;
+    const heights = (selector: string) =>
+      Array.from(host.querySelectorAll(selector), (p) =>
+        Math.round(p.getBoundingClientRect().height),
+      );
+    const plain = heights(".plain");
+    return heights(".ending")
+      .map((height, at) => ({ width: widths[at]!, height, plain: plain[at]! }))
+      .filter(({ height, plain }) => height !== plain);
+  }, PROSE);
+  expect(taller).toEqual([]);
+});
+
 test("an element hidden by a rule on its parent stays hidden in the lines", async ({ page }) => {
   const result = await page.evaluate(async (prose) => {
     const host = document.getElementById("host")!;

@@ -154,6 +154,9 @@ interface RunText {
      */
     atomic?: {
         widthPx: number;
+        /** The object has no box in the line: out of flow, or not displayed. An
+         * in-flow object measured at 0px is still content to the browser. */
+        boxless?: boolean;
     };
 }
 declare const ItemType: {
@@ -217,6 +220,8 @@ interface Box {
      * occupies flow like any box, but renderers must emit the object rather
      * than text for it, and nothing that reshapes glyphs may touch it. */
     atomic?: true;
+    /** An atomic object with no box in the line (RunText.atomic.boxless). */
+    boxless?: true;
 }
 interface Glue {
     type: typeof ItemType.Glue;

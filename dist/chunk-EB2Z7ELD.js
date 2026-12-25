@@ -121,7 +121,7 @@ function withSums(items, runs) {
   lastBoxBefore[0] = -1;
   for (let i = 0; i < n; i++) {
     const it = items[i];
-    lastBoxBefore[i + 1] = it.type === ItemType.Box ? i : lastBoxBefore[i];
+    lastBoxBefore[i + 1] = it.type === ItemType.Box && it.boxless !== true ? i : lastBoxBefore[i];
     let w = 0,
       y = 0,
       yFil = 0,
@@ -1009,7 +1009,7 @@ var ItemBuilder = class {
       }
     }
     if (piece.atomic !== void 0) {
-      this.pushAtomic(piece.atomic.widthPx, run);
+      this.pushAtomic(piece.atomic.widthPx, run, piece.atomic.boxless === true);
     }
     const parts = text.split(TEXT_SEPARATOR_SPLIT);
     let pieceOffset = 0;
@@ -1058,6 +1058,15 @@ var ItemBuilder = class {
   }
   /** Ends the stream with the parfillskip tail and attaches its sums. */
   finish() {
+    let end = this.items.length - 1;
+    while (end >= 0) {
+      const it = this.items[end];
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
+      end--;
+    }
+    if (end >= 0 && end < this.items.length - 1 && this.items[end].type === ItemType.Glue) {
+      this.items.splice(end, 1);
+    }
     this.pushPenalty(INF_PENALTY, 0, false, false, 0, 0);
     this.items.push({
       type: ItemType.Glue,
@@ -1086,7 +1095,7 @@ var ItemBuilder = class {
     }
     this.items.push(box);
     this.hasBox = true;
-    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true && box.width > 0) {
+    if ((box.flowChars ?? box.text.length) > 0 || box.atomic === true && box.boxless !== true) {
       this.hasFlowBox = true;
     }
     this.lastBox = box;
@@ -1334,11 +1343,11 @@ var ItemBuilder = class {
     let objects = 0;
     for (; i >= 0; i--, objects++) {
       const it = items[i];
-      if (it.type !== ItemType.Box || it.atomic !== true || it.width !== 0) break;
+      if (it.type !== ItemType.Box || it.boxless !== true) break;
     }
     return objects > 0 && i >= 0 && items[i].type === ItemType.Glue;
   }
-  pushAtomic(widthPx, runIndex) {
+  pushAtomic(widthPx, runIndex, boxless) {
     const occupies = widthPx > 0;
     this.flushPendingSpace(runIndex, false, false, "", occupies);
     this.emitBox({
@@ -1355,7 +1364,8 @@ var ItemBuilder = class {
       expShrink: 0,
       trackStretch: 0,
       trackShrink: 0,
-      atomic: true
+      atomic: true,
+      boxless: boxless || void 0
     }, runIndex);
     this.atomicBreakPending = occupies && this.pieceKey === void 0;
   }
@@ -2942,7 +2952,7 @@ function breakRp(items, b) {
   let endBox;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i];
-    if (prev.type === ItemType.Box) {
+    if (prev.type === ItemType.Box && prev.boxless !== true) {
       endBox = prev;
       break;
     }
@@ -2960,7 +2970,9 @@ function rpAt(it, endBox) {
   return endBox === void 0 ? 0 : endBox.rp;
 }
 function startHang(items, start, line) {
-  const it = items[start];
+  let at = start;
+  for (let it2 = items[at]; it2?.type === ItemType.Box && it2.boxless === true; it2 = items[at]) at++;
+  const it = items[at];
   if (it === void 0 || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
 }
@@ -3619,4 +3631,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-AUPJ2M3Y.js.map
+//# sourceMappingURL=chunk-EB2Z7ELD.js.map
