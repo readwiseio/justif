@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-34TUZUDW.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-34TUZUDW.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-RHFQD7KP.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-RHFQD7KP.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -4941,6 +4941,10 @@ function shedBesideFloat(paragraph, built, last, endBox) {
 function shedEndHang(shed, paragraph, built, last, endBox) {
   const segments = paragraph.segments;
   const line = built.line;
+  if (last.atomic !== void 0 && last.atomic.box.inFlow !== true && !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0) {
+    shed.unshed = line.rightHang;
+    return;
+  }
   const requestedHang = !line.hyphenated && endBox?.paintedEnd !== true && line.rightHang > 0 && endWithoutCollapsibleSpaces(last.text) > 0 ? line.rightHang : 0;
   if (requestedHang > 0) {
     if (built.fixedSegmentWidth.has(segments.length - 1)) {

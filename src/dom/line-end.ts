@@ -342,6 +342,18 @@ function shedEndHang(
 ): void {
   const { segments } = paragraph;
   const { line } = built;
+  // A boxless object closes the line: its segment has no advance to shed the
+  // glyph's hang from, and a margin there is invisible to the fit test.
+  if (
+    last.atomic !== undefined &&
+    last.atomic.box.inFlow !== true &&
+    !line.hyphenated &&
+    endBox?.paintedEnd !== true &&
+    line.rightHang > 0
+  ) {
+    shed.unshed = line.rightHang;
+    return;
+  }
   const requestedHang =
     !line.hyphenated &&
     endBox?.paintedEnd !== true &&
