@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-EZZDERPU.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-EZZDERPU.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-MKFP6I2S.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-MKFP6I2S.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -1777,7 +1777,9 @@ function readAtomicBox(el, elStyle, paragraph, scale) {
       inFlow: false,
       fonts: [],
       rendered: null,
-      style: []
+      // The clone sits in a segment, where a rule that hid the element by its
+      // parent or siblings (`p > .pagenum`) no longer matches it.
+      style: hidden ? [["display", "none"]] : []
     };
   }
   if (holdsSizingImage(el)) return `atomic <${name}> ${IMAGE_STILL_LOADING}`;
@@ -5286,6 +5288,7 @@ function placeGlue(ctx, lc, pending, it) {
     pending.cjkZ += it.shrink;
     return;
   }
+  if (it.leading === true) return;
   const scan = ctx.scan;
   const glueSpec = scan.specs[scan.runs[it.run].spec];
   if (glueSpec.variantPosition !== "normal") {

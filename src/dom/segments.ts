@@ -542,6 +542,9 @@ function placeGlue(
     pending.cjkZ += it.shrink;
     return;
   }
+  // A leading space was planned at no width. Drawn after a zero-width object
+  // it would be an NBSP, which the browser does not collapse at a line start.
+  if (it.leading === true) return;
   const { scan } = ctx;
   const glueSpec = scan.specs[scan.runs[it.run]!.spec]!;
   if (glueSpec.variantPosition !== "normal") {

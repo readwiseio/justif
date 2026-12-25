@@ -1262,7 +1262,8 @@ var ItemBuilder = class {
         shrink: pendingLeadingSpace ? 0 : boundary ? space.shrink * opts.boundaryShrink : space.shrink,
         run: pendingSpaceRun,
         rigid: !pendingLeadingSpace && boundary && opts.boundaryShrink < 1 ? true : void 0,
-        fixedSpaceInitial: fixedSpaceInitial || void 0
+        fixedSpaceInitial: fixedSpaceInitial || void 0,
+        leading: pendingLeadingSpace || void 0
       });
     }
     this.pendingSpaceRun = -1;
@@ -3606,4 +3607,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-EZZDERPU.js.map
+//# sourceMappingURL=chunk-MKFP6I2S.js.map
