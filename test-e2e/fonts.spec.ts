@@ -56,7 +56,9 @@ test("re-justifies for a face that starts loading after the first layout", async
   );
 });
 
-test("observeFonts: false keeps the lines through a late face until refresh()", async ({ page }) => {
+test("observeFonts: false keeps the lines through a late face until refresh()", async ({
+  page,
+}) => {
   const r = await page.evaluate(async () => {
     const FACE = "JunicodeLeftToTheCaller";
     const host = document.getElementById("host")!;
@@ -120,6 +122,59 @@ test("observeFonts: false keeps the lines through a late face until refresh()", 
   expect(r.relayoutsAfterLoad).toBe(r.relayoutsBeforeLoad);
   expect(r.afterRefresh, "refresh() did not pick the new face up").not.toEqual(r.beforeLoad);
   expect(r.setAfterLoad, "a later controller measured the old face").toEqual(r.afterRefresh);
+});
+
+test("observeFonts: false keeps a paragraph's lines when a late face is followed by a resize of another", async ({
+  page,
+}) => {
+  const r = await page.evaluate(async () => {
+    const FACE = "JunicodeResizedBesideIt";
+    const host = document.getElementById("host")!;
+    const text =
+      "them the that this then they there their theme thence thermal took time " +
+      "these those through thought thorough threshold therefore thereafter";
+    const paragraph = (): HTMLElement => {
+      const p = document.createElement("p");
+      p.style.cssText = `font-family:"${FACE}", monospace;text-align:justify;width:300px`;
+      p.textContent = text;
+      host.append(p);
+      return p;
+    };
+    const resized = paragraph();
+    const left = paragraph();
+    const linesOf = (el: HTMLElement): string[] =>
+      [...el.querySelectorAll<HTMLElement>(".justif-seg")].map((s) => (s.textContent ?? "").trim());
+
+    const relaidOut: Element[] = [];
+    const controller = window.__justif.justify([resized, left], {
+      hyphenate: undefined,
+      observeFonts: false,
+      onRelayout: (p: Element) => relaidOut.push(p),
+    });
+    await controller.ready;
+    const before = linesOf(left);
+
+    const face = new FontFace(FACE, 'url("/demo/fonts/Junicode-Roman.ttf")');
+    document.fonts.add(face);
+    await face.load();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    relaidOut.length = 0;
+    resized.style.width = "220px";
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const after = linesOf(left);
+    const others = relaidOut.filter((p) => p !== resized).length;
+    controller.destroy();
+    resized.remove();
+    left.remove();
+    document.fonts.delete(face);
+    return { before, after, others, resizedWasSetAgain: relaidOut.includes(resized) };
+  });
+  expect(r.before.length, "fixture did not produce a multi-line paragraph").toBeGreaterThan(1);
+  expect(r.resizedWasSetAgain, "the resize did not set its paragraph again").toBe(true);
+  expect(r.after, "the paragraph beside it was laid out again without being asked").toEqual(
+    r.before,
+  );
+  expect(r.others).toBe(0);
 });
 
 test("tracking's letter-spacing does not cost ligatures", async ({ page }) => {

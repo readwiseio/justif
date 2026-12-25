@@ -325,14 +325,16 @@ type LayoutOptions = Pick<JustifyOptions, "hangingPunctuation" | "protrusion" | 
 interface JustifyController {
     /**
      * Resolves once the content's font faces have settled (loaded or
-     * failed) and the layout converged on them. The text is enhanced
+     * failed) and the layout converged on them; with `observeFonts: false`,
+     * once they have settled, with no re-layout. The text is enhanced
      * earlier than this — justify() commits synchronously against
      * whatever fonts are rendering at call time, so a still-loading
      * webfont shows its fallback justified until the faces settle.
      */
     readonly ready: Promise<void>;
     /**
-     * Re-measure with the currently loaded font files and re-layout. The same
+     * Re-measure with the currently loaded font files and re-layout. Unless
+     * `observeFonts` is false, the same
      * happens automatically when webfonts finish loading, and when a later
      * layout (a resize, `rescan()`, `applyLayoutOptions()`) finds that the fonts
      * now measure differently, as when an engine switches the system fallback
@@ -351,7 +353,8 @@ interface JustifyController {
      * computed-style read each. Paragraphs previously DECLINED are retried on the
      * same terms, since a style change is exactly what can make one eligible;
      * so is one declined while an image was still sizing an atomic box, once
-     * that image has settled (which the controller also does by itself).
+     * that image has settled (which the controller also does by itself, unless
+     * `observeImages` is false).
      *
      * `targets` narrows the work to some of this controller's paragraphs; omitted,
      * it considers all of them. Paragraphs released by `unjustify()` stay released.
