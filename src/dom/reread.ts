@@ -301,6 +301,16 @@ export function createRereadPass(host: RereadHost) {
     try {
       edit?.();
     } finally {
+      // A paragraph whose style attribute the edit rewrote has a new author
+      // text: the one carried from before would undo the edit on `destroy()`.
+      for (const p of stale) {
+        if (
+          record.carriedStyleAttr.has(p) &&
+          record.carriedStyleAttr.get(p) !== p.getAttribute("style")
+        ) {
+          record.carriedStyleAttr.delete(p);
+        }
+      }
       readoptRestored(stale, wasEnhanced);
     }
     return stale;

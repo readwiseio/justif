@@ -5736,6 +5736,11 @@ function createRereadPass(host) {
     try {
       edit?.();
     } finally {
+      for (const p of stale) {
+        if (record.carriedStyleAttr.has(p) && record.carriedStyleAttr.get(p) !== p.getAttribute("style")) {
+          record.carriedStyleAttr.delete(p);
+        }
+      }
       readoptRestored(stale, wasEnhanced);
     }
     return stale;
