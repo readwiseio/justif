@@ -1393,6 +1393,32 @@ describe("breaks inside a URL", () => {
     }
   });
 
+  it("takes a hyphenation point of a very long word before a cut between two letters", () => {
+    const word = "Donaudampfschifffahrtsgesellschaftskapitaensmuetze";
+    const hyphenate = (w: string): string[] =>
+      w.length > 40 ? [w.slice(0, 23), w.slice(23)] : [w];
+    const long = buildItems(
+      [
+        {
+          text: `Er trug die ${word} gern und oft, auch im Sommer und bei jedem Wetter, das es dort gab.`,
+          run: 0,
+        },
+      ],
+      [run],
+      { ...defaultBuildOptions, hyphenate },
+      mockMeasure,
+    );
+    // the first line is full when it ends at the hyphenation point
+    const width = mockMeasure.width(`Er trug die ${word.slice(0, 23)}-`, run);
+    const result = breakParagraph(long, width, defaultBreakOptions);
+    const cut = result.breakpoints.filter((at) => {
+      const item = long.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    });
+    expect(cut).toEqual([]);
+    expect(result.overfull).not.toContain(true);
+  });
+
   it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
     const hash = "0123456789abcdef0123456789abcdef";
     const hashed = buildItems(
