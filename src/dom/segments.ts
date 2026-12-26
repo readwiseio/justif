@@ -136,23 +136,28 @@ function setWidth(para: ParagraphItems, line: Line): number {
 function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  const nextWidth = Math.min(setWidth(para, next), leadingRunWidth(para, next));
-  return setWidth(para, line) + space + nextWidth <= line.width + RUN_TOGETHER_SLACK_PX;
+  const room = line.width + RUN_TOGETHER_SLACK_PX - setWidth(para, line) - space;
+  // a full line leaves no room for anything, which is nearly every line
+  if (room <= 0) return false;
+  return Math.min(setWidth(para, next), leadingRunWidth(para, next)) <= room;
 }
 
 /**
- * The natural width of what `line` holds before its first boundary between two source runs.
+ * The natural width of what `line` holds up to its first boundary between two source runs.
  * Chromium 133 breaks a line there (where an element starts with no space before it), so that
  * much of the line can be pulled up beside the line before it on its own.
  */
 function leadingRunWidth(para: ParagraphItems, line: Line): number {
   const { items, cumW } = para;
   let run: number | undefined;
+  let lastOfRun = line.start;
   for (let at = line.start; at < line.end; at++) {
     const item = items[at]!;
     if (item.type !== ItemType.Box) continue;
     if (run === undefined) run = item.run;
-    else if (item.run !== run) return cumW[at]! - cumW[line.start]! - line.leftHang;
+    // a space between the two runs goes with the run after it
+    else if (item.run !== run) return cumW[lastOfRun + 1]! - cumW[line.start]! - line.leftHang;
+    lastOfRun = at;
   }
   return Infinity;
 }
