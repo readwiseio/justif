@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { INF_PENALTY } from "../src/core/badness.js";
 import { buildItems, textMakesBox } from "../src/core/items.js";
+import { breakRp } from "../src/core/line-metrics.js";
+import { withSums } from "../src/core/paragraph-items.js";
 import {
+  type Box,
   type BuildOptions,
   defaultBuildOptions,
   type Glue,
@@ -37,6 +40,46 @@ function shape(items: Item[]): string {
     })
     .join(" ");
 }
+
+describe("boxes that draw nothing", () => {
+  const protrusion = { "“": { l: 300 }, ",": { r: 700 } };
+
+  it("reads a box's hang from the glyphs past a word joiner at either edge", () => {
+    const plain = build("“word,", { protrusion }).items[0] as Box;
+    const joined = build("\ufeff“word,\u2060", { protrusion }).items[0] as Box;
+    expect(plain.lp).toBeGreaterThan(0);
+    expect(plain.rp).toBeGreaterThan(0);
+    expect({ lp: joined.lp, rp: joined.rp }).toEqual({ lp: plain.lp, rp: plain.rp });
+  });
+
+  it("ends a line on the glyph a zero-width box touches, and on the box itself past a space", () => {
+    const para = build("aaa bbb, ccc", { protrusion });
+    const comma = para.items.findIndex((it) => it.type === ItemType.Box && it.text === "bbb,");
+    const glyphless: Box = {
+      ...(para.items[comma] as Box),
+      text: "",
+      width: 0,
+      lp: 0,
+      lpFirst: 0,
+      rp: 0,
+    };
+    const space = para.items[comma + 1]!;
+
+    const touching = withSums(
+      [...para.items.slice(0, comma + 1), glyphless, ...para.items.slice(comma + 1)],
+      [mockRun()],
+    );
+    expect(touching.lastBoxBefore[comma + 2]).toBe(comma);
+    expect(breakRp(touching.items, comma + 2)).toBe((para.items[comma] as Box).rp);
+
+    const apart = withSums(
+      [...para.items.slice(0, comma + 2), glyphless, space, ...para.items.slice(comma + 2)],
+      [mockRun()],
+    );
+    expect(apart.lastBoxBefore[comma + 3]).toBe(comma + 2);
+    expect(breakRp(apart.items, comma + 3)).toBe(0);
+  });
+});
 
 describe("buildItems", () => {
   it("builds box/glue alternation with the parfillskip tail", () => {

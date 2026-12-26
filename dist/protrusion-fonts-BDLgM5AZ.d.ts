@@ -439,7 +439,8 @@ interface ParagraphItems {
     cumTrackY: Float64Array;
     /** Index of the first box at or after item i (items.length if none). */
     firstBoxAfter: Int32Array;
-    /** Index of the last box STRICTLY BEFORE item i (−1 if none). A break at i
+    /** Index of the last box STRICTLY BEFORE item i (−1 if none), past any box
+     * that draws nothing and touches the glyph before it. A break at i
      * inherits that box's protrusion and hang flex, so the breaker resolves it
      * at every breakpoint; precomputing turns the walk back over penalties and
      * glue into one array read. */
