@@ -2185,7 +2185,7 @@ function readParagraph(p, batch) {
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
-    breaksLongWords: cs.overflowWrap === "break-word" || cs.overflowWrap === "anywhere" || cs.wordBreak === "break-all" || cs.wordBreak === "break-word",
+    breaksLongWords: cs.overflowWrap === "break-word" || cs.overflowWrap === "anywhere" || cs.wordBreak === "break-all" || cs.wordBreak === "break-word" || cs.lineBreak === "anywhere",
     forcedBreakAtStart: ["auto", "start", "justify", direction === "rtl" ? "right" : "left"].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
@@ -5570,8 +5570,8 @@ function createPatchPass(host) {
     const layout = layoutParts(state, widths, paragraphMinWidth);
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
-    const brokenInsideAWord = state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
-    if (brokenInsideAWord || oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
+    const wordMustBreak = state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
+    if (wordMustBreak || oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);
       if (!state.enhanced && nativeIndent === state.nativeIndent) {
         return {

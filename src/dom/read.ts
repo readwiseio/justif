@@ -304,7 +304,7 @@ export interface ParagraphScan {
   justifyAll: boolean;
   /** The author lets the engine break inside a word too wide for the line
    * (`overflow-wrap: break-word` or `anywhere`, `word-break: break-all` or
-   * `break-word`), so natively such a word never leaves the measure. */
+   * `break-word`, `line-break: anywhere`), so natively it never leaves the measure. */
   breaksLongWords: boolean;
   /** The engine sets a forced line break at the start edge: `text-align-last` names no other alignment. */
   forcedBreakAtStart: boolean;
@@ -1505,7 +1505,8 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
       cs.overflowWrap === "break-word" ||
       cs.overflowWrap === "anywhere" ||
       cs.wordBreak === "break-all" ||
-      cs.wordBreak === "break-word",
+      cs.wordBreak === "break-word" ||
+      cs.lineBreak === "anywhere",
     forcedBreakAtStart: [
       "auto",
       "start",
