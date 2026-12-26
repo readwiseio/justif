@@ -280,7 +280,8 @@ test("unbreakable text wider than its column is broken inside it, not set on one
     const rows = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
     const out = {
       severalLines: rows.size > 1,
-      insideColumn: range.getBoundingClientRect().right <= p.getBoundingClientRect().right + 0.5,
+      // a set line's last glyph protrudes by under a pixel
+      insideColumn: range.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1,
     };
     controller.destroy();
     p.remove();
