@@ -346,6 +346,29 @@ function contentEndOf(fragment: DOMRect, fragments: FragmentBoxes, rtl: boolean)
   return rtl ? fragment.left + fragments.insetLeft : fragment.right - fragments.insetRight;
 }
 
+/** The rect of an inline element around its descendant `on`, which sits on one
+ * line. Its bounding rect is the union of every line it crosses, and WebKit
+ * counts the space a crossed line ends with, so the union can end past the
+ * line being read. */
+function fragmentRectOn(el: HTMLElement, on: Element): DOMRect {
+  const fragments = el.getClientRects();
+  if (fragments.length < 2) return el.getBoundingClientRect();
+  const row = on.getBoundingClientRect();
+  const middle = (row.left + row.right) / 2;
+  let best: DOMRect | null = null;
+  let bestOverlap = 0;
+  for (const fragment of fragments) {
+    // a fragment in another column can share the row's height but not its place
+    if (fragment.width === 0 || middle < fragment.left - 1 || middle > fragment.right + 1) continue;
+    const overlap = Math.min(fragment.bottom, row.bottom) - Math.max(fragment.top, row.top);
+    if (overlap > bestOverlap) {
+      best = fragment;
+      bestOverlap = overlap;
+    }
+  }
+  return best ?? el.getBoundingClientRect();
+}
+
 /**
  * Where this line's ink actually ends, and the rect that coordinate came
  * from. The carrier of the painted edge is whichever of these closes the
@@ -361,26 +384,6 @@ function contentEndOf(fragment: DOMRect, fragments: FragmentBoxes, rtl: boolean)
  * The coordinate is in client-rect pixels; `scale` converts the paragraph's
  * CSS pixels into them.
  */
-/** The rect of an inline element on the line `on` sits on. Its bounding rect
- * is the union of every line it crosses, and WebKit counts the space a
- * crossed line ends with, so the union can end past the line being read. */
-function fragmentRectOn(el: HTMLElement, on: Element): DOMRect {
-  const fragments = el.getClientRects();
-  if (fragments.length < 2) return el.getBoundingClientRect();
-  const row = on.getBoundingClientRect();
-  let best: DOMRect | null = null;
-  let bestOverlap = 0;
-  for (const fragment of fragments) {
-    const overlap = Math.min(fragment.bottom, row.bottom) - Math.max(fragment.top, row.top);
-    // adjacent line boxes overlap under a tight line-height; the later one holds the closing edge
-    if (fragment.width > 0 && overlap > 0 && overlap >= bestOverlap) {
-      best = fragment;
-      bestOverlap = overlap;
-    }
-  }
-  return best ?? el.getBoundingClientRect();
-}
-
 function paintedEndOf(
   entries: readonly LineEntry[],
   endText: (LineEntry & { seg: RenderSegment }) | undefined,
@@ -391,13 +394,13 @@ function paintedEndOf(
   const paintEndEntry = entries[entries.length - 1]!;
   let paintRect: DOMRect;
   if (paintEndEntry.paintEndEl !== undefined) {
-    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, endText?.el ?? paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el);
   } else if (
     paintEndEntry.seg !== null &&
     paintEndEntry.seg.marginEndOwner !== undefined &&
     paintEndEntry.marginEndEl !== paintEndEntry.el
   ) {
-    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, endText?.el ?? paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, paintEndEntry.el);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {
