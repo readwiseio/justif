@@ -421,6 +421,7 @@ function placeObject(
     ancestors: srcRun.ancestors,
     wordSpacingPx: 0,
     adjustableSpaceCount: 0,
+    spaceGlyphPx: 0,
     minimumWordSpacingPx: 0,
     // Nothing about an object is spacing, so no correction may be
     // distributed onto it; the line's text carries the whole
@@ -687,6 +688,7 @@ function flushSegment(ctx: ParagraphContext, lc: LineContext, pending: PendingSe
     ancestors: srcRun.ancestors,
     wordSpacingPx: renderedWordSpacingPx,
     adjustableSpaceCount: pending.adjustableSpaceCount,
+    spaceGlyphPx: pending.adjustableSpaceCount > 0 ? spaceGlyphPx : 0,
     minimumWordSpacingPx,
     allowLetterCorrection: !fixedSpaceBox,
     weldEnd: pending.weldFixedSeparator,

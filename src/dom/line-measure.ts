@@ -406,13 +406,18 @@ function paintedEndOf(
   return { value, rect: paintRect };
 }
 
+/** The share of its font's space a correction leaves a word space. The plan
+ * may already have set it tighter; a correction then takes nothing more. */
+const CORRECTED_SPACE_FLOOR = 1 / 3;
+
 /**
  * Spreads `adjustmentPx` (measured painted edge minus modeled edge) over the
- * line's word spaces, or over its characters when the line has no adjustable
- * space left. Returns an empty list when nothing may legitimately absorb it
- * — a line of fixed boxes only, or an adjustment below the write precision.
+ * line's word spaces, and over its letters where it has no adjustable space
+ * or its spaces would be left narrower than `CORRECTED_SPACE_FLOOR`. Returns
+ * an empty list when nothing may legitimately absorb it — a line of fixed
+ * boxes only, or an adjustment below the write precision.
  */
-function distributeAdjustment(
+export function distributeAdjustment(
   textEntries: readonly (LineEntry & { seg: RenderSegment })[],
   adjustmentPx: number,
 ): SpacingCorrection[] {
@@ -425,37 +430,59 @@ function distributeAdjustment(
   const spaceCounts = textEntries.map((entry, entryIndex) =>
     Math.max(0, entry.seg.adjustableSpaceCount - (entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)),
   );
-  const spacing: SpacingCorrection[] = [];
   const spaces = spaceCounts.reduce((sum, count) => sum + count, 0);
+  // A letter correction moves the segment's spaces too, so only the other
+  // characters count as taking it.
+  const letterCounts = textEntries.map((entry, entryIndex) =>
+    entry.seg.allowLetterCorrection
+      ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length -
+        spaceCounts[entryIndex]!
+      : 0,
+  );
+  const letters = letterCounts.reduce((sum, count) => sum + count, 0);
+  const wordSpacing = new Map<number, number>();
+  let forLetters = adjustmentPx;
   if (spaces > 0) {
     const delta = adjustmentPx / spaces;
+    forLetters = 0;
     for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
-      if (spaceCounts[entryIndex] === 0) continue;
-      const entry = textEntries[entryIndex]!;
+      const count = spaceCounts[entryIndex]!;
+      if (count === 0) continue;
+      const { el, seg } = textEntries[entryIndex]!;
+      const written = parseFloat(el.style.wordSpacing) || 0;
+      // With no letter to take the rest, the spaces take all of it as before.
+      const floor =
+        letters > 0
+          ? Math.min(
+              written,
+              seg.spaceGlyphPx * (CORRECTED_SPACE_FLOOR - 1) - seg.resolvedLetterSpacingPx,
+            )
+          : Number.NEGATIVE_INFINITY;
+      const next = Math.max(written - delta, floor);
+      forLetters += (next - (written - delta)) * count;
+      wordSpacing.set(entryIndex, next);
+    }
+  }
+  const spacing: SpacingCorrection[] = [];
+  const letterDelta = Math.abs(forLetters) > 0.001 && letters > 0 ? forLetters / letters : 0;
+  for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
+    const entry = textEntries[entryIndex]!;
+    const tracked = letterDelta !== 0 && letterCounts[entryIndex]! > 0;
+    const spaced = wordSpacing.get(entryIndex);
+    if (spaced !== undefined) {
+      // the space gives its share of the tracking back, so it stays where the floor put it
       spacing.push({
         el: entry.el,
         property: "word-spacing",
-        px: (parseFloat(entry.el.style.wordSpacing) || 0) - delta,
+        px: spaced + (tracked ? letterDelta : 0),
       });
     }
-    return spacing;
-  }
-  const charCounts = textEntries.map((entry, entryIndex) =>
-    entry.seg.allowLetterCorrection
-      ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length
-      : 0,
-  );
-  const chars = charCounts.reduce((sum, count) => sum + count, 0);
-  if (chars === 0) return spacing;
-  const delta = adjustmentPx / chars;
-  for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
-    if (charCounts[entryIndex] === 0) continue;
-    const entry = textEntries[entryIndex]!;
+    if (!tracked) continue;
     const computed = entry.el.ownerDocument.defaultView?.getComputedStyle(entry.el);
     spacing.push({
       el: entry.el,
       property: "letter-spacing",
-      px: (parseFloat(computed?.letterSpacing ?? "") || 0) - delta,
+      px: (parseFloat(computed?.letterSpacing ?? "") || 0) - letterDelta,
     });
   }
   return spacing;
