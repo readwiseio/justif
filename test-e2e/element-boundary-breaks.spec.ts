@@ -67,8 +67,8 @@ for (const [name, mark] of [
   });
 }
 
-// A browser also breaks before an accent or a stress mark that follows a letter. Without the rule Firefox takes
-// the break on this page; Chromium and WebKit take it only on a line with no room to spare
+// A browser also breaks before an accent or a stress mark that follows a letter. Without the rule Chromium and
+// Firefox take the break on this page; WebKit does not, and test/segments.test.ts holds the rule for it
 for (const [name, mark] of [
   ["an acute accent", "\u00B4"],
   ["a primary stress mark", "\u02C8"],
@@ -79,15 +79,10 @@ for (const [name, mark] of [
   }) => {
     const broken = await page.evaluate(async (mark) => {
       const host = document.getElementById("host")!;
-      // Long words end many lines on a hyphen, and a hyphen that hangs leaves its line no room to spare
-      const words =
-        "international communication was understandably complicated by extraordinary circumstances".split(
-          " ",
-        );
-      const prose = words
-        .map((word, at) => (at % 3 === 1 ? `<i>is</i>${mark}s ${word}` : word))
-        .join(" ");
-      const widths = Array.from({ length: 80 }, (_, at) => 220 + at * 3);
+      // Many elements to a line: each one's width rounds up, and some lines are left no room to spare
+      const formula = `internationally <i>w</i>${mark}<sub>B</sub>(<i>X</i>) communication <i>X</i>, <i>K</i>, understandably <i>w</i>${mark}<sub>B</sub>(<i>K</i>) complicated <i>w</i>${mark}s extraordinary <i>w</i>${mark}<sub>B</sub>(<i>X</i>) circumstances, <i>K</i>.`;
+      const prose = `${formula} ${formula}`;
+      const widths = Array.from({ length: 200 }, (_, at) => 300 + at * 2.5);
       host.innerHTML = widths
         .map((width) => `<p style="width:${width}px">${prose} ${prose}</p>`)
         .join("");
@@ -103,6 +98,7 @@ for (const [name, mark] of [
         for (const element of p.querySelectorAll("i")) {
           const after = element.nextSibling;
           if (!(after instanceof HTMLElement) || !after.classList.contains("justif-seg")) continue;
+          if (!after.textContent!.replace(/\u2060/g, "").startsWith(mark)) continue;
           checked++;
           const [last, first] = [element.getBoundingClientRect(), after.getClientRects()[0]!];
           if (Math.abs(last.top - first.top) > 4) {
