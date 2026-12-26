@@ -5603,7 +5603,8 @@ function flushSegment(ctx, lc, pending) {
     ancestors: srcRun.ancestors,
     wordSpacingPx: renderedWordSpacingPx,
     adjustableSpaceCount: pending.adjustableSpaceCount,
-    spaceGlyphPx: pending.adjustableSpaceCount > 0 ? spaceGlyphPx : 0,
+    // the measured space carries the author's own spacing, which the written spacing adds again
+    spaceGlyphPx: pending.adjustableSpaceCount > 0 ? Math.max(0, spaceGlyphPx - (spec.letterSpacingPx + spec.wordSpacingPx) * ratio) : 0,
     minimumWordSpacingPx,
     allowLetterCorrection: !fixedSpaceBox,
     weldEnd: pending.weldFixedSeparator,
