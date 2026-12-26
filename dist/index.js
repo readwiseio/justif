@@ -3424,13 +3424,17 @@ function measureLineExtent(entries, range, rtl) {
 function contentEndOf(fragment, fragments, rtl) {
   return rtl ? fragment.left + fragments.insetLeft : fragment.right - fragments.insetRight;
 }
+function lastFragmentRect(el) {
+  const fragments = el.getClientRects();
+  return fragments.length > 1 ? fragments[fragments.length - 1] : el.getBoundingClientRect();
+}
 function paintedEndOf(entries, endText, range, rtl, scale) {
   const paintEndEntry = entries[entries.length - 1];
   let paintRect;
   if (paintEndEntry.paintEndEl !== void 0) {
-    paintRect = paintEndEntry.paintEndEl.getBoundingClientRect();
+    paintRect = lastFragmentRect(paintEndEntry.paintEndEl);
   } else if (paintEndEntry.seg !== null && paintEndEntry.seg.marginEndOwner !== void 0 && paintEndEntry.marginEndEl !== paintEndEntry.el) {
-    paintRect = paintEndEntry.marginEndEl.getBoundingClientRect();
+    paintRect = lastFragmentRect(paintEndEntry.marginEndEl);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {

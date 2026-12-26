@@ -451,3 +451,59 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
     }
   }
 });
+
+test("a line that ends where a painted inline closes is set to its measure", async ({ page }) => {
+  // The inline's bounding rect is the union of the lines it crosses. When an
+  // earlier one ends in a comma that hangs past the measure, the union ends
+  // past the measure too, and read as the closing line's painted end it set
+  // that line short by the hang.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const words =
+      "the lovely, palace had, no other, occupant for, the king, had left, her at, the entrance, " +
+      "which closed, behind her, and in, all the, magnificent rooms, there appeared, to be no other";
+    // a host's highlight: a painted inline with a zero-width handle at each end
+    const handle =
+      '<span style="position:relative">\u2060<span style="position:absolute"></span>\u2060</span>';
+    const set = async (width: number, html: string) => {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:17px/1.5 Georgia,serif;margin:0`;
+      p.innerHTML = html;
+      document.getElementById("host")!.replaceChildren(p);
+      p.scrollIntoView({ block: "center" });
+      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const geometry = window.__justifLines(p);
+      controller.destroy();
+      p.remove();
+      return geometry;
+    };
+    const out: { width: number; plain: number; painted: number }[] = [];
+    for (let width = 280; width <= 440; width += 4) {
+      const plain = await set(width, words);
+      const [first, second] = plain.lines.map((line) => line.texts.join(" "));
+      // the painted inline crosses a line that ends in a hung comma and closes on one that ends in a letter
+      if (plain.lines.length < 4 || !first!.endsWith(",") || second!.endsWith(",")) continue;
+      const marked = `${first} ${second}`;
+      const painted = await set(
+        width,
+        words.replace(marked, `<span style="background:#fe8">${handle}${marked}${handle}</span>`),
+      );
+      out.push({
+        width,
+        plain: plain.lines[1]!.right - plain.contentRight,
+        painted: painted.lines[1]!.right - painted.contentRight,
+      });
+    }
+    return out;
+  });
+
+  expect(result.length, "widths where the inline crosses a hung comma").toBeGreaterThan(3);
+  for (const measure of result) {
+    expect(
+      Math.abs(measure.painted - measure.plain),
+      `the closing line's end at ${measure.width}px, against the same line unpainted`,
+    ).toBeLessThan(1);
+  }
+});
