@@ -1218,3 +1218,62 @@ test("a formula too wide for the measure wraps between its own pieces", async ({
   // about the joint and not about them.)
   expect(result.copied.replace(/\u00A0/g, " ")).toContain("a + b = c + d = e + f = g + h");
 });
+
+test("a line keeps its spare where a marker that opens with U+FEFF meets a no-break space", async ({
+  page,
+}) => {
+  // Chromium 133 (the Android WebView's) breaks a line at an element boundary when
+  // the line is a hair too wide, whatever stands there. U+FEFF and a no-break space
+  // are no places to wrap, so segments that meet across them meet with no space.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    host.replaceChildren();
+    const marker = '<a href="#n"><sup>\ufeff\ufeff[5]</sup></a>';
+    const html =
+      `una vocaci\u00f3n arraigada en nuestra historia desde el principio en cuanto es un hecho ` +
+      `humano vinculado a la autonom\u00eda y libertad del hombre\u00bb.${marker} A lo largo de los siglos ` +
+      `el desarrollo tecnol\u00f3gico ha contribuido a la mejora de las condiciones de vida de la humanidad`;
+    const paragraphs: HTMLElement[] = [];
+    for (let width = 300; width <= 520; width += 2) {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:20px/28px Georgia,serif;margin:0`;
+      p.innerHTML = html;
+      host.append(p);
+      paragraphs.push(p);
+    }
+    const controller = window.__justif.justify(paragraphs, {
+      hyphenate: window.__justif.hyphenateEnUS,
+      protrusion: {},
+    } as object);
+    await controller.ready;
+    for (const p of paragraphs) {
+      p.scrollIntoView();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // how far inside the measure each set line ends that holds the marker with text after it
+    const spares = paragraphs.flatMap((p) => {
+      const geometry = window.__justifLines(p);
+      return geometry.lines
+        .slice(0, -1)
+        .filter((line) => {
+          const at = line.texts.findIndex((text) => text.includes("[5]"));
+          return at >= 0 && at < line.texts.length - 1;
+        })
+        .map((line) => geometry.contentRight - line.right);
+    });
+    controller.destroy();
+    return spares;
+  });
+
+  expect(result.length, "set lines with text after the marker").toBeGreaterThan(5);
+  // A line the breaker left over-long ends past the measure either way. No line may end ON it:
+  // that is the line a hair of rounding breaks.
+  const flush = result.filter((spare) => Math.abs(spare) < 0.15);
+  expect(flush, "lines that end exactly on the measure").toEqual([]);
+  expect(
+    result.filter((spare) => spare > 0.15 && spare < 0.4).length,
+    "lines that end a quarter pixel inside the measure",
+  ).toBeGreaterThan(5);
+});

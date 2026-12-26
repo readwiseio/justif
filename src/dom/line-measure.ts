@@ -123,14 +123,18 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
   return best;
 }
 
+const ZERO_WIDTH = /[\u2060\ufeff]/g;
+const BREAKING_SPACE = /[ \t\n\r\f\u2000-\u200a\u205f\u3000]/;
+
 /** Whether two text segments of one line meet with no space between them. */
 function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
-  const end = before.seg?.text ?? "";
-  const start = after.seg?.text ?? "";
+  // a word joiner or a U+FEFF takes no room and is no space
+  const end = (before.seg?.text ?? "").replace(ZERO_WIDTH, "");
+  const start = (after.seg?.text ?? "").replace(ZERO_WIDTH, "");
   if (end === "" || start === "") return false;
-  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
-  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
-  return !/\s$/.test(end) && !/^\s/.test(start);
+  // Only a space the engine may wrap at parts two segments. A no-break space does not: Chromium 133
+  // still breaks at the element boundary beside it when the line is a hair too wide.
+  return !BREAKING_SPACE.test(end.slice(-1)) && !BREAKING_SPACE.test(start[0]!);
 }
 
 /**
