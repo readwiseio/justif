@@ -198,6 +198,9 @@ export interface Box {
    * marker (independent of rp, which may legitimately be zero) to keep
    * wrap-safety margins outside the decoration instead of pinching it. */
   paintedEnd?: boolean;
+  /** This is the first box of a fixed inline boundary: its start edge is set
+   * flush or hangs by the boundary's own amount, whatever the box holds. */
+  paintedStart?: boolean;
   /** Extra stretch/shrink available from font expansion (px). */
   expStretch: number;
   expShrink: number;
@@ -245,9 +248,16 @@ export function isUndrawnAfterObject(it: Item): boolean {
 }
 
 /** A box that draws nothing and takes no room, such as a host's word joiner
- * or its out-of-flow element: the line's edge glyph is in the box past it. */
+ * or its out-of-flow element: the line's edge glyph is in the box beside it.
+ * Not one that carries a painted inline's boundary, which stays the edge. */
 export function isGlyphless(it: Item): boolean {
-  return it.type === ItemType.Box && it.width === 0 && !/[^\u2060\ufeff]/.test(it.text);
+  return (
+    it.type === ItemType.Box &&
+    it.width === 0 &&
+    it.paintedStart !== true &&
+    it.paintedEnd !== true &&
+    !/[^\u2060\ufeff]/.test(it.text)
+  );
 }
 
 export interface Glue {
