@@ -360,6 +360,14 @@ function contentEndOf(fragment: DOMRect, fragments: FragmentBoxes, rtl: boolean)
  * The coordinate is in client-rect pixels; `scale` converts the paragraph's
  * CSS pixels into them.
  */
+/** The rect of the line fragment an inline element ends on. Its bounding rect
+ * is the union of every line it crosses, and WebKit counts the space a
+ * crossed line ends with, so the union can end past the line being read. */
+function lastFragmentRect(el: HTMLElement): DOMRect {
+  const fragments = el.getClientRects();
+  return fragments.length > 1 ? fragments[fragments.length - 1]! : el.getBoundingClientRect();
+}
+
 function paintedEndOf(
   entries: readonly LineEntry[],
   endText: (LineEntry & { seg: RenderSegment }) | undefined,
@@ -370,13 +378,13 @@ function paintedEndOf(
   const paintEndEntry = entries[entries.length - 1]!;
   let paintRect: DOMRect;
   if (paintEndEntry.paintEndEl !== undefined) {
-    paintRect = paintEndEntry.paintEndEl.getBoundingClientRect();
+    paintRect = lastFragmentRect(paintEndEntry.paintEndEl);
   } else if (
     paintEndEntry.seg !== null &&
     paintEndEntry.seg.marginEndOwner !== undefined &&
     paintEndEntry.marginEndEl !== paintEndEntry.el
   ) {
-    paintRect = paintEndEntry.marginEndEl.getBoundingClientRect();
+    paintRect = lastFragmentRect(paintEndEntry.marginEndEl);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {
