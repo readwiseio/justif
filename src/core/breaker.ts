@@ -385,6 +385,7 @@ function attempt(
     let p: number;
     let flagged: boolean;
     let penWidth: number;
+    let wordWidth = 0;
     if (it.type === ItemType.Glue) {
       const prev = items[b - 1];
       if (prev === undefined || prev.type !== ItemType.Box) continue;
@@ -394,6 +395,9 @@ function attempt(
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
+      // a stretched line that ends at one of the word's hyphenation points beats a cut
+      if (it.lastResort === true && !rescue) continue;
+      wordWidth = it.wordWidth ?? 0;
       p = it.penalty;
       flagged = it.flagged;
       penWidth = it.width;
@@ -453,8 +457,11 @@ function attempt(
       const Z = zB - cumZ[start]! + (ezB - cumExpZ[start]!);
 
       const r = lineAdjustmentRatio(L, W, Y, Z, Yfil > 0);
+      // A word that fits this line or the next moves there whole, as in a browser; only a wider one is cut
+      const wordFitsALine =
+        wordWidth > 0 && wordWidth <= Math.max(W, lineWidthAt(widths, node.line + 1));
 
-      if (r >= -1) {
+      if (r >= -1 && !wordFitsALine) {
         let bad: number;
         let filLine = false;
         let filReachable = true;

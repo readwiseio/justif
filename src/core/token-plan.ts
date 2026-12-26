@@ -5,6 +5,7 @@
  * text work; the item builder measures and emits what the plan says.
  */
 import { dashJunctionClass, JunctionBreak, splitAtDashes } from "./break-rules.js";
+import { graphemes } from "./cjk.js";
 import {
   hyphenationBreaks,
   isApostrophe,
@@ -13,6 +14,17 @@ import {
 } from "./hyphenation-points.js";
 import { SOFT_HYPHEN, zeroWidthSegmentEnd } from "./text-scan.js";
 import type { Hyphenate } from "./types.js";
+
+/** From this many characters a URL or a path may be wider than its line, and gets breaks inside it where the CSS allows. */
+const LONG_WORD_LENGTH = 16;
+/** A word of letters gets them only from here: below it the hyphenator's points are enough. */
+const LONG_PROSE_WORD_LENGTH = 40;
+/** What a word of prose does not hold between its letters. */
+const NOT_PROSE = /[/\\.?&=_:~%+@\d][\p{L}\p{N}]/u;
+/** An ellipsis typed as dots joins two words of prose with no space. */
+const DOTS = /\.{2,}/g;
+/** What a URL or a path is cut after in preference to between two letters. */
+const AFTER_PUNCTUATION = /^[/.?&=_:~%+,;]/;
 
 /**
  * The fragments of the token being emitted, as scratch arrays reused for the
@@ -27,6 +39,8 @@ export class TokenPlan {
   readonly after: JunctionBreak[] = [];
   readonly fromHyphenator: boolean[] = [];
   count = 0;
+  /** The token got breaks between its letters for its length alone, and has a hyphenation point: prose, not a URL. */
+  longProse = false;
   /** Scratch break offsets for one hyphenated part, reused like the above. */
   private readonly partBreaks: number[] = [];
 
@@ -37,8 +51,15 @@ export class TokenPlan {
    * suppresses hyphenation. A token with no measurable text (a lone soft
    * hyphen) plans no fragments at all.
    */
-  plan(token: string, nowrap: boolean, noHyphens: boolean, hyphenate: Hyphenate | undefined): void {
+  plan(
+    token: string,
+    nowrap: boolean,
+    noHyphens: boolean,
+    hyphenate: Hyphenate | undefined,
+    breaksInsideWords = false,
+  ): void {
     this.count = 0;
+    this.longProse = false;
     if (nowrap) {
       // Inside a nowrap element nothing may break, so the token stays one box
       // (soft hyphens stripped like the noHyphens path) with no penalty after.
@@ -85,6 +106,42 @@ export class TokenPlan {
         after[segmentBoundary] = JunctionBreak.ZeroWidthSpace;
       }
       segStart = segEnd;
+    }
+    if (breaksInsideWords && token.length >= LONG_WORD_LENGTH) {
+      const notProse = NOT_PROSE.test(token.replace(DOTS, " "));
+      if (notProse || token.length >= LONG_PROSE_WORD_LENGTH) {
+        // only a word with a hyphenation point has something better than a cut to wait for
+        this.longProse =
+          !notProse && this.after.slice(0, this.count).includes(JunctionBreak.Hyphen);
+        this.breakInsideFragments();
+      }
+    }
+  }
+
+  /**
+   * Cut every fragment into its characters, each followed by a break the
+   * line breaker takes only when nothing else fits: a URL has no space and
+   * few hyphenation points. A fragment's last character keeps the break the
+   * fragment had.
+   */
+  private breakInsideFragments(): void {
+    const { text, after, fromHyphenator } = this;
+    const fragments = text.slice(0, this.count);
+    const breaks = after.slice(0, this.count);
+    const hyphenated = fromHyphenator.slice(0, this.count);
+    this.count = 0;
+    for (let q = 0; q < fragments.length; q++) {
+      const characters = graphemes(fragments[q]!);
+      for (let c = 0; c < characters.length; c++) {
+        const last = c === characters.length - 1;
+        text[this.count] = characters[c]!;
+        fromHyphenator[this.count] = last && hyphenated[q] === true;
+        after[this.count++] = last
+          ? breaks[q]!
+          : AFTER_PUNCTUATION.test(characters[c]!) && !AFTER_PUNCTUATION.test(characters[c + 1]!)
+            ? JunctionBreak.InsideWord
+            : JunctionBreak.Anywhere;
+      }
     }
   }
 

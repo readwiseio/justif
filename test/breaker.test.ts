@@ -1360,3 +1360,113 @@ describe("dash breaks", () => {
     expect(split).toBeGreaterThan(0);
   });
 });
+
+describe("breaks inside a URL", () => {
+  const url = "www.gutenberg.org/ebooks/1342";
+  const text = `The whole of the novel is free to read online at ${url} and in every public library of the country.`;
+  const run = { ...mockRun(), breaksInsideWords: true };
+  const para = buildItems([{ text, run: 0 }], [run], defaultBuildOptions, mockMeasure);
+  const urlWidth = mockMeasure.width(url, run);
+  /** The break points taken between two letters of the URL. */
+  const cuts = (width: number): number =>
+    breakParagraph(para, width, defaultBreakOptions).breakpoints.filter((at) => {
+      const item = para.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    }).length;
+
+  it("never cuts between two letters a URL that fits a line of its own", () => {
+    for (let width = Math.ceil(urlWidth); width <= urlWidth * 2; width++) {
+      expect(cuts(width), `at ${width}px`).toBe(0);
+    }
+  });
+
+  it("never cuts it in an indented paragraph whose later lines it fits", () => {
+    for (const indent of [24, 60]) {
+      for (let width = Math.ceil(urlWidth); width <= urlWidth + indent; width++) {
+        const taken = breakParagraph(para, [width - indent, width], defaultBreakOptions);
+        const cut = taken.breakpoints.filter((at) => {
+          const item = para.items[at]!;
+          return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+        });
+        expect(cut.length, `at ${width}px, indent ${indent}`).toBe(0);
+      }
+    }
+  });
+
+  it("takes a hyphenation point of a very long word before a cut between two letters", () => {
+    const word = "Donaudampfschifffahrtsgesellschaftskapitaensmuetze";
+    const hyphenate = (w: string): string[] =>
+      w.length > 40 ? [w.slice(0, 23), w.slice(23)] : [w];
+    const long = buildItems(
+      [
+        {
+          text: `Er trug die ${word} gern und oft, auch im Sommer und bei jedem Wetter, das es dort gab.`,
+          run: 0,
+        },
+      ],
+      [run],
+      { ...defaultBuildOptions, hyphenate },
+      mockMeasure,
+    );
+    // the first line is full when it ends at the hyphenation point
+    const width = mockMeasure.width(`Er trug die ${word.slice(0, 23)}-`, run);
+    const result = breakParagraph(long, width, defaultBreakOptions);
+    const cut = result.breakpoints.filter((at) => {
+      const item = long.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    });
+    expect(cut).toEqual([]);
+    expect(result.overfull).not.toContain(true);
+  });
+
+  it("cuts a very long word that has no hyphenation point, and leaves no gaping line", () => {
+    const word = "Donaudampfschifffahrtsgesellschaftskapitaensmuetze";
+    const long = buildItems(
+      [{ text: `Er trug die ${word} gern und oft, auch im Sommer.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const width = mockMeasure.width(word, run) * 0.56;
+    const result = breakParagraph(long, width, defaultBreakOptions);
+    expect(result.overfull).not.toContain(true);
+    // the first line takes the start of the word; it is not left with three short words
+    const firstEnd = long.items[result.breakpoints[0]!]!;
+    expect(firstEnd.type === ItemType.Penalty && firstEnd.wordWidth !== undefined).toBe(true);
+  });
+
+  it("breaks a long dashed compound at its dashes, never between two letters of a piece that fits", () => {
+    const compound = "jack-of-all-trades-and-master-of-none-in-the-old-village";
+    const dashed = buildItems(
+      [{ text: `He was a ${compound} sort of man, and said so.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const widest = mockMeasure.width("village", run);
+    for (let width = Math.ceil(widest * 2); width <= mockMeasure.width(compound, run); width += 3) {
+      const cut = breakParagraph(dashed, width, defaultBreakOptions).breakpoints.filter((at) => {
+        const item = dashed.items[at]!;
+        return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+      });
+      expect(cut.length, `at ${width}px`).toBe(0);
+    }
+  });
+
+  it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
+    const hash = "0123456789abcdef0123456789abcdef";
+    const hashed = buildItems(
+      [{ text: `It is at ${hash} in the old log.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const result = breakParagraph(hashed, mockMeasure.width(hash, run) * 0.6, defaultBreakOptions);
+    const taken = result.breakpoints.filter((at) => {
+      const item = hashed.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    });
+    expect(taken.length).toBeGreaterThan(0);
+    expect(result.overfull).not.toContain(true);
+  });
+});
