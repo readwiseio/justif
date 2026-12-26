@@ -5034,7 +5034,23 @@ function setWidth(para, line) {
 function runsTogether(para, line, next) {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  const unused = line.width - setWidth(para, line) - space;
+  if (unused + RUN_TOGETHER_SLACK_PX <= 0) return false;
+  if (setWidth(para, next) <= unused + RUN_TOGETHER_SLACK_PX) return true;
+  return leadingRunWidth(para, next) <= unused;
+}
+function leadingRunWidth(para, line) {
+  const items = para.items,
+    cumW = para.cumW;
+  let run;
+  let lastOfRun = line.start;
+  for (let at = line.start; at < line.end; at++) {
+    const item = items[at];
+    if (item.type !== ItemType.Box || item.width === 0) continue;
+    if (run === void 0) run = item.run;else if (item.run !== run) return cumW[lastOfRun + 1] - cumW[line.start] - line.leftHang;
+    lastOfRun = at;
+  }
+  return Infinity;
 }
 function jointAfterLine(para, line) {
   const brk = para.items[line.end];
