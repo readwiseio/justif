@@ -1,5 +1,5 @@
-import { H as HangingPunctuationMode, g as Hyphenate, l as ProtrusionTable, E as ExpansionOptions, T as TrackingOptions } from './protrusion-fonts-BvpiqE_D.js';
-export { d as Line, o as composeProtrusion, r as fontProtrusion, t as hangingCharacters, u as hangingPunctuation, w as kinsokuNotAtLineEnd, x as kinsokuNotAtLineStart, y as latinProtrusion } from './protrusion-fonts-BvpiqE_D.js';
+import { H as HangingPunctuationMode, g as Hyphenate, l as ProtrusionTable, E as ExpansionOptions, T as TrackingOptions } from './protrusion-fonts-BA4ZiLTw.js';
+export { d as Line, o as composeProtrusion, r as fontProtrusion, t as hangingCharacters, u as hangingPunctuation, w as kinsokuNotAtLineEnd, x as kinsokuNotAtLineStart, y as latinProtrusion } from './protrusion-fonts-BA4ZiLTw.js';
 
 /**
  * The public option surface, and what it resolves to.

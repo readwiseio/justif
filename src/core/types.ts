@@ -222,15 +222,11 @@ export interface Box {
 
 /** A box that draws nothing and takes no room, such as a host's word joiner
  * or its out-of-flow element: the line's edge glyph is in the box beside it.
- * Not one that carries a painted inline's boundary, which stays the edge. */
+ * An empty one that carries a painted inline's boundary stays the edge; a
+ * joiner there is the host's handle, which the paint runs through. */
 export function isGlyphless(it: Item): boolean {
-  return (
-    it.type === ItemType.Box &&
-    it.width === 0 &&
-    it.paintedStart !== true &&
-    it.paintedEnd !== true &&
-    !/[^\u2060\ufeff]/.test(it.text)
-  );
+  if (it.type !== ItemType.Box || it.width !== 0 || /[^\u2060\ufeff]/.test(it.text)) return false;
+  return it.text !== "" || (it.paintedStart !== true && it.paintedEnd !== true);
 }
 
 export interface Glue {

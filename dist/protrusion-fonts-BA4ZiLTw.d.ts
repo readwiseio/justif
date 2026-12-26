@@ -223,7 +223,8 @@ interface Box {
 }
 /** A box that draws nothing and takes no room, such as a host's word joiner
  * or its out-of-flow element: the line's edge glyph is in the box beside it.
- * Not one that carries a painted inline's boundary, which stays the edge. */
+ * An empty one that carries a painted inline's boundary stays the edge; a
+ * joiner there is the host's handle, which the paint runs through. */
 declare function isGlyphless(it: Item): boolean;
 interface Glue {
     type: typeof ItemType.Glue;
