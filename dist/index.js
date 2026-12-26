@@ -3458,36 +3458,50 @@ function paintedEndOf(entries, endText, range, rtl, scale) {
     rect: paintRect
   };
 }
+var CORRECTED_SPACE_FLOOR = 1 / 2;
 function distributeAdjustment(textEntries, adjustmentPx) {
   if (Math.abs(adjustmentPx) <= 1e-3) return [];
   const spaceCounts = textEntries.map((entry, entryIndex) => Math.max(0, entry.seg.adjustableSpaceCount - (entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)));
-  const spacing = [];
   const spaces = spaceCounts.reduce((sum, count) => sum + count, 0);
+  const letterCounts = textEntries.map((entry, entryIndex) => entry.seg.allowLetterCorrection && (spaces === 0 || entry.seg.letterSpacingPx !== null) ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length - spaceCounts[entryIndex] : 0);
+  const letters = letterCounts.reduce((sum, count) => sum + count, 0);
+  const wordSpacing = /* @__PURE__ */new Map();
+  let forLetters = adjustmentPx;
   if (spaces > 0) {
-    const delta2 = adjustmentPx / spaces;
+    const delta = adjustmentPx / spaces;
+    forLetters = 0;
     for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
-      if (spaceCounts[entryIndex] === 0) continue;
-      const entry = textEntries[entryIndex];
+      const count = spaceCounts[entryIndex];
+      if (count === 0) continue;
+      const _textEntries$entryInd = textEntries[entryIndex],
+        el = _textEntries$entryInd.el,
+        seg = _textEntries$entryInd.seg;
+      const written = parseFloat(el.style.wordSpacing) || 0;
+      const floor = letters > 0 ? Math.min(written, seg.spaceGlyphPx * (CORRECTED_SPACE_FLOOR - 1) - seg.resolvedLetterSpacingPx) : Number.NEGATIVE_INFINITY;
+      const next = Math.max(written - delta, floor);
+      forLetters += (next - (written - delta)) * count;
+      wordSpacing.set(entryIndex, next);
+    }
+  }
+  const spacing = [];
+  const letterDelta = Math.abs(forLetters) > 1e-3 && letters > 0 ? forLetters / letters : 0;
+  for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
+    const entry = textEntries[entryIndex];
+    const tracked = letterDelta !== 0 && letterCounts[entryIndex] > 0;
+    const spaced = wordSpacing.get(entryIndex);
+    if (spaced !== void 0) {
       spacing.push({
         el: entry.el,
         property: "word-spacing",
-        px: (parseFloat(entry.el.style.wordSpacing) || 0) - delta2
+        px: spaced + (tracked ? letterDelta : 0)
       });
     }
-    return spacing;
-  }
-  const charCounts = textEntries.map((entry, entryIndex) => entry.seg.allowLetterCorrection ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length : 0);
-  const chars = charCounts.reduce((sum, count) => sum + count, 0);
-  if (chars === 0) return spacing;
-  const delta = adjustmentPx / chars;
-  for (let entryIndex = 0; entryIndex < textEntries.length; entryIndex++) {
-    if (charCounts[entryIndex] === 0) continue;
-    const entry = textEntries[entryIndex];
+    if (!tracked) continue;
     const computed = entry.el.ownerDocument.defaultView?.getComputedStyle(entry.el);
     spacing.push({
       el: entry.el,
       property: "letter-spacing",
-      px: (parseFloat(computed?.letterSpacing ?? "") || 0) - delta
+      px: (parseFloat(computed?.letterSpacing ?? "") || 0) - letterDelta
     });
   }
   return spacing;
@@ -5183,6 +5197,7 @@ function placeObject(ctx, lc, pending, it) {
     ancestors: srcRun.ancestors,
     wordSpacingPx: 0,
     adjustableSpaceCount: 0,
+    spaceGlyphPx: 0,
     minimumWordSpacingPx: 0,
     // Nothing about an object is spacing, so no correction may be
     // distributed onto it; the line's text carries the whole
@@ -5353,6 +5368,8 @@ function flushSegment(ctx, lc, pending) {
     ancestors: srcRun.ancestors,
     wordSpacingPx: renderedWordSpacingPx,
     adjustableSpaceCount: pending.adjustableSpaceCount,
+    // the measured space carries the author's own spacing, which the written spacing adds again
+    spaceGlyphPx: pending.adjustableSpaceCount > 0 ? Math.max(0, spaceGlyphPx - (spec.letterSpacingPx + spec.wordSpacingPx) * ratio) : 0,
     minimumWordSpacingPx,
     allowLetterCorrection: !fixedSpaceBox,
     weldEnd: pending.weldFixedSeparator,
