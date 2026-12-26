@@ -4987,6 +4987,14 @@ function shedSafetyPad(shed, paragraph, built, last, endBox) {
 // src/dom/segments.ts
 var AUTHOR_NO_BREAK_SPACE = /[\u00A0\u202F]/;
 var DASH_JUNCTION = /[\u002D\u2010-\u2015]/;
+var BREAKS_AFTER = /[\u2024-\u2026?\u201D\u203C\u203D\u2047-\u2049\u061B\u061F\u06D4]/;
+var BREAKS_BEFORE = /[([{\u00A1\u00BF\u201C\u2018\u201E\u201A\u2020\u2021\u00A7\u00B6]/;
+var BREAKS_BEFORE_A_LETTER = /[\u00B4\u1FFD\u02C8\u02CC]/;
+var LETTER_DIGIT_OR_SPACE = /[\p{L}\p{N}\s]/u;
+var SPACE = /\s/;
+function isBreakableJunction(last, first) {
+  return DASH_JUNCTION.test(last + first) || BREAKS_AFTER.test(last) || BREAKS_BEFORE_A_LETTER.test(first) && last !== "" && !SPACE.test(last) || BREAKS_BEFORE.test(first) && last !== "" && !LETTER_DIGIT_OR_SPACE.test(last);
+}
 var LIGA_EXPLICITLY_OFF = /["']liga["']\s*(?:0|off)\b/i;
 var CLIG_EXPLICITLY_OFF = /["']clig["']\s*(?:0|off)\b/i;
 function trackingFeatureSettings(spec, active) {
@@ -5219,21 +5227,18 @@ function placeBox(ctx, lc, pending, it) {
   const ownFixedSegment = it.otherSpace === true || AUTHOR_NO_BREAK_SPACE.test(it.text);
   const firstChar = it.text[0] ?? "";
   if (lc.fixedBoundary !== void 0) {
-    const junction = lc.fixedBoundary.lastChar + firstChar;
-    if (lc.fixedBoundary.run !== it.run && DASH_JUNCTION.test(junction)) {
+    if (lc.fixedBoundary.run !== it.run && isBreakableJunction(lc.fixedBoundary.lastChar, firstChar)) {
       pending.text = "\u2060";
     }
     lc.fixedBoundary = void 0;
   }
   if (ownFixedSegment && pending.run !== -1) {
-    const junction = pending.text.slice(-1) + firstChar;
-    const protect = pending.run !== it.run && DASH_JUNCTION.test(junction);
+    const protect = pending.run !== it.run && isBreakableJunction(pending.text.slice(-1), firstChar);
     flushSegment(ctx, lc, pending);
     if (protect) pending.text = "\u2060";
   }
   if (pending.run !== -1 && pending.run !== it.run) {
-    const junction = pending.text.slice(-1) + firstChar;
-    const risky = DASH_JUNCTION.test(junction);
+    const risky = isBreakableJunction(pending.text.slice(-1), firstChar);
     flushSegment(ctx, lc, pending);
     pending.text = risky ? "\u2060" : "";
   }
