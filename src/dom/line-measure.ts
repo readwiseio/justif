@@ -350,16 +350,17 @@ function contentEndOf(fragment: DOMRect, fragments: FragmentBoxes, rtl: boolean)
  * line. Its bounding rect is the union of every line it crosses, and WebKit
  * counts the space a crossed line ends with, so the union can end past the
  * line being read. */
-function fragmentRectOn(el: HTMLElement, on: Element): DOMRect {
+function fragmentRectOn(el: HTMLElement, on: Element, rtl: boolean): DOMRect {
   const fragments = el.getClientRects();
   if (fragments.length < 2) return el.getBoundingClientRect();
   const row = on.getBoundingClientRect();
-  const middle = (row.left + row.right) / 2;
+  // the segment's start edge: a hung end pulls its other edge out of the fragment
+  const start = rtl ? row.right : row.left;
   let best: DOMRect | null = null;
   let bestOverlap = 0;
   for (const fragment of fragments) {
     // a fragment in another column can share the row's height but not its place
-    if (fragment.width === 0 || middle < fragment.left - 1 || middle > fragment.right + 1) continue;
+    if (fragment.width === 0 || start < fragment.left - 1 || start > fragment.right + 1) continue;
     const overlap = Math.min(fragment.bottom, row.bottom) - Math.max(fragment.top, row.top);
     if (overlap > bestOverlap) {
       best = fragment;
@@ -394,13 +395,13 @@ function paintedEndOf(
   const paintEndEntry = entries[entries.length - 1]!;
   let paintRect: DOMRect;
   if (paintEndEntry.paintEndEl !== undefined) {
-    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el, rtl);
   } else if (
     paintEndEntry.seg !== null &&
     paintEndEntry.seg.marginEndOwner !== undefined &&
     paintEndEntry.marginEndEl !== paintEndEntry.el
   ) {
-    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, paintEndEntry.el, rtl);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {
