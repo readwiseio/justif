@@ -622,7 +622,11 @@ var JunctionBreak = {
   Hyphen: 1,
   Dash: 2,
   NearProhibitiveDash: 3,
-  ZeroWidthSpace: 4
+  ZeroWidthSpace: 4,
+  /** Inside a word too long to count on fitting, after its punctuation (see INSIDE_WORD_PENALTY). */
+  InsideWord: 5,
+  /** Inside such a word between any two characters, at NEAR_PROHIBITIVE_PENALTY. */
+  Anywhere: 6
 };
 function isBreakingDash(code) {
   return code === 45 || code === 8208 || code === 8211 || code === 8212;
@@ -634,6 +638,7 @@ var NO_LINE_START = /[,.;:!?%)\]}»›’”…‰‼⁇⁈⁉]/;
 var NO_LINE_END = /[([{«‹‘“¿¡]/;
 var DIGIT = /\p{Nd}/u;
 var NEAR_PROHIBITIVE_PENALTY = 9999;
+var INSIDE_WORD_PENALTY = 5e3;
 var FIXED_SPACE_BREAK_PENALTY = 0;
 var ATOMIC_BREAK_PENALTY = 500;
 function splitAtDashes(token) {
@@ -855,6 +860,11 @@ function hyphenationBreaks(part, hyphenate, out) {
 }
 
 // src/core/token-plan.ts
+var LONG_WORD_LENGTH = 16;
+var LONG_PROSE_WORD_LENGTH = 40;
+var NOT_PROSE = /[/\\.?&=_:#~%+@\d][\p{L}\p{N}]/u;
+var CHARACTER = /\P{M}\p{M}*|\p{M}+/gu;
+var AFTER_PUNCTUATION = /^[/.?&=_:#~%+,;@]/;
 var TokenPlan = class {
   constructor() {
     this.text = [];
@@ -871,7 +881,10 @@ var TokenPlan = class {
    * suppresses hyphenation. A token with no measurable text (a lone soft
    * hyphen) plans no fragments at all.
    */
-  plan(token, nowrap, noHyphens, hyphenate) {
+  plan(token, nowrap, noHyphens, hyphenate, breaksInsideWords) {
+    if (breaksInsideWords === void 0) {
+      breaksInsideWords = false;
+    }
     this.count = 0;
     if (nowrap) {
       this.chunkPieces(token, true, hyphenate);
@@ -899,6 +912,33 @@ var TokenPlan = class {
         after[segmentBoundary] = JunctionBreak.ZeroWidthSpace;
       }
       segStart = segEnd;
+    }
+    if (breaksInsideWords && (token.length >= LONG_PROSE_WORD_LENGTH || token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token))) {
+      this.breakInsideFragments();
+    }
+  }
+  /**
+   * Cut every fragment into its characters, each followed by a break the
+   * line breaker takes only when nothing else fits: a URL has no space and
+   * few hyphenation points. A fragment's last character keeps the break the
+   * fragment had.
+   */
+  breakInsideFragments() {
+    const text = this.text,
+      after = this.after,
+      fromHyphenator = this.fromHyphenator;
+    const fragments = text.slice(0, this.count);
+    const breaks = after.slice(0, this.count);
+    const hyphenated = fromHyphenator.slice(0, this.count);
+    this.count = 0;
+    for (let q = 0; q < fragments.length; q++) {
+      const characters = fragments[q].match(CHARACTER) ?? [fragments[q]];
+      for (let c = 0; c < characters.length; c++) {
+        const last = c === characters.length - 1;
+        text[this.count] = characters[c];
+        fromHyphenator[this.count] = last && hyphenated[q] === true;
+        after[this.count++] = last ? breaks[q] : AFTER_PUNCTUATION.test(characters[c]) && !AFTER_PUNCTUATION.test(characters[c + 1]) ? JunctionBreak.InsideWord : JunctionBreak.Anywhere;
+      }
     }
   }
   /**
@@ -1300,7 +1340,7 @@ var ItemBuilder = class {
       plan = this.plan;
     const run = this.runs[runIndex];
     const nowrap = this.pieceKey !== void 0;
-    plan.plan(token, nowrap, run.noHyphens === true, opts.hyphenate);
+    plan.plan(token, nowrap, run.noHyphens === true, opts.hyphenate, run.breaksInsideWords === true);
     const pieceText = plan.text,
       pieceAfter = plan.after,
       pieceFromHyphenator = plan.fromHyphenator;
@@ -1337,6 +1377,8 @@ var ItemBuilder = class {
         this.pushPenalty(opts.hyphenPenalty, run.hyphenWidth, true, pieceFromHyphenator[q], this.hyphenRp(run), runIndex);
       } else if (after === JunctionBreak.Dash || after === JunctionBreak.NearProhibitiveDash) {
         this.pushPenalty(after === JunctionBreak.NearProhibitiveDash ? NEAR_PROHIBITIVE_PENALTY : opts.exHyphenPenalty, 0, true, false, box.rp, runIndex);
+      } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
+        this.pushPenalty(after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY, 0, true, false, box.rp, runIndex);
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);
       }
@@ -3653,4 +3695,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isGlyphless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-HXWTLWSJ.js.map
+//# sourceMappingURL=chunk-A2KM64NT.js.map

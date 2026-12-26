@@ -203,6 +203,8 @@ export function buildRunMetrics(
       // also strips soft hyphens and keeps the hyphenate callback from
       // ever being called for these runs.
       noHyphens: spec.hyphens === "none" || scan.direction === "rtl",
+      // not in RTL, for the reason above: a cut changes the glyphs at both of its sides
+      breaksInsideWords: scan.breaksLongWords && !scan.breaksEveryWord && scan.direction !== "rtl",
       // Word spaces between different font FAMILIES lose their shrink
       // (BuildOptions.boundaryShrink): chips and pills live at those
       // boundaries. Style/weight/size changes within a family (<em>,

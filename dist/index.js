@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-HXWTLWSJ.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-HXWTLWSJ.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-A2KM64NT.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-A2KM64NT.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -2307,6 +2307,7 @@ function readParagraph(p, batch) {
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
     breaksLongWords: cs.overflowWrap === "break-word" || cs.overflowWrap === "anywhere" || cs.wordBreak === "break-all" || cs.wordBreak === "break-word" || cs.lineBreak === "anywhere",
+    breaksEveryWord: cs.wordBreak === "break-all" || cs.lineBreak === "anywhere",
     forcedBreakAtStart: ["auto", "start", "justify", direction === "rtl" ? "right" : "left"].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
@@ -4887,6 +4888,8 @@ function buildRunMetrics(scan, expansion, spacing, protrusion) {
       // also strips soft hyphens and keeps the hyphenate callback from
       // ever being called for these runs.
       noHyphens: spec.hyphens === "none" || scan.direction === "rtl",
+      // not in RTL, for the reason above: a cut changes the glyphs at both of its sides
+      breaksInsideWords: scan.breaksLongWords && !scan.breaksEveryWord && scan.direction !== "rtl",
       // Word spaces between different font FAMILIES lose their shrink
       // (BuildOptions.boundaryShrink): chips and pills live at those
       // boundaries. Style/weight/size changes within a family (<em>,

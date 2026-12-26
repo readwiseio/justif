@@ -306,6 +306,8 @@ export interface ParagraphScan {
    * (`overflow-wrap: break-word` or `anywhere`, `word-break: break-all` or
    * `break-word`, `line-break: anywhere`), so natively it never leaves the measure. */
   breaksLongWords: boolean;
+  /** The author's CSS breaks between any two letters of every word (`word-break: break-all`, `line-break: anywhere`). */
+  breaksEveryWord: boolean;
   /** The engine sets a forced line break at the start edge: `text-align-last` names no other alignment. */
   forcedBreakAtStart: boolean;
   /** Paragraph direction. "rtl" only for PURE-RTL paragraphs (Hebrew/
@@ -1516,6 +1518,7 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
       cs.wordBreak === "break-all" ||
       cs.wordBreak === "break-word" ||
       cs.lineBreak === "anywhere",
+    breaksEveryWord: cs.wordBreak === "break-all" || cs.lineBreak === "anywhere",
     forcedBreakAtStart: [
       "auto",
       "start",

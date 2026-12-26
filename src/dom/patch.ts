@@ -352,8 +352,8 @@ export function createPatchPass(host: PatchHost) {
     const nativeIndent = oneLineNative
       ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0)
       : null;
-    // The model has no break inside a word. Where the author's CSS lets the
-    // engine break a word too wide for the measure, the engine lays it out.
+    // The model breaks inside a URL and inside a very long word. Any other word too wide for
+    // the measure, where the author's CSS lets the browser break it, the browser lays out.
     const wordMustBreak = state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
     // An inline text-indent would move a kept ::before, so a line that hangs is set instead
     if (
