@@ -222,6 +222,7 @@ export class ItemBuilder {
         this.pendingFixedStart && this.opts.protrusion !== false ? this.pendingStartProtrusion : 0;
       box.lp = boxHang;
       box.lpFirst = boxHang;
+      if (this.pendingFixedStart) box.paintedStart = true;
       this.pendingPad = 0;
       this.pendingStartProtrusion = 0;
       this.pendingFixedStart = false;
