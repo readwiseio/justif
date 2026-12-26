@@ -230,6 +230,9 @@ declare function isEdgelessBoxless(it: Item): boolean;
 /** What stands between a boxless object that opens a line and the line's
  * first glyph, with no width: the leading space, and the penalty before it. */
 declare function isUndrawnAfterObject(it: Item): boolean;
+/** A box that draws nothing and takes no room, such as a host's word joiner
+ * or its out-of-flow element: the line's edge glyph is in the box past it. */
+declare function isGlyphless(it: Item): boolean;
 interface Glue {
     type: typeof ItemType.Glue;
     width: number;
@@ -714,4 +717,4 @@ declare function composeProtrusion(base: ProtrusionTable, user: ProtrusionTable 
  */
 declare function fontProtrusion(familyList: string): ProtrusionTable | undefined;
 
-export { lineWidthAt as A, type BuildOptions as B, CJK_CHAR as C, protrusionCodes as D, type ExpansionOptions as E, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, isEdgelessBoxless as v, isUndrawnAfterObject as w, kinsokuNotAtLineEnd as x, kinsokuNotAtLineStart as y, latinProtrusion as z };
+export { latinProtrusion as A, type BuildOptions as B, CJK_CHAR as C, lineWidthAt as D, type ExpansionOptions as E, protrusionCodes as F, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, isEdgelessBoxless as v, isGlyphless as w, isUndrawnAfterObject as x, kinsokuNotAtLineEnd as y, kinsokuNotAtLineStart as z };

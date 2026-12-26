@@ -244,6 +244,12 @@ export function isUndrawnAfterObject(it: Item): boolean {
     : it.type === ItemType.Penalty && it.width === 0;
 }
 
+/** A box that draws nothing and takes no room, such as a host's word joiner
+ * or its out-of-flow element: the line's edge glyph is in the box past it. */
+export function isGlyphless(it: Item): boolean {
+  return it.type === ItemType.Box && it.width === 0 && !/[^\u2060\ufeff]/.test(it.text);
+}
+
 export interface Glue {
   type: typeof ItemType.Glue;
   width: number;

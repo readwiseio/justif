@@ -20,6 +20,7 @@ import { maxEndingStretch } from "./badness.js";
 import {
   type Box,
   isEdgelessBoxless,
+  isGlyphless,
   isUndrawnAfterObject,
   type Item,
   ItemType,
@@ -43,7 +44,7 @@ export function breakRp(items: readonly Item[], b: number): number {
   let endBox: Box | undefined;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i]!;
-    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev)) {
+    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev) && !isGlyphless(prev)) {
       endBox = prev;
       break;
     }
@@ -81,13 +82,13 @@ export function rpAt(it: Item, endBox: Box | undefined): number {
  * one, and nothing when the line opens on anything but a box.
  */
 export function startHang(items: readonly Item[], start: number, line: number): number {
-  // Past any boxless objects, and the leading space after them that is not
-  // drawn: the first glyph of the line is the box after those.
+  // Past any boxless objects, the leading space after them that is not
+  // drawn, and any box that draws nothing: the first glyph is the box after those.
   let at = start;
   let pastObject = false;
   for (let it = items[at]; it !== undefined; it = items[at]) {
     if (isEdgelessBoxless(it)) pastObject = true;
-    else if (!pastObject || !isUndrawnAfterObject(it)) break;
+    else if (!isGlyphless(it) && (!pastObject || !isUndrawnAfterObject(it))) break;
     at++;
   }
   const it = items[at];

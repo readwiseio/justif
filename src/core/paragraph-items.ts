@@ -1,5 +1,6 @@
 import {
   isEdgelessBoxless,
+  isGlyphless,
   type Item,
   ItemType,
   type ParagraphItems,
@@ -28,10 +29,12 @@ export function withSums(items: Item[], runs: readonly RunMetrics[]): ParagraphI
 
   for (let i = 0; i < n; i++) {
     const it = items[i]!;
-    // A boxless object is no glyph at a line's end: the box before it lends
-    // the line its optical margin.
+    // A boxless object, or a box that draws nothing, is no glyph at a line's
+    // end: the box before it lends the line its optical margin.
     lastBoxBefore[i + 1] =
-      it.type === ItemType.Box && !isEdgelessBoxless(it) ? i : lastBoxBefore[i]!;
+      it.type === ItemType.Box && !isEdgelessBoxless(it) && !isGlyphless(it)
+        ? i
+        : lastBoxBefore[i]!;
     let w = 0,
       y = 0,
       yFil = 0,
