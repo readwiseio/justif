@@ -72,14 +72,16 @@ export interface PatchEntry {
   p: HTMLElement;
   pending: PendingParagraph;
   /** How far this paragraph has got with the intrinsic-size repair during
-   * THIS flush: "live" while one is installed on trial, "pinned" while the
-   * paragraph is held at its own measure instead, "cleared" once neither held
-   * and both were taken back off. Absent on a paragraph
+   * THIS flush: "live" while one is installed on trial, "cleared" once it
+   * proved not to be the cause and was taken back off. Absent on a paragraph
    * repaired by an earlier flush — that one is simply author styling as far
    * as this flush is concerned. */
-  guard?: "live" | "pinned" | "cleared";
+  guard?: "live" | "cleared";
   /** Which property the live repair wrote, so it can be taken back off. */
   guardProperty?: string;
+  /** The repair took the paragraph's width to nothing: an ancestor is sized
+   * FROM the paragraph (a shrink-to-fit box), not merely floored by it. */
+  sizesItsAncestor?: boolean;
 }
 
 /**
@@ -221,10 +223,10 @@ export function createCorrectionPass(host: CorrectionHost) {
             if (entry.guard === "live") {
               // Justif's own repair took the paragraph's width to nothing —
               // what inline-size containment does to an ancestor that is sized
-              // FROM the paragraph rather than merely floored by it. Undo it,
-              // and hold the paragraph at the measure it was broken to.
+              // FROM the paragraph rather than merely floored by it. Undo it
+              // and read again.
               revertGuard(entry);
-              pinMeasure(entry);
+              entry.sizesItsAncestor = true;
             } else {
               rejectPatch(entry, "content width collapsed to zero", noteRelayout);
             }
@@ -308,31 +310,6 @@ export function createCorrectionPass(host: CorrectionHost) {
     return guarded === contain ? null : { property: "contain", value: guarded };
   };
 
-  /**
-   * The repair for an ancestor that is sized FROM the paragraph (a shrink-to-fit
-   * box: `display: inline-block`, a float, `width: fit-content`). Such a box is
-   * as wide as its content needs, up to the room it has, and set lines raise
-   * what the content needs: WebKit counts a line's hung end without its
-   * negative margin. Breaking again at the wider measure only repeats that a
-   * few pixels further out, so the paragraph is held at the measure it has.
-   */
-  const pinMeasure = (entry: PatchEntry): void => {
-    const state = host.ownedState(entry.p);
-    if (state === undefined) return;
-    const style = entry.p.ownerDocument.defaultView?.getComputedStyle(entry.p);
-    const px = (value: string | undefined): number => parseFloat(value ?? "") || 0;
-    const frame =
-      style?.boxSizing === "border-box"
-        ? px(style.paddingInlineStart) +
-          px(style.paddingInlineEnd) +
-          px(style.borderInlineStartWidth) +
-          px(style.borderInlineEndWidth)
-        : 0;
-    maskAuthorStyle(entry.p, state, "max-inline-size", `${entry.pending.contentWidth + frame}px`);
-    entry.guard = "pinned";
-    entry.guardProperty = "max-inline-size";
-  };
-
   /** Take a trial repair back off, leaving the author's own value behind. */
   const revertGuard = (entry: PatchEntry): void => {
     const state = host.ownedState(entry.p);
@@ -384,12 +361,21 @@ export function createCorrectionPass(host: CorrectionHost) {
           return;
         }
       }
-    } else if (entry.guard === "live" || entry.guard === "pinned") {
+    } else if (entry.guard === "live") {
       // The repair is in force and the measure is still wrong, so justif's own
       // content was not the cause (or an author `!important` outranks the
       // declaration). Take it off and read again — removing it moves the width
       // once more, so the break has to wait for that pass.
       revertGuard(entry);
+      return;
+    }
+    // A shrink-to-fit ancestor (`display: inline-block`, a float, `fit-content`)
+    // is as wide as its content needs, and set lines raise that: WebKit counts
+    // a line's hung end without its negative margin. Breaking again at the
+    // wider measure repeats it a few pixels further out each time, so the
+    // paragraph's lines are the engine's to break.
+    if (entry.sizesItsAncestor === true && width > entry.pending.contentWidth) {
+      rejectPatch(entry, "its own lines set its width", note);
       return;
     }
     // An external measure: no repair applied here, the trial has been cleared,

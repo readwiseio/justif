@@ -832,7 +832,7 @@ test("a caption in a shrink-to-fit box stays as wide as its column", async ({ pa
       await controller.ready;
       for (let frames = 0; frames < 6; frames++) await new Promise(requestAnimationFrame);
       const caption = figure.querySelector("figcaption")!.getBoundingClientRect().width;
-      if (caption > width + 0.5 || !p.hasAttribute("data-justif")) {
+      if (caption > width + 0.5) {
         out.push({
           width,
           caption,
@@ -845,5 +845,5 @@ test("a caption in a shrink-to-fit box stays as wide as its column", async ({ pa
     }
     return out;
   });
-  expect(result, "captions wider than their column, or left unset").toEqual([]);
+  expect(result, "captions wider than their column").toEqual([]);
 });
