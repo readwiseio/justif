@@ -484,7 +484,7 @@ test("a line that ends where a painted inline closes is set to its measure", asy
       const plain = await set(width, words);
       const [first, second] = plain.lines.map((line) => line.texts.join(" "));
       // the painted inline crosses a line that ends in a hung comma and closes on one that ends in a letter
-      if (plain.lines.length < 4 || !first!.endsWith(",") || second!.endsWith(",")) continue;
+      if (plain.lines.length < 4 || !first!.endsWith(",") || /[,-]$/.test(second!)) continue;
       const marked = `${first} ${second}`;
       const painted = await set(
         width,
