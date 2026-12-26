@@ -175,6 +175,122 @@ test("one-line elements stay native unless full-width justification is requested
   });
 });
 
+test("a paragraph set on one line by tightening or hanging takes one line on screen", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const make = (text: string, narrowerBy: number) => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      p.style.cssText = "width: 1000px; text-align: justify;";
+      host.append(p);
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const natural = range.getBoundingClientRect();
+      p.style.width = `${natural.width - narrowerBy}px`;
+      return { p, oneLine: natural.height };
+    };
+    const lineCount = ({ p, oneLine }: { p: HTMLElement; oneLine: number }) =>
+      Math.round(p.getBoundingClientRect().height / oneLine);
+
+    // Three pixels come out of six word spaces; one pixel is less than the period hangs.
+    const tightened = make("And that was what made her suspicious.", 3);
+    const hung = make("And that was what made her suspicious.", 1);
+    const wrapsNatively = { tightened: lineCount(tightened) > 1, hung: lineCount(hung) > 1 };
+    const controllers = [
+      window.__justif.justify(tightened.p, {
+        protrusion: false,
+        hangingPunctuation: "none",
+        expansion: false,
+        tracking: false,
+      }),
+      window.__justif.justify(hung.p, {
+        expansion: false,
+        tracking: false,
+        spacing: { shrink: 0 },
+      }),
+    ];
+    await Promise.all(controllers.map((c) => c.ready));
+    const out = {
+      wrapsNatively,
+      tightened: lineCount(tightened),
+      hung: lineCount(hung),
+      tightenedFits: tightened.p.scrollWidth <= tightened.p.clientWidth,
+    };
+    for (const controller of controllers) controller.destroy();
+    tightened.p.remove();
+    hung.p.remove();
+    return out;
+  });
+
+  expect(result).toEqual({
+    wrapsNatively: { tightened: true, hung: true },
+    tightened: 1,
+    hung: 1,
+    tightenedFits: true,
+  });
+});
+
+test("a paragraph that fits one line once its opening quote hangs is left to the browser", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.textContent = "“Show me some of them” she said";
+    p.style.cssText = "width: 1000px; text-align: justify; font: 40px Georgia, serif;";
+    document.getElementById("host")!.append(p);
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const natural = range.getBoundingClientRect();
+    p.style.width = `${natural.width - 1}px`;
+    const linesBefore = Math.round(p.getBoundingClientRect().height / natural.height);
+    const controller = window.__justif.justify(p, {
+      expansion: false,
+      tracking: false,
+      spacing: { shrink: 0 },
+    });
+    await controller.ready;
+    const out = {
+      linesBefore,
+      lines: Math.round(p.getBoundingClientRect().height / natural.height),
+      native: !p.hasAttribute("data-justif"),
+      hangs: parseFloat(p.style.textIndent) < -1,
+    };
+    controller.destroy();
+    p.remove();
+    return out;
+  });
+
+  expect(result).toEqual({ linesBefore: 2, lines: 1, native: true, hangs: true });
+});
+
+test("unbreakable text wider than its column is broken inside it, not set on one line", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = document.createElement("p");
+    p.textContent = "ISBN\u00a09780765377135978076537714297807653771599780765377166";
+    p.style.cssText = "width: 200px; text-align: justify; overflow-wrap: break-word;";
+    document.getElementById("host")!.append(p);
+    const controller = window.__justif.justify(p, { hyphenate: false });
+    await controller.ready;
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const rows = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
+    const out = {
+      severalLines: rows.size > 1,
+      // a set line's last glyph protrudes by under a pixel
+      insideColumn: range.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1,
+    };
+    controller.destroy();
+    p.remove();
+    return out;
+  });
+
+  expect(result).toEqual({ severalLines: true, insideColumn: true });
+});
+
 test("one-line native elements promote and demote as their measure changes", async ({ page }) => {
   const initial = await page.evaluate(async () => {
     const wrapper = document.createElement("div");
