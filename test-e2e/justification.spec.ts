@@ -659,7 +659,10 @@ test("a word wider than the line is left to the browser where the author's CSS b
     return {
       breaking: await set("overflow-wrap:break-word", 260),
       anywhere: await set("overflow-wrap:anywhere", 260),
+      breakAll: await set("word-break:break-all", 260),
       plain: await set("", 260),
+      // every word fits this measure, so the licence to break inside one changes nothing
+      roomy: await set("overflow-wrap:break-word", 620),
     };
   });
 
@@ -668,6 +671,10 @@ test("a word wider than the line is left to the browser where the author's CSS b
   expect(result.breaking.set).toBe(false);
   expect(result.breaking.wide).toBe(true);
   expect(result.anywhere.over).toBeLessThan(1);
+  expect(result.anywhere.set).toBe(false);
+  expect(result.breakAll.over).toBeLessThan(1);
+  expect(result.breakAll.set).toBe(false);
+  expect(result.roomy.set).toBe(true);
   // with no licence to break inside a word, the word overflows natively too and the paragraph stays set
   expect(result.plain.set).toBe(true);
   expect(result.plain.over).toBeGreaterThan(20);
