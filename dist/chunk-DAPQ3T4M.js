@@ -871,7 +871,7 @@ var TokenPlan = class {
     this.after = [];
     this.fromHyphenator = [];
     this.count = 0;
-    /** The token got breaks between its letters for its length alone: a word of prose, not a URL. */
+    /** The token got breaks between its letters for its length alone, and has a hyphenation point: prose, not a URL. */
     this.longProse = false;
     /** Scratch break offsets for one hyphenated part, reused like the above. */
     this.partBreaks = [];
@@ -919,7 +919,7 @@ var TokenPlan = class {
     if (breaksInsideWords && token.length >= LONG_WORD_LENGTH) {
       const notProse = NOT_PROSE.test(token.replace(DOTS, " "));
       if (notProse || token.length >= LONG_PROSE_WORD_LENGTH) {
-        this.longProse = !notProse;
+        this.longProse = !notProse && this.after.slice(0, this.count).includes(JunctionBreak.Hyphen);
         this.breakInsideFragments();
       }
     }
@@ -3718,4 +3718,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isGlyphless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-TL557AQI.js.map
+//# sourceMappingURL=chunk-DAPQ3T4M.js.map

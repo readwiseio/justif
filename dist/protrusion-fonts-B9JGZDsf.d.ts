@@ -307,7 +307,7 @@ interface Penalty {
     /** Break between two letters of a word, and the width of that word: the
      * breaker opens it only where the word is wider than the line and the one after it. */
     wordWidth?: number;
-    /** With `wordWidth`, in a word of prose: open only once no other break sets the paragraph, stretched lines included. */
+    /** With `wordWidth`, in a word that has hyphenation points: open only once no other break sets the paragraph. */
     lastResort?: boolean;
 }
 type Item = Box | Glue | Penalty;

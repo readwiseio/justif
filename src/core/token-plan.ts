@@ -39,7 +39,7 @@ export class TokenPlan {
   readonly after: JunctionBreak[] = [];
   readonly fromHyphenator: boolean[] = [];
   count = 0;
-  /** The token got breaks between its letters for its length alone: a word of prose, not a URL. */
+  /** The token got breaks between its letters for its length alone, and has a hyphenation point: prose, not a URL. */
   longProse = false;
   /** Scratch break offsets for one hyphenated part, reused like the above. */
   private readonly partBreaks: number[] = [];
@@ -110,7 +110,9 @@ export class TokenPlan {
     if (breaksInsideWords && token.length >= LONG_WORD_LENGTH) {
       const notProse = NOT_PROSE.test(token.replace(DOTS, " "));
       if (notProse || token.length >= LONG_PROSE_WORD_LENGTH) {
-        this.longProse = !notProse;
+        // only a word with a hyphenation point has something better than a cut to wait for
+        this.longProse =
+          !notProse && this.after.slice(0, this.count).includes(JunctionBreak.Hyphen);
         this.breakInsideFragments();
       }
     }

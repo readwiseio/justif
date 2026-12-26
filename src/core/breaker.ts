@@ -397,7 +397,7 @@ function attempt(
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
-      // a word of prose has hyphenation points, and a stretched line that ends at one beats a cut
+      // a stretched line that ends at one of the word's hyphenation points beats a cut
       if (it.lastResort === true && !rescue) continue;
       wordWidth = it.wordWidth ?? 0;
       p = it.penalty;

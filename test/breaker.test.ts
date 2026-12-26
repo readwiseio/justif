@@ -1419,6 +1419,22 @@ describe("breaks inside a URL", () => {
     expect(result.overfull).not.toContain(true);
   });
 
+  it("cuts a very long word that has no hyphenation point, and leaves no gaping line", () => {
+    const word = "Donaudampfschifffahrtsgesellschaftskapitaensmuetze";
+    const long = buildItems(
+      [{ text: `Er trug die ${word} gern und oft, auch im Sommer.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const width = mockMeasure.width(word, run) * 0.56;
+    const result = breakParagraph(long, width, defaultBreakOptions);
+    expect(result.overfull).not.toContain(true);
+    // the first line takes the start of the word; it is not left with three short words
+    const firstEnd = long.items[result.breakpoints[0]!]!;
+    expect(firstEnd.type === ItemType.Penalty && firstEnd.wordWidth !== undefined).toBe(true);
+  });
+
   it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
     const hash = "0123456789abcdef0123456789abcdef";
     const hashed = buildItems(
