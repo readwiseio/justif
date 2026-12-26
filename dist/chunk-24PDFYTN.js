@@ -130,7 +130,8 @@ function withSums(items, runs) {
   lastBoxBefore[0] = -1;
   for (let i = 0; i < n; i++) {
     const it = items[i];
-    lastBoxBefore[i + 1] = it.type === ItemType.Box && !isEdgelessBoxless(it) && !isGlyphless(it) ? i : lastBoxBefore[i];
+    const touchesGlyph = i > 0 && items[i - 1].type !== ItemType.Glue;
+    lastBoxBefore[i + 1] = it.type === ItemType.Box && !isEdgelessBoxless(it) && !(isGlyphless(it) && touchesGlyph) ? i : lastBoxBefore[i];
     let w = 0,
       y = 0,
       yFil = 0,
@@ -958,6 +959,8 @@ var TokenPlan = class {
 
 // src/core/item-builder.ts
 var EDGE_JOINERS = /^[\u2060\ufeff]+|[\u2060\ufeff]+$/g;
+var isJoiner = code => code === 8288 || code === 65279;
+var hasEdgeJoiner = text => text.length > 0 && (isJoiner(text.charCodeAt(0)) || isJoiner(text.charCodeAt(text.length - 1)));
 var ItemBuilder = class {
   constructor(runs, opts, measure) {
     this.runs = runs;
@@ -1125,7 +1128,7 @@ var ItemBuilder = class {
     let lp = 0;
     let rp = 0;
     let lpFirst = 0;
-    const glyphs = flowText.replace(EDGE_JOINERS, "");
+    const glyphs = opts.protrusion !== false && hasEdgeJoiner(flowText) ? flowText.replace(EDGE_JOINERS, "") : flowText;
     if (opts.protrusion !== false && glyphs.length > 0) {
       lp = leadingProtrusion(opts, measure, glyphs, run, false);
       lpFirst = (run.protrusionFirst ?? opts.protrusionFirst) === void 0 ? lp : leadingProtrusion(opts, measure, glyphs, run, true);
@@ -2963,7 +2966,8 @@ function breakRp(items, b) {
   let endBox;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i];
-    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev) && !isGlyphless(prev)) {
+    const touchesGlyph = i > 0 && items[i - 1].type !== ItemType.Glue;
+    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev) && !(isGlyphless(prev) && touchesGlyph)) {
       endBox = prev;
       break;
     }
@@ -3647,4 +3651,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isGlyphless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-MTH7U4ZG.js.map
+//# sourceMappingURL=chunk-24PDFYTN.js.map

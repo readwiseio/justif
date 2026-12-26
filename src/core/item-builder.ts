@@ -57,6 +57,9 @@ interface CJKGroup {
 }
 
 const EDGE_JOINERS = /^[\u2060\ufeff]+|[\u2060\ufeff]+$/g;
+const isJoiner = (code: number): boolean => code === 0x2060 || code === 0xfeff;
+const hasEdgeJoiner = (text: string): boolean =>
+  text.length > 0 && (isJoiner(text.charCodeAt(0)) || isJoiner(text.charCodeAt(text.length - 1)));
 
 export class ItemBuilder {
   readonly items: Item[] = [];
@@ -276,7 +279,10 @@ export class ItemBuilder {
     let rp = 0;
     let lpFirst = 0;
     // A word joiner draws nothing: the glyph that can hang is the one past it
-    const glyphs = flowText.replace(EDGE_JOINERS, "");
+    const glyphs =
+      opts.protrusion !== false && hasEdgeJoiner(flowText)
+        ? flowText.replace(EDGE_JOINERS, "")
+        : flowText;
     if (opts.protrusion !== false && glyphs.length > 0) {
       lp = leadingProtrusion(opts, measure, glyphs, run, false);
       lpFirst =

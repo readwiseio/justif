@@ -29,10 +29,11 @@ export function withSums(items: Item[], runs: readonly RunMetrics[]): ParagraphI
 
   for (let i = 0; i < n; i++) {
     const it = items[i]!;
-    // A boxless object, or a box that draws nothing, is no glyph at a line's
-    // end: the box before it lends the line its optical margin.
+    // A boxless object is no glyph at a line's end, and a box that draws nothing passes the
+    // end back to the glyph it touches: past a space it ends the line itself.
+    const touchesGlyph = i > 0 && items[i - 1]!.type !== ItemType.Glue;
     lastBoxBefore[i + 1] =
-      it.type === ItemType.Box && !isEdgelessBoxless(it) && !isGlyphless(it)
+      it.type === ItemType.Box && !isEdgelessBoxless(it) && !(isGlyphless(it) && touchesGlyph)
         ? i
         : lastBoxBefore[i]!;
     let w = 0,

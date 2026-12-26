@@ -44,7 +44,12 @@ export function breakRp(items: readonly Item[], b: number): number {
   let endBox: Box | undefined;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i]!;
-    if (prev.type === ItemType.Box && !isEdgelessBoxless(prev) && !isGlyphless(prev)) {
+    const touchesGlyph = i > 0 && items[i - 1]!.type !== ItemType.Glue;
+    if (
+      prev.type === ItemType.Box &&
+      !isEdgelessBoxless(prev) &&
+      !(isGlyphless(prev) && touchesGlyph)
+    ) {
       endBox = prev;
       break;
     }
@@ -55,7 +60,7 @@ export function breakRp(items: readonly Item[], b: number): number {
 /**
  * The box a break at `b` inherits from — its right protrusion, and the hang
  * flex of any trailing whitespace sequence it absorbed. Undefined only ahead
- * of the paragraph's first box. O(1) through `lastBoxBefore`, which is why
+ * of the paragraph's first box with a glyph. O(1) through `lastBoxBefore`, which is why
  * the breaker's inner loop resolves the box once and reads all three values
  * off it rather than walking back three times.
  */
