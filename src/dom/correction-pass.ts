@@ -79,8 +79,8 @@ export interface PatchEntry {
   guard?: "live" | "cleared";
   /** Which property the live repair wrote, so it can be taken back off. */
   guardProperty?: string;
-  /** The repair took the paragraph's width to nothing: an ancestor is sized
-   * FROM the paragraph (a shrink-to-fit box), not merely floored by it. */
+  /** The repair made the paragraph narrower: an ancestor is sized FROM the
+   * paragraph (a shrink-to-fit box), not merely floored by it. */
   sizesItsAncestor?: boolean;
 }
 
@@ -366,20 +366,16 @@ export function createCorrectionPass(host: CorrectionHost) {
       // content was not the cause (or an author `!important` outranks the
       // declaration). Take it off and read again — removing it moves the width
       // once more, so the break has to wait for that pass.
-      // Containment that left the paragraph NARROWER than it was broken at
-      // shows the same thing a collapse does: an ancestor is sized from it,
-      // down to whatever else that ancestor holds (an image, a credit line).
+      // Narrower under containment: an ancestor is sized from the paragraph,
+      // down to whatever else it holds (an image, a credit line).
       if (entry.guardProperty === "contain" && width < entry.pending.contentWidth) {
         entry.sizesItsAncestor = true;
       }
       revertGuard(entry);
       return;
     }
-    // A shrink-to-fit ancestor (`display: inline-block`, a float, `fit-content`)
-    // is as wide as its content needs, and set lines raise that: WebKit counts
-    // a line's hung end without its negative margin. Breaking again at the
-    // wider measure repeats it a few pixels further out each time, so the
-    // paragraph's lines are the engine's to break.
+    // Set lines widen a shrink-to-fit ancestor (WebKit counts a hung end
+    // without its negative margin), so these lines are the engine's to break.
     if (entry.sizesItsAncestor === true && width > entry.pending.contentWidth) {
       rejectPatch(entry, "its own lines set its width", note);
       return;
