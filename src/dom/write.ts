@@ -452,7 +452,7 @@ export interface LineEntry {
    * physical painted end even though it carries no protrusion margin. */
   paintEndEl?: HTMLElement;
   /** On the line's last entry: the segment holding the line's last text,
-   * when it carries a copy of the end margin (see `mirrorEndMargin`). */
+   * when it carries a copy of the end margin (see `endMarginMirror`). */
   endMarginMirrorEl?: HTMLElement;
 }
 
@@ -472,13 +472,17 @@ export function endMarginMirror(entries: readonly LineEntry[]): HTMLElement | un
   const last = entries[entries.length - 1];
   // a decorated inline's own inset is the carrier's padding: it is not ours to write over
   if (last === undefined || last.paintEndEl !== undefined) return undefined;
+  // An object in the flow (an image, a note icon) takes room and ends the line itself. One out of
+  // the flow, such as a handle's own positioned child, takes none.
+  const drawsNothing = (seg: RenderSegment): boolean =>
+    seg.atomic !== undefined ? !seg.atomic.box.inFlow : !HAS_GLYPH.test(seg.text);
   let at = entries.length - 1;
-  while (at >= 0 && entries[at]!.seg !== null && !HAS_GLYPH.test(entries[at]!.seg!.text)) at--;
-  const text = entries[at];
-  if (at < 0 || at === entries.length - 1 || text === undefined || text.seg === null)
-    return undefined;
-  if (text.seg.atomic !== undefined || last.marginEndEl === text.el) return undefined;
-  return text.el;
+  while (at >= 0 && entries[at]!.seg !== null && drawsNothing(entries[at]!.seg!)) at--;
+  const text = at < 0 ? undefined : entries[at];
+  if (text === undefined || at === entries.length - 1 || text.seg === null) return undefined;
+  // a margin inside a padded inline would pinch its box, which is what the hoist is for
+  if (text.seg.atomic !== undefined || text.paintEndEl !== undefined) return undefined;
+  return last.marginEndEl === text.el ? undefined : text.el;
 }
 
 /** Writes a line's end margin on its carrier and, where the line needs it,
