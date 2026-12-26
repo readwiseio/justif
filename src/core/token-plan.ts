@@ -19,11 +19,13 @@ const LONG_WORD_LENGTH = 16;
 /** A word of letters gets them only from here: below it the hyphenator's points are enough. */
 const LONG_PROSE_WORD_LENGTH = 40;
 /** What a word of prose does not hold between its letters. */
-const NOT_PROSE = /[/\\.?&=_:#~%+@\d][\p{L}\p{N}]/u;
+const NOT_PROSE = /[/\\.?&=_:~%+@\d][\p{L}\p{N}]/u;
+/** An ellipsis typed as dots joins two words of prose with no space. */
+const DOTS = /\.{2,}/g;
 /** One character with the marks that combine with it. */
 const CHARACTER = /\P{M}\p{M}*|\p{M}+/gu;
 /** What a URL or a path is cut after in preference to between two letters. */
-const AFTER_PUNCTUATION = /^[/.?&=_:#~%+,;@]/;
+const AFTER_PUNCTUATION = /^[/.?&=_:~%+,;]/;
 
 /**
  * The fragments of the token being emitted, as scratch arrays reused for the
@@ -106,7 +108,7 @@ export class TokenPlan {
     if (
       breaksInsideWords &&
       (token.length >= LONG_PROSE_WORD_LENGTH ||
-        (token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token)))
+        (token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token.replace(DOTS, " "))))
     ) {
       this.breakInsideFragments();
     }

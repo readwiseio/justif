@@ -1360,3 +1360,40 @@ describe("dash breaks", () => {
     expect(split).toBeGreaterThan(0);
   });
 });
+
+describe("breaks inside a URL", () => {
+  const url = "www.gutenberg.org/ebooks/1342";
+  const text = `The whole of the novel is free to read online at ${url} and in every public library of the country.`;
+  const run = { ...mockRun(), breaksInsideWords: true };
+  const para = buildItems([{ text, run: 0 }], [run], defaultBuildOptions, mockMeasure);
+  const urlWidth = mockMeasure.width(url, run);
+  /** The break points taken between two letters of the URL. */
+  const cuts = (width: number): number =>
+    breakParagraph(para, width, defaultBreakOptions).breakpoints.filter((at) => {
+      const item = para.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    }).length;
+
+  it("never cuts between two letters a URL that fits a line of its own", () => {
+    for (let width = Math.ceil(urlWidth); width <= urlWidth * 2; width++) {
+      expect(cuts(width), `at ${width}px`).toBe(0);
+    }
+  });
+
+  it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
+    const hash = "0123456789abcdef0123456789abcdef";
+    const hashed = buildItems(
+      [{ text: `It is at ${hash} in the old log.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const result = breakParagraph(hashed, mockMeasure.width(hash, run) * 0.6, defaultBreakOptions);
+    const taken = result.breakpoints.filter((at) => {
+      const item = hashed.items[at]!;
+      return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+    });
+    expect(taken.length).toBeGreaterThan(0);
+    expect(result.overfull).not.toContain(true);
+  });
+});

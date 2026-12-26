@@ -541,14 +541,17 @@ export class ItemBuilder {
         );
       } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
         // flagged and without width, as a dash break is: the line ends on the box's own last letter
-        this.pushPenalty(
-          after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
-          0,
-          true,
-          false,
-          box.rp,
-          runIndex,
-        );
+        this.items.push({
+          type: ItemType.Penalty,
+          penalty:
+            after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
+          width: 0,
+          flagged: true,
+          hyphen: false,
+          rp: box.rp,
+          run: runIndex,
+          ...(after === JunctionBreak.Anywhere ? { wordWidth: measure.width(token, run) } : null),
+        } satisfies Penalty);
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);
       }

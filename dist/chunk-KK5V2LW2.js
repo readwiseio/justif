@@ -614,7 +614,7 @@ var JunctionBreak = {
   ZeroWidthSpace: 4,
   /** Inside a word too long to count on fitting, after its punctuation (see INSIDE_WORD_PENALTY). */
   InsideWord: 5,
-  /** Inside such a word between any two characters, at NEAR_PROHIBITIVE_PENALTY. */
+  /** Inside such a word between any two characters, at NEAR_PROHIBITIVE_PENALTY, for a word wider than its line. */
   Anywhere: 6
 };
 function isBreakingDash(code) {
@@ -851,9 +851,10 @@ function hyphenationBreaks(part, hyphenate, out) {
 // src/core/token-plan.ts
 var LONG_WORD_LENGTH = 16;
 var LONG_PROSE_WORD_LENGTH = 40;
-var NOT_PROSE = /[/\\.?&=_:#~%+@\d][\p{L}\p{N}]/u;
+var NOT_PROSE = /[/\\.?&=_:~%+@\d][\p{L}\p{N}]/u;
+var DOTS = /\.{2,}/g;
 var CHARACTER = /\P{M}\p{M}*|\p{M}+/gu;
-var AFTER_PUNCTUATION = /^[/.?&=_:#~%+,;@]/;
+var AFTER_PUNCTUATION = /^[/.?&=_:~%+,;]/;
 var TokenPlan = class {
   constructor() {
     this.text = [];
@@ -902,7 +903,7 @@ var TokenPlan = class {
       }
       segStart = segEnd;
     }
-    if (breaksInsideWords && (token.length >= LONG_PROSE_WORD_LENGTH || token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token))) {
+    if (breaksInsideWords && (token.length >= LONG_PROSE_WORD_LENGTH || token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token.replace(DOTS, " ")))) {
       this.breakInsideFragments();
     }
   }
@@ -1350,7 +1351,18 @@ var ItemBuilder = class {
       } else if (after === JunctionBreak.Dash || after === JunctionBreak.NearProhibitiveDash) {
         this.pushPenalty(after === JunctionBreak.NearProhibitiveDash ? NEAR_PROHIBITIVE_PENALTY : opts.exHyphenPenalty, 0, true, false, box.rp, runIndex);
       } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
-        this.pushPenalty(after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY, 0, true, false, box.rp, runIndex);
+        this.items.push({
+          type: ItemType.Penalty,
+          penalty: after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
+          width: 0,
+          flagged: true,
+          hyphen: false,
+          rp: box.rp,
+          run: runIndex,
+          ...(after === JunctionBreak.Anywhere ? {
+            wordWidth: measure.width(token, run)
+          } : null)
+        });
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);
       }
@@ -3253,6 +3265,7 @@ function attempt(para, widths, opts, mode) {
     firstBoxAfter = para.firstBoxAfter;
   const lastBoxBefore = para.lastBoxBefore;
   const n = items.length;
+  const narrowestLine = typeof widths === "number" ? widths : Math.min(...widths);
   const firstStart = firstBoxAfter[0];
   let active = {
     item: -1,
@@ -3293,6 +3306,7 @@ function attempt(para, widths, opts, mode) {
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
+      if (it.wordWidth !== void 0 && it.wordWidth <= narrowestLine) continue;
       p = it.penalty;
       flagged = it.flagged;
       penWidth = it.width;
@@ -3646,4 +3660,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-74YRAIVM.js.map
+//# sourceMappingURL=chunk-KK5V2LW2.js.map
