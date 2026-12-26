@@ -42,6 +42,8 @@ interface RunMetrics {
      * there regardless of the hyphens property).
      */
     noHyphens?: boolean;
+    /** The author's CSS breaks inside a word too wide for its line (`overflow-wrap: break-word` and its kin). */
+    breaksInsideWords?: boolean;
     /**
      * Clamp protrusion so a glyph's ink stops at the margin instead of hanging
      * past it. Set for monospace runs: protrusion codes are advance-relative

@@ -452,7 +452,7 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
   }
 });
 
-test("a word wider than the line is left to the browser where the author's CSS breaks inside words", async ({
+test("a URL wider than the line is broken inside it where the author's CSS breaks inside words", async ({
   page,
 }) => {
   await openFixture(page);
@@ -472,9 +472,20 @@ test("a word wider than the line is left to the browser where the author's CSS b
       const range = document.createRange();
       range.selectNodeContents(p);
       const inkEnd = Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+      // rows that end short of the column: only a paragraph's last line may
+      const rows = new Map<number, number>();
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0) {
+          const top = Math.round(rect.top);
+          rows.set(top, Math.max(rows.get(top) ?? 0, rect.right));
+        }
+      }
+      const edge = p.getBoundingClientRect().right;
       const read = () => ({
-        over: inkEnd - p.getBoundingClientRect().right,
+        over: inkEnd - edge,
         set: p.hasAttribute("data-justif"),
+        shortRows: Array.from(rows.values()).filter((right) => edge - right > 8).length,
+        rows: rows.size,
       });
       const narrow = read();
       // widened until the word fits, the paragraph is justif's again
@@ -495,12 +506,15 @@ test("a word wider than the line is left to the browser where the author's CSS b
     };
   });
 
-  // the engine broke the word, so nothing runs past the column
-  expect(result.breaking.over).toBeLessThan(1);
-  expect(result.breaking.set).toBe(false);
+  // justif broke the URL itself: nothing runs past the column but a hung mark, and every line but the last is full
+  for (const narrow of [result.breaking, result.anywhere]) {
+    expect(narrow.set).toBe(true);
+    expect(narrow.over).toBeLessThan(8);
+    expect(narrow.rows).toBeGreaterThan(5);
+    expect(narrow.shortRows).toBeLessThanOrEqual(1);
+  }
   expect(result.breaking.wide).toBe(true);
-  expect(result.anywhere.over).toBeLessThan(1);
-  expect(result.anywhere.set).toBe(false);
+  // break-all breaks every word between any two letters, which is the browser's to lay out
   expect(result.breakAll.over).toBeLessThan(1);
   expect(result.breakAll.set).toBe(false);
   expect(result.roomy.set).toBe(true);

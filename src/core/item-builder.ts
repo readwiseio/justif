@@ -9,6 +9,7 @@ import { INF_PENALTY } from "./badness.js";
 import {
   ATOMIC_BREAK_PENALTY,
   FIXED_SPACE_BREAK_PENALTY,
+  INSIDE_WORD_PENALTY,
   isAnyDash,
   JunctionBreak,
   NEAR_PROHIBITIVE_PENALTY,
@@ -460,7 +461,13 @@ export class ItemBuilder {
     const run = this.runs[runIndex]!;
     const nowrap = this.pieceKey !== undefined;
 
-    plan.plan(token, nowrap, run.noHyphens === true, opts.hyphenate);
+    plan.plan(
+      token,
+      nowrap,
+      run.noHyphens === true,
+      opts.hyphenate,
+      run.breaksInsideWords === true,
+    );
     const { text: pieceText, after: pieceAfter, fromHyphenator: pieceFromHyphenator } = plan;
     const pieceCount = plan.count;
     // A token with no measurable pieces (e.g. a lone soft hyphen) emits
@@ -526,6 +533,16 @@ export class ItemBuilder {
           after === JunctionBreak.NearProhibitiveDash
             ? NEAR_PROHIBITIVE_PENALTY
             : opts.exHyphenPenalty,
+          0,
+          true,
+          false,
+          box.rp,
+          runIndex,
+        );
+      } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
+        // flagged and without width, as a dash break is: the line ends on the box's own last letter
+        this.pushPenalty(
+          after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
           0,
           true,
           false,
