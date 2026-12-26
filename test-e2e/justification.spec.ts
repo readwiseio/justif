@@ -742,11 +742,15 @@ test("a short line is closed with a forced break when the next line's first run 
     await narrowController.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const forcedWhenNarrow = narrow.querySelector(".justif-soft-break") !== null;
+    const narrowIsSet =
+      narrow.hasAttribute("data-justif") &&
+      narrow.querySelector(".justif-seg")?.textContent?.trim() === "Mishter";
     narrowController.destroy();
     narrow.remove();
-    return { out, forcedWhenNarrow };
+    return { out, forcedWhenNarrow, narrowIsSet };
   });
 
+  expect(result.narrowIsSet, "the narrow paragraph is set, its first word alone").toBe(true);
   expect(
     result.forcedWhenNarrow,
     "a forced break where the second word does not fit beside the first",
