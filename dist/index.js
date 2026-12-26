@@ -4017,6 +4017,7 @@ function createCorrectionPass(host) {
             wrote = true;
             if (entry.guard === "live") {
               revertGuard(entry);
+              pinMeasure(entry);
             } else {
               rejectPatch(entry, "content width collapsed to zero", noteRelayout);
             }
@@ -4066,6 +4067,16 @@ function createCorrectionPass(host) {
       value: guarded
     };
   };
+  const pinMeasure = entry => {
+    const state = host.ownedState(entry.p);
+    if (state === void 0) return;
+    const style = entry.p.ownerDocument.defaultView?.getComputedStyle(entry.p);
+    const px2 = value => parseFloat(value ?? "") || 0;
+    const frame = style?.boxSizing === "border-box" ? px2(style.paddingInlineStart) + px2(style.paddingInlineEnd) + px2(style.borderInlineStartWidth) + px2(style.borderInlineEndWidth) : 0;
+    maskAuthorStyle(entry.p, state, "max-inline-size", `${entry.pending.contentWidth + frame}px`);
+    entry.guard = "pinned";
+    entry.guardProperty = "max-inline-size";
+  };
   const revertGuard = entry => {
     const state = host.ownedState(entry.p);
     if (state !== void 0 && entry.guardProperty !== void 0) {
@@ -4084,7 +4095,7 @@ function createCorrectionPass(host) {
           return;
         }
       }
-    } else if (entry.guard === "live") {
+    } else if (entry.guard === "live" || entry.guard === "pinned") {
       revertGuard(entry);
       return;
     }
