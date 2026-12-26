@@ -503,11 +503,30 @@ test("a short line is closed with a forced break when the next line's first run 
       controller.destroy();
       p.remove();
     }
-    return out;
+    // too narrow for the second word to stand beside the first: nothing could be pulled up
+    const narrow = document.createElement("p");
+    narrow.style.cssText = `width:${Math.floor(twoWords) - 12}px;font:27px/1.4 Georgia,serif;margin:0`;
+    narrow.innerHTML = 'Mishter Lusk<a href="#n">[40]</a>';
+    document.getElementById("host")!.replaceChildren(narrow);
+    const narrowController = window.__justif.justify(narrow, {
+      hyphenate: () => [],
+    } as object);
+    await narrowController.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const forcedWhenNarrow = narrow.querySelector(".justif-soft-break") !== null;
+    narrowController.destroy();
+    narrow.remove();
+    return { out, forcedWhenNarrow };
   });
 
-  expect(result.length, "widths where the first line is the first word alone").toBeGreaterThan(1);
-  for (const measure of result) {
+  expect(
+    result.forcedWhenNarrow,
+    "a forced break where the second word does not fit beside the first",
+  ).toBe(false);
+  expect(result.out.length, "widths where the first line is the first word alone").toBeGreaterThan(
+    1,
+  );
+  for (const measure of result.out) {
     const at = `at ${measure.width}px`;
     expect(measure.forced, `the break after the first line is forced ${at}`).toBe(true);
     expect(measure.rows, `rows ${at}`).toBe(2);
