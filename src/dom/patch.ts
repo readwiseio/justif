@@ -34,6 +34,10 @@ import { type PendingParagraph, writeParagraph } from "./write.js";
 /** A float that leaves less than this beside it has no usable line box. */
 const MIN_FLOAT_LINE_WIDTH_PX = 1;
 
+/** A line closer than this to its measure is not left to the browser, whose own
+ * rounding can wrap a line that fits here by a fraction of a pixel. */
+const NATIVE_FIT_SLACK_PX = 1;
+
 /** What one call to the patch writer did. */
 export interface PatchOutcome {
   changed: boolean;
@@ -294,7 +298,8 @@ export function createPatchPass(host: PatchHost) {
     // The browser neither tightens a line nor hangs its end, so it would wrap this one.
     // An overfull line fits neither way, and only the browser can break inside its word.
     const nativeHang = nativeHangIndent(state, onlyLine.leftHang) === null ? 0 : onlyLine.leftHang;
-    if (!onlyLine.overfull && onlyLine.unhungWidth - nativeHang > onlyLine.width) return false;
+    const fits = onlyLine.unhungWidth - nativeHang <= onlyLine.width - NATIVE_FIT_SLACK_PX;
+    if (!onlyLine.overfull && !fits) return false;
     const adjusted =
       Math.abs(onlyLine.glueRatio) > 1e-9 ||
       Math.abs(onlyLine.trackRatio) > 1e-9 ||
