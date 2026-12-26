@@ -5249,7 +5249,19 @@ function setWidth(para, line) {
 function runsTogether(para, line, next) {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  const nextWidth = Math.min(setWidth(para, next), leadingRunWidth(para, next));
+  return setWidth(para, line) + space + nextWidth <= line.width + RUN_TOGETHER_SLACK_PX;
+}
+function leadingRunWidth(para, line) {
+  const items = para.items,
+    cumW = para.cumW;
+  let run;
+  for (let at = line.start; at < line.end; at++) {
+    const item = items[at];
+    if (item.type !== ItemType.Box) continue;
+    if (run === void 0) run = item.run;else if (item.run !== run) return cumW[at] - cumW[line.start] - line.leftHang;
+  }
+  return Infinity;
 }
 function jointAfterLine(para, line) {
   const brk = para.items[line.end];
