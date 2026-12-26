@@ -580,7 +580,9 @@ export class ItemBuilder {
           hyphen: false,
           rp: box.rp,
           run: runIndex,
-          ...(after === JunctionBreak.Anywhere ? { wordWidth: measure.width(token, run) } : null),
+          ...(after === JunctionBreak.Anywhere
+            ? { wordWidth: measure.width(token, run), lastResort: plan.longProse }
+            : null),
         } satisfies Penalty);
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);

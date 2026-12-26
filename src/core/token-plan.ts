@@ -5,6 +5,7 @@
  * text work; the item builder measures and emits what the plan says.
  */
 import { dashJunctionClass, JunctionBreak, splitAtDashes } from "./break-rules.js";
+import { graphemes } from "./cjk.js";
 import {
   hyphenationBreaks,
   isApostrophe,
@@ -22,8 +23,6 @@ const LONG_PROSE_WORD_LENGTH = 40;
 const NOT_PROSE = /[/\\.?&=_:~%+@\d][\p{L}\p{N}]/u;
 /** An ellipsis typed as dots joins two words of prose with no space. */
 const DOTS = /\.{2,}/g;
-/** One character with the marks that combine with it. */
-const CHARACTER = /\P{M}\p{M}*|\p{M}+/gu;
 /** What a URL or a path is cut after in preference to between two letters. */
 const AFTER_PUNCTUATION = /^[/.?&=_:~%+,;]/;
 
@@ -40,6 +39,8 @@ export class TokenPlan {
   readonly after: JunctionBreak[] = [];
   readonly fromHyphenator: boolean[] = [];
   count = 0;
+  /** The token got breaks between its letters for its length alone: a word of prose, not a URL. */
+  longProse = false;
   /** Scratch break offsets for one hyphenated part, reused like the above. */
   private readonly partBreaks: number[] = [];
 
@@ -58,6 +59,7 @@ export class TokenPlan {
     breaksInsideWords = false,
   ): void {
     this.count = 0;
+    this.longProse = false;
     if (nowrap) {
       // Inside a nowrap element nothing may break, so the token stays one box
       // (soft hyphens stripped like the noHyphens path) with no penalty after.
@@ -105,12 +107,12 @@ export class TokenPlan {
       }
       segStart = segEnd;
     }
-    if (
-      breaksInsideWords &&
-      (token.length >= LONG_PROSE_WORD_LENGTH ||
-        (token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token.replace(DOTS, " "))))
-    ) {
-      this.breakInsideFragments();
+    if (breaksInsideWords && token.length >= LONG_WORD_LENGTH) {
+      const notProse = NOT_PROSE.test(token.replace(DOTS, " "));
+      if (notProse || token.length >= LONG_PROSE_WORD_LENGTH) {
+        this.longProse = !notProse;
+        this.breakInsideFragments();
+      }
     }
   }
 
@@ -127,7 +129,7 @@ export class TokenPlan {
     const hyphenated = fromHyphenator.slice(0, this.count);
     this.count = 0;
     for (let q = 0; q < fragments.length; q++) {
-      const characters = fragments[q]!.match(CHARACTER) ?? [fragments[q]!];
+      const characters = graphemes(fragments[q]!);
       for (let c = 0; c < characters.length; c++) {
         const last = c === characters.length - 1;
         text[this.count] = characters[c]!;

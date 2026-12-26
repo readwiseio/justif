@@ -864,7 +864,6 @@ var LONG_WORD_LENGTH = 16;
 var LONG_PROSE_WORD_LENGTH = 40;
 var NOT_PROSE = /[/\\.?&=_:~%+@\d][\p{L}\p{N}]/u;
 var DOTS = /\.{2,}/g;
-var CHARACTER = /\P{M}\p{M}*|\p{M}+/gu;
 var AFTER_PUNCTUATION = /^[/.?&=_:~%+,;]/;
 var TokenPlan = class {
   constructor() {
@@ -872,6 +871,8 @@ var TokenPlan = class {
     this.after = [];
     this.fromHyphenator = [];
     this.count = 0;
+    /** The token got breaks between its letters for its length alone: a word of prose, not a URL. */
+    this.longProse = false;
     /** Scratch break offsets for one hyphenated part, reused like the above. */
     this.partBreaks = [];
   }
@@ -887,6 +888,7 @@ var TokenPlan = class {
       breaksInsideWords = false;
     }
     this.count = 0;
+    this.longProse = false;
     if (nowrap) {
       this.chunkPieces(token, true, hyphenate);
       if (this.count > 0) this.after[this.count - 1] = JunctionBreak.None;
@@ -914,8 +916,12 @@ var TokenPlan = class {
       }
       segStart = segEnd;
     }
-    if (breaksInsideWords && (token.length >= LONG_PROSE_WORD_LENGTH || token.length >= LONG_WORD_LENGTH && NOT_PROSE.test(token.replace(DOTS, " ")))) {
-      this.breakInsideFragments();
+    if (breaksInsideWords && token.length >= LONG_WORD_LENGTH) {
+      const notProse = NOT_PROSE.test(token.replace(DOTS, " "));
+      if (notProse || token.length >= LONG_PROSE_WORD_LENGTH) {
+        this.longProse = !notProse;
+        this.breakInsideFragments();
+      }
     }
   }
   /**
@@ -933,7 +939,7 @@ var TokenPlan = class {
     const hyphenated = fromHyphenator.slice(0, this.count);
     this.count = 0;
     for (let q = 0; q < fragments.length; q++) {
-      const characters = fragments[q].match(CHARACTER) ?? [fragments[q]];
+      const characters = graphemes(fragments[q]);
       for (let c = 0; c < characters.length; c++) {
         const last = c === characters.length - 1;
         text[this.count] = characters[c];
@@ -1388,7 +1394,8 @@ var ItemBuilder = class {
           rp: box.rp,
           run: runIndex,
           ...(after === JunctionBreak.Anywhere ? {
-            wordWidth: measure.width(token, run)
+            wordWidth: measure.width(token, run),
+            lastResort: plan.longProse
           } : null)
         });
       } else if (after === JunctionBreak.ZeroWidthSpace) {
@@ -3354,6 +3361,7 @@ function attempt(para, widths, opts, mode) {
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
+      if (it.lastResort === true && !rescue) continue;
       wordWidth = it.wordWidth ?? 0;
       p = it.penalty;
       flagged = it.flagged;
@@ -3710,4 +3718,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isGlyphless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-GTIJYEHJ.js.map
+//# sourceMappingURL=chunk-TL557AQI.js.map

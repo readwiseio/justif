@@ -118,6 +118,11 @@ describe("TokenPlan", () => {
     expect(plan[3]).toBe("a|anywhere");
   });
 
+  it("keeps an emoji and its modifier in one fragment", () => {
+    const plan = planOf(`a.io/${"x".repeat(10)}/\u{1F44D}\u{1F3FD}z`, { breaksInsideWords: true });
+    expect(plan.slice(-2)).toEqual(["\u{1F44D}\u{1F3FD}|anywhere", "z|"]);
+  });
+
   it("keeps a letter and its combining marks in one fragment", () => {
     const plan = planOf(`${"e\u0301".repeat(2)}.io/${"a".repeat(12)}`, { breaksInsideWords: true });
     expect(plan.slice(0, 2)).toEqual(["e\u0301|anywhere", "e\u0301|anywhere"]);
