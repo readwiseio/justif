@@ -532,6 +532,20 @@ describe("buildRenderSegments", () => {
     ]);
   });
 
+  it("forbids a break where a run that opens with an accent follows a letter", () => {
+    const i = element("i");
+    const texts = (runs: Parameters<typeof scanOf>[0]) =>
+      segment(scanOf(runs), 1000).segments.map((s) => s.text);
+    for (const mark of ["\u00B4", "\u1FFD", "\u02C8", "\u02CC"]) {
+      expect(
+        texts([{ text: "that " }, { text: "w", ancestors: [i] }, { text: `${mark}s` }]),
+      ).toEqual(["that ", "w", `\u2060${mark}s`]);
+    }
+    // a prime is no such mark, and after a space the accent starts a word of its own
+    expect(texts([{ text: "w", ancestors: [i] }, { text: "\u2032s" }])).toEqual(["w", "\u2032s"]);
+    expect(texts([{ text: "w ", ancestors: [i] }, { text: "\u00B4s" }])).toEqual(["w ", "\u00B4s"]);
+  });
+
   it("places an object alone, welded only where the line does not end", () => {
     const { segments } = segment(
       scanOf([{ text: "before " }, { text: "", objectPx: 30 }, { text: " after it" }]),
