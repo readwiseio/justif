@@ -451,3 +451,44 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
     }
   }
 });
+
+test("a caption in a shrink-to-fit box stays as wide as its column", async ({ page }) => {
+  // `figcaption{display:inline-block}` is as wide as its content needs, up to
+  // the column. Set lines do not wrap, so they raise what the content needs.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const out: { width: number; caption: number; rows: number; nativeRows: number }[] = [];
+    const text =
+      "An early photograph of the American Smelting and Refining Company’s Tacoma smelter " +
+      "before a series of ever-higher smokestacks was constructed. The caption, from a 1906 " +
+      "promotional book, reads “Tacoma Smelter by moonlight—the fires are never extinguished.”";
+    for (let width = 300; width <= 420; width += 5) {
+      const figure = document.createElement("figure");
+      figure.style.cssText = `width:${width}px;margin:0;text-align:center`;
+      figure.innerHTML = `<figcaption style="display:inline-block"><p style="font:15px/22px Georgia,serif;margin:0;text-align:justify">${text}</p></figcaption>`;
+      document.getElementById("host")!.replaceChildren(figure);
+      const p = figure.querySelector("p")!;
+      const nativeRows = Math.round(p.getBoundingClientRect().height / 22);
+      const controller = window.__justif.justify(p, {
+        hyphenate: window.__justif.hyphenateEnUS,
+        protrusion: {},
+        deferOffscreenCorrections: false,
+      } as object);
+      await controller.ready;
+      for (let frames = 0; frames < 6; frames++) await new Promise(requestAnimationFrame);
+      const caption = figure.querySelector("figcaption")!.getBoundingClientRect().width;
+      if (caption > width + 0.5 || !p.hasAttribute("data-justif")) {
+        out.push({
+          width,
+          caption,
+          rows: Math.round(p.getBoundingClientRect().height / 22),
+          nativeRows,
+        });
+      }
+      controller.destroy();
+      figure.remove();
+    }
+    return out;
+  });
+  expect(result, "captions wider than their column, or left unset").toEqual([]);
+});
