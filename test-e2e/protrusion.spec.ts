@@ -839,6 +839,8 @@ test("a line's edge glyphs hang the same with a host's zero-width handles around
       return end;
     };
     const shifts: { line: string; start: number; end: number; sameLines: boolean }[] = [];
+    // per marked line: the end margin on the segment of its last text, and the padding that takes it back
+    const endMargins: { line: string; text: number; padding: number }[] = [];
     let before = 0;
     for (const [index, row] of plainRows.slice(0, -1).entries()) {
       const from = index === 0 ? 0 : TEXT.indexOf(row.text[0]!, characterEnd(before));
@@ -858,10 +860,27 @@ test("a line's edge glyphs hang the same with a host's zero-width handles around
         sameLines:
           plainRows.map((r) => r.text).join("|") === markedRows.map((r) => r.text).join("|"),
       });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // the mark's clone in the set paragraph: its last segment with a glyph ends the line's text
+      const lastText = [...marked.querySelectorAll<HTMLElement>(".justif-seg")]
+        .filter((segment) =>
+          (segment.textContent ?? "").replace(/[\s\u2060]/g, "").endsWith(row.text.slice(-4)),
+        )
+        .at(-1);
+      const markClone = lastText?.parentElement;
+      endMargins.push({
+        line: row.text.slice(-6),
+        text: parseFloat(lastText?.style.marginInlineEnd ?? "") || 0,
+        padding: (markClone
+          ? [markClone, ...markClone.querySelectorAll<HTMLElement>("*")]
+          : []
+        ).reduce((sum, element) => sum + (parseFloat(element.style.paddingInlineEnd) || 0), 0),
+      });
       controller.destroy();
       marked.remove();
     }
     const out = {
+      endMargins,
       lines: plainRows.length,
       opensWithAQuote: plainRows[0]!.text.startsWith("“"),
       quoteHangs: plainRows[0]!.left < -0.5,
@@ -881,4 +900,14 @@ test("a line's edge glyphs hang the same with a host's zero-width handles around
   expect(result.opensWithAQuote && result.quoteHangs).toBe(true);
   expect(result.endsOnPunctuation).toBeGreaterThan(0);
   expect(result.moved).toEqual([]);
+  // Chromium 133 counts a hang's negative margin in its fit test only on the box that holds the text, so a line that
+  // ends in a hung mark carries it there, and the handle's side takes that copy back with padding
+  const hung = result.endMargins.filter((line) => line.text < -1);
+  expect(hung.length, "marked lines whose last text carries its hang").toBeGreaterThan(0);
+  for (const line of result.endMargins) {
+    expect(line.padding, `padding that takes back the margin of "${line.line}"`).toBeCloseTo(
+      Math.max(0, -line.text),
+      2,
+    );
+  }
 });

@@ -46,6 +46,7 @@ import {
   type LineEntry,
   type PendingParagraph,
   px,
+  writeEndMargin,
 } from "./write.js";
 
 export interface SpacingCorrection {
@@ -58,6 +59,8 @@ export interface Correction {
   el: HTMLElement;
   /** Element currently carrying the provisional end margin. */
   marginEl: HTMLElement;
+  /** Segment of the line's last text that repeats the end margin, if any. */
+  mirrorEl?: HTMLElement;
   marginPx: number;
   /** Measured spacing adjustments that make the painted glyph edge agree
    * with the model rather than hiding DOM/canvas drift in an end margin. */
@@ -288,6 +291,7 @@ function measureLineExtent(
   let lineStartMarginPx = 0;
   let unmeasurable = false;
   let split = false;
+  const mirrorEl = entries[entries.length - 1]?.endMarginMirrorEl;
   for (let index = 0; index < entries.length; index++) {
     const { el, seg, marginEndEl } = entries[index]!;
     let elRect: DOMRect | undefined;
@@ -334,7 +338,8 @@ function measureLineExtent(
     // on the segment (unlike end margins, whose carrier can be transferred
     // to a hyphen or hoisted out of a closing clone).
     modelPx += seg?.marginStartPx ?? 0;
-    const me = parseFloat(marginEndEl.style.marginInlineEnd) || 0;
+    // a repeated end margin is taken back by its carrier's padding: the pair adds nothing
+    const me = el === mirrorEl ? 0 : parseFloat(marginEndEl.style.marginInlineEnd) || 0;
     modelPx += me;
     ownMargins += me;
   }
@@ -393,6 +398,12 @@ function paintedEndOf(
   scale: number,
 ): { value: number; rect: DOMRect } | null {
   const paintEndEntry = entries[entries.length - 1]!;
+  // The text that carries its own copy of the end margin is where the ink ends:
+  // the zero-width boxes after it sit that margin further in.
+  if (paintEndEntry.endMarginMirrorEl !== undefined) {
+    const inkRect = paintEndEntry.endMarginMirrorEl.getBoundingClientRect();
+    return { value: rtl ? -inkRect.left : inkRect.right, rect: inkRect };
+  }
   let paintRect: DOMRect;
   if (paintEndEntry.paintEndEl !== undefined) {
     paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el, rtl);
@@ -812,6 +823,7 @@ export function measureCorrections(
           paraCorrections.push({
             el: lineEndEntry.el,
             marginEl: lineEndEntry.marginEndEl,
+            mirrorEl: lineEndEntry.endMarginMirrorEl,
             // Spacing now puts the measured painted edge at the requested
             // optical position. Its matching layout exclusion is therefore
             // exactly the intentional hang/overfull amount; deriving this
@@ -867,7 +879,10 @@ export function applyCorrections(corrections: readonly Correction[]): void {
     ) {
       target = parent;
     }
-    if (c.marginEl !== target) c.marginEl.style.marginInlineEnd = "0px";
-    target.style.marginInlineEnd = px(c.marginPx);
+    if (c.marginEl !== target) {
+      c.marginEl.style.marginInlineEnd = "0px";
+      if (c.mirrorEl !== undefined) c.marginEl.style.paddingInlineEnd = "";
+    }
+    writeEndMargin(target, target === c.mirrorEl ? undefined : c.mirrorEl, c.marginPx);
   }
 }
