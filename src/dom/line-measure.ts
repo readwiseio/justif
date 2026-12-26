@@ -123,14 +123,23 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
   return best;
 }
 
-/** Whether two text segments of one line meet with no space between them. */
-function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
-  const end = before.seg?.text ?? "";
-  const start = after.seg?.text ?? "";
-  if (end === "" || start === "") return false;
-  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
-  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
-  return !/\s$/.test(end) && !/^\s/.test(start);
+const ZERO_WIDTH = /[\u2060\ufeff]/g;
+// U+2007 is left out: a figure space is no place to wrap
+const BREAKING_SPACE = /[ \t\n\r\f\u2000-\u2006\u2008-\u200a\u205f\u3000]/;
+
+/** Whether any two text segments of one line meet with no space between them. */
+function hasUnspacedJunction(entries: readonly LineEntry[]): boolean {
+  let end = "";
+  for (const entry of entries) {
+    // a word joiner or a U+FEFF takes no room and is no space: a segment of nothing else is looked past
+    const text = (entry.seg?.text ?? "").replace(ZERO_WIDTH, "");
+    if (text === "") continue;
+    // Only a space the engine may wrap at parts two segments. A no-break space does not: Chromium 133
+    // still breaks at the element boundary beside it when the line is a hair too wide.
+    if (end !== "" && !BREAKING_SPACE.test(end) && !BREAKING_SPACE.test(text[0]!)) return true;
+    end = text.slice(-1);
+  }
+  return false;
 }
 
 /**
@@ -706,7 +715,7 @@ export function measureCorrections(
           // keeps it once the correction has replaced the pad.
           const junctionSpare =
             entries.some((entry) => entry.seg?.atomic !== undefined) ||
-            textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry))
+            hasUnspacedJunction(textEntries)
               ? OBJECT_WRAP_SPARE_PX
               : 0;
           // Set lines should PAINT at the modeled edge too. The former
