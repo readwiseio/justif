@@ -3458,12 +3458,12 @@ function paintedEndOf(entries, endText, range, rtl, scale) {
     rect: paintRect
   };
 }
-var CORRECTED_SPACE_FLOOR = 1 / 3;
+var CORRECTED_SPACE_FLOOR = 1 / 2;
 function distributeAdjustment(textEntries, adjustmentPx) {
   if (Math.abs(adjustmentPx) <= 1e-3) return [];
   const spaceCounts = textEntries.map((entry, entryIndex) => Math.max(0, entry.seg.adjustableSpaceCount - (entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)));
   const spaces = spaceCounts.reduce((sum, count) => sum + count, 0);
-  const letterCounts = textEntries.map((entry, entryIndex) => entry.seg.allowLetterCorrection ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length - spaceCounts[entryIndex] : 0);
+  const letterCounts = textEntries.map((entry, entryIndex) => entry.seg.allowLetterCorrection && (spaces === 0 || entry.seg.letterSpacingPx !== null) ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length - spaceCounts[entryIndex] : 0);
   const letters = letterCounts.reduce((sum, count) => sum + count, 0);
   const wordSpacing = /* @__PURE__ */new Map();
   let forLetters = adjustmentPx;

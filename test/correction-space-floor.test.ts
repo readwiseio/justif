@@ -25,6 +25,7 @@ function entry(
       edgeTrim: { lead: 0, trail: 0 },
       allowLetterCorrection: true,
       wordSpacingPx,
+      letterSpacingPx: letterSpacingPx === 0 ? null : letterSpacingPx,
       resolvedLetterSpacingPx: letterSpacingPx,
       spaceGlyphPx: spaces > 0 ? spaceGlyphPx : 0,
     },
@@ -46,14 +47,14 @@ function spaceAfter(entries: Entry[], adjustmentPx: number, glyphPx: number): nu
 }
 
 describe("a correction's share for the spaces", () => {
-  // "tion:—Wind Clockwork": a 4.4px space the plan set to 2.46px, on a line read back 1.36px too wide
+  // "tion:—Wind Clockwork": a 4.66px space the plan set to 2.72px, on a line read back 1.36px too wide
   const line = (): Entry[] => [
-    entry("tion", -1.097, -0.323, 4.4),
-    entry(":﻿—Wind Clockwork", -1.66, -0.28, 4.4),
+    entry("tion", -1.097, -0.323, 4.66),
+    entry(":﻿—Wind Clockwork", -1.66, -0.28, 4.66),
   ];
 
-  it("leaves the one space of a tight line a third of its font's space", () => {
-    expect(spaceAfter(line(), 1.36, 4.4)).toBeGreaterThanOrEqual(4.4 / 3 - 0.001);
+  it("leaves the one space of a tight line half of its font's space", () => {
+    expect(spaceAfter(line(), 1.36, 4.66)).toBeCloseTo(4.66 / 2, 3);
   });
 
   it("still takes the whole adjustment off the line", () => {
@@ -73,14 +74,21 @@ describe("a correction's share for the spaces", () => {
   });
 
   it("takes it all from the spaces when they stay above that", () => {
-    const entries = [entry("one two three four", 0.5, 0, 4.4)];
+    const entries = [entry("one two three four", 0.5, 0, 4.66)];
     expect(distributeAdjustment(entries, 1.2)).toEqual([
       { el: entries[0]!.el, property: "word-spacing", px: 0.5 - 1.2 / 3 },
     ]);
   });
 
+  it("takes it all from the spaces of a line the plan did not track", () => {
+    const entries = [entry("Wind Clockwork", -1.66, 0, 4.66)];
+    expect(distributeAdjustment(entries, 1.36)).toEqual([
+      { el: entries[0]!.el, property: "word-spacing", px: -1.66 - 1.36 },
+    ]);
+  });
+
   it("widens a space freely", () => {
-    const entries = [entry("one two", -2.9, 0, 4.4)];
+    const entries = [entry("one two", -2.9, 0, 4.66)];
     expect(distributeAdjustment(entries, -1)).toEqual([
       { el: entries[0]!.el, property: "word-spacing", px: -1.9 },
     ]);

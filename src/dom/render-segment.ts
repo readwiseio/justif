@@ -54,8 +54,8 @@ export interface RenderSegment {
    * Includes synthetic NBSP used to keep run-boundary glue unbreakable;
    * excludes author U+00A0/U+202F, which remain fixed box content. */
   adjustableSpaceCount: number;
-  /** Advance of one of this segment's spaces before any word-spacing or
-   * letter-spacing (px); 0 where the segment has no adjustable space. */
+  /** Advance of one of this segment's spaces as the model measured it, before
+   * the line's own spacing (px); 0 where the segment has no adjustable space. */
   spaceGlyphPx: number;
   /** Lowest word-spacing allowed while fitting beside a float. */
   minimumWordSpacingPx: number;

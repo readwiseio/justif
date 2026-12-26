@@ -408,7 +408,7 @@ function paintedEndOf(
 
 /** The share of its font's space a correction leaves a word space. The plan
  * may already have set it tighter; a correction then takes nothing more. */
-const CORRECTED_SPACE_FLOOR = 1 / 3;
+const CORRECTED_SPACE_FLOOR = 1 / 2;
 
 /**
  * Spreads `adjustmentPx` (measured painted edge minus modeled edge) over the
@@ -432,9 +432,10 @@ export function distributeAdjustment(
   );
   const spaces = spaceCounts.reduce((sum, count) => sum + count, 0);
   // A letter correction moves the segment's spaces too, so only the other
-  // characters count as taking it.
+  // characters count as taking it. Beside spaces, only a segment the plan
+  // tracked takes one: it has the feature settings that keep its ligatures.
   const letterCounts = textEntries.map((entry, entryIndex) =>
-    entry.seg.allowLetterCorrection
+    entry.seg.allowLetterCorrection && (spaces === 0 || entry.seg.letterSpacingPx !== null)
       ? Array.from(entry.seg.text.slice(entryIndex === 0 ? entry.seg.edgeTrim.lead : 0)).length -
         spaceCounts[entryIndex]!
       : 0,
