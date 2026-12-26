@@ -451,3 +451,72 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
     }
   }
 });
+
+const SHRINK_TO_FIT_BOXES = [
+  {
+    name: "alone in it",
+    open: '<figcaption style="display:inline-block">',
+    close: "</figcaption>",
+  },
+  {
+    name: "above a credit line",
+    open: '<figcaption style="display:inline-block">',
+    close:
+      '<p style="font:12px/18px Georgia,serif;margin:0">Photo: Tacoma Public Library</p></figcaption>',
+  },
+  {
+    name: "under a picture",
+    open: '<div style="display:inline-block"><div style="width:120px;height:40px;background:#ccc"></div>',
+    close: "</div>",
+  },
+];
+
+for (const box of SHRINK_TO_FIT_BOXES) {
+  test(`a caption in a shrink-to-fit box stays as wide as its column, ${box.name}`, async ({
+    page,
+    browserName,
+  }) => {
+    // `figcaption{display:inline-block}` is as wide as its content needs, up to
+    // the column. Set lines do not wrap, so they raise what the content needs.
+    await openFixture(page);
+    const result = await page.evaluate(async ({ open, close }) => {
+      const out: { width: number; caption: number; rows: number; nativeRows: number }[] = [];
+      let set = 0;
+      const text =
+        "An early photograph of the American Smelting and Refining Company’s Tacoma smelter " +
+        "before a series of ever-higher smokestacks was constructed. The caption, from a 1906 " +
+        "promotional book, reads “Tacoma Smelter by moonlight—the fires are never extinguished.”";
+      for (let width = 300; width <= 420; width += 5) {
+        const figure = document.createElement("figure");
+        figure.style.cssText = `width:${width}px;margin:0;text-align:center`;
+        figure.innerHTML = `${open}<p class="caption" style="font:15px/22px Georgia,serif;margin:0;text-align:justify">${text}</p>${close}`;
+        document.getElementById("host")!.replaceChildren(figure);
+        const p = figure.querySelector<HTMLElement>("p.caption")!;
+        const nativeRows = Math.round(p.getBoundingClientRect().height / 22);
+        const controller = window.__justif.justify(p, {
+          hyphenate: window.__justif.hyphenateEnUS,
+          protrusion: {},
+          deferOffscreenCorrections: false,
+        } as object);
+        await controller.ready;
+        for (let frames = 0; frames < 6; frames++) await new Promise(requestAnimationFrame);
+        const caption = figure.firstElementChild!.getBoundingClientRect().width;
+        set += p.querySelector(".justif-seg") === null ? 0 : 1;
+        if (caption > width + 0.5) {
+          out.push({
+            width,
+            caption,
+            rows: Math.round(p.getBoundingClientRect().height / 22),
+            nativeRows,
+          });
+        }
+        controller.destroy();
+        figure.remove();
+      }
+      return { out, set };
+    }, box);
+    expect(result.out, "captions wider than their column").toEqual([]);
+    // only WebKit grows the box, so every other engine keeps justif's lines
+    if (browserName !== "webkit") expect(result.set, "captions justif set").toBe(25);
+  });
+}

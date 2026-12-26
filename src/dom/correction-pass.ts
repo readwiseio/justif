@@ -79,6 +79,9 @@ export interface PatchEntry {
   guard?: "live" | "cleared";
   /** Which property the live repair wrote, so it can be taken back off. */
   guardProperty?: string;
+  /** The repair made the paragraph narrower: an ancestor is sized FROM the
+   * paragraph (a shrink-to-fit box), not merely floored by it. */
+  sizesItsAncestor?: boolean;
 }
 
 /**
@@ -223,6 +226,7 @@ export function createCorrectionPass(host: CorrectionHost) {
               // FROM the paragraph rather than merely floored by it. Undo it
               // and read again.
               revertGuard(entry);
+              entry.sizesItsAncestor = true;
             } else {
               rejectPatch(entry, "content width collapsed to zero", noteRelayout);
             }
@@ -362,7 +366,18 @@ export function createCorrectionPass(host: CorrectionHost) {
       // content was not the cause (or an author `!important` outranks the
       // declaration). Take it off and read again — removing it moves the width
       // once more, so the break has to wait for that pass.
+      // Narrower under containment: an ancestor is sized from the paragraph,
+      // down to whatever else it holds (an image, a credit line).
+      if (entry.guardProperty === "contain" && width < entry.pending.contentWidth) {
+        entry.sizesItsAncestor = true;
+      }
       revertGuard(entry);
+      return;
+    }
+    // Set lines widen a shrink-to-fit ancestor (WebKit counts a hung end
+    // without its negative margin), so these lines are the engine's to break.
+    if (entry.sizesItsAncestor === true && width > entry.pending.contentWidth) {
+      rejectPatch(entry, "its own lines set its width", note);
       return;
     }
     // An external measure: no repair applied here, the trial has been cleared,

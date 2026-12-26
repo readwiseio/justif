@@ -3795,6 +3795,7 @@ function createCorrectionPass(host) {
             wrote = true;
             if (entry.guard === "live") {
               revertGuard(entry);
+              entry.sizesItsAncestor = true;
             } else {
               rejectPatch(entry, "content width collapsed to zero", noteRelayout);
             }
@@ -3863,7 +3864,14 @@ function createCorrectionPass(host) {
         }
       }
     } else if (entry.guard === "live") {
+      if (entry.guardProperty === "contain" && width < entry.pending.contentWidth) {
+        entry.sizesItsAncestor = true;
+      }
       revertGuard(entry);
+      return;
+    }
+    if (entry.sizesItsAncestor === true && width > entry.pending.contentWidth) {
+      rejectPatch(entry, "its own lines set its width", note);
       return;
     }
     state.width = width;
