@@ -66,3 +66,55 @@ for (const [name, mark] of [
     expect(broken.found).toEqual([]);
   });
 }
+
+// A browser also breaks before an accent or a stress mark that follows a letter. Without the rule Firefox takes
+// the break on this page; Chromium and WebKit take it only on a line with no room to spare
+for (const [name, mark] of [
+  ["an acute accent", "\u00B4"],
+  ["a primary stress mark", "\u02C8"],
+  ["a secondary stress mark", "\u02CC"],
+] as const) {
+  test(`a set line does not break before ${name} where an element ends on a letter`, async ({
+    page,
+  }) => {
+    const broken = await page.evaluate(async (mark) => {
+      const host = document.getElementById("host")!;
+      // Long words end many lines on a hyphen, and a hyphen that hangs leaves its line no room to spare
+      const words =
+        "international communication was understandably complicated by extraordinary circumstances".split(
+          " ",
+        );
+      const prose = words
+        .map((word, at) => (at % 3 === 1 ? `<i>is</i>${mark}s ${word}` : word))
+        .join(" ");
+      const widths = Array.from({ length: 80 }, (_, at) => 220 + at * 3);
+      host.innerHTML = widths
+        .map((width) => `<p style="width:${width}px">${prose} ${prose}</p>`)
+        .join("");
+      const j = window.__justif;
+      j.controller?.destroy();
+      j.controller = j.justify(host.querySelectorAll("p"));
+      await j.controller.ready;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const found: string[] = [];
+      let checked = 0;
+      for (const [at, p] of Array.from(host.querySelectorAll("p")).entries()) {
+        if (!p.hasAttribute("data-justif")) continue;
+        for (const element of p.querySelectorAll("i")) {
+          const after = element.nextSibling;
+          if (!(after instanceof HTMLElement) || !after.classList.contains("justif-seg")) continue;
+          checked++;
+          const [last, first] = [element.getBoundingClientRect(), after.getClientRects()[0]!];
+          if (Math.abs(last.top - first.top) > 4) {
+            found.push(
+              `${widths[at]}px: "${element.textContent}" | "${after.textContent!.slice(0, 18)}"`,
+            );
+          }
+        }
+      }
+      return { found: found.slice(0, 4), checked };
+    }, mark);
+    expect(broken.checked).toBeGreaterThan(100);
+    expect(broken.found).toEqual([]);
+  });
+}
