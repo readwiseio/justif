@@ -11,7 +11,8 @@ function isUndrawnAfterObject(it) {
   return it.type === ItemType.Glue ? it.leading === true : it.type === ItemType.Penalty && it.width === 0;
 }
 function isGlyphless(it) {
-  return it.type === ItemType.Box && it.width === 0 && it.paintedStart !== true && it.paintedEnd !== true && !/[^\u2060\ufeff]/.test(it.text);
+  if (it.type !== ItemType.Box || it.width !== 0 || /[^\u2060\ufeff]/.test(it.text)) return false;
+  return it.text !== "" || it.paintedStart !== true && it.paintedEnd !== true;
 }
 var defaultBuildOptions = {
   hyphenPenalty: 50,
@@ -3652,4 +3653,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isEdgelessBoxless, isGlyphless, isUndrawnAfterObject, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-L2C4SSGU.js.map
+//# sourceMappingURL=chunk-X75GDYH5.js.map

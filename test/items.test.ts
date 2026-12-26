@@ -80,7 +80,7 @@ describe("boxes that draw nothing", () => {
     expect(breakRp(apart.items, comma + 3)).toBe(0);
   });
 
-  it("keeps a zero-width box that carries a painted inline's boundary as the line's end", () => {
+  it("keeps an empty box that carries a painted inline's boundary as the line's end, and looks past a joiner there", () => {
     const para = build("aaa bbb, ccc", { protrusion });
     const comma = para.items.findIndex((it) => it.type === ItemType.Box && it.text === "bbb,");
     const boundary: Box = {
@@ -98,6 +98,17 @@ describe("boxes that draw nothing", () => {
     );
     expect(painted.lastBoxBefore[comma + 2]).toBe(comma + 1);
     expect(breakRp(painted.items, comma + 2)).toBe(0);
+
+    const handle = withSums(
+      [
+        ...para.items.slice(0, comma + 1),
+        { ...boundary, text: "\u2060" },
+        ...para.items.slice(comma + 1),
+      ],
+      [mockRun()],
+    );
+    expect(handle.lastBoxBefore[comma + 2]).toBe(comma);
+    expect(breakRp(handle.items, comma + 2)).toBe((para.items[comma] as Box).rp);
   });
 });
 
