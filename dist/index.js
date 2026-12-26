@@ -3506,7 +3506,7 @@ function sharesLineBox(rect, lineRect, lineStartMarginPx, rtl) {
   return !(startsAtLineStart && below);
 }
 var LINE_START_TOLERANCE_PX = 1;
-function measureLineExtent(entries, range, rtl) {
+function measureLineExtent(entries, range, rtl, scale) {
   let rectPx = 0;
   let modelPx = 0;
   let ownMargins = 0;
@@ -3523,7 +3523,7 @@ function measureLineExtent(entries, range, rtl) {
     if (lineRect === null) {
       elRect = el.getBoundingClientRect();
       lineRect = elRect;
-      lineStartMarginPx = seg?.marginStartPx ?? 0;
+      lineStartMarginPx = (seg?.marginStartPx ?? 0) * scale;
     }
     const later = index > 0;
     if (seg === null || seg.edgeTrim.lead === 0 && seg.edgeTrim.trail === 0) {
@@ -3773,7 +3773,7 @@ function measureCorrections(pending, detailed) {
           continue;
         }
         const availableWidth = lineWidths[li] ?? lineWidths[lineWidths.length - 1] ?? 0;
-        const _measureLineExtent = measureLineExtent(entries, range, rtl === true),
+        const _measureLineExtent = measureLineExtent(entries, range, rtl === true, fragments.scale),
           rectPx = _measureLineExtent.rectPx,
           modelPx = _measureLineExtent.modelPx,
           ownMargins = _measureLineExtent.ownMargins,
