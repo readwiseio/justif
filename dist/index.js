@@ -3487,12 +3487,13 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
+var ZERO_WIDTH = /[\u2060\ufeff]/g;
+var BREAKING_SPACE = /[ \t\n\r\f\u2000-\u200a\u205f\u3000]/;
 function unspacedJunction(before, after) {
-  const end = before.seg?.text ?? "";
-  const start = after.seg?.text ?? "";
+  const end = (before.seg?.text ?? "").replace(ZERO_WIDTH, "");
+  const start = (after.seg?.text ?? "").replace(ZERO_WIDTH, "");
   if (end === "" || start === "") return false;
-  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\xA0")) return true;
-  return !/\s$/.test(end) && !/^\s/.test(start);
+  return !BREAKING_SPACE.test(end.slice(-1)) && !BREAKING_SPACE.test(start[0]);
 }
 function foreignMutated(entries) {
   return entries.some(_ref22 => {
