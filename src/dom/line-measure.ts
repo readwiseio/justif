@@ -346,12 +346,24 @@ function contentEndOf(fragment: DOMRect, fragments: FragmentBoxes, rtl: boolean)
  * The coordinate is in client-rect pixels; `scale` converts the paragraph's
  * CSS pixels into them.
  */
-/** The rect of the line fragment an inline element ends on. Its bounding rect
+/** The rect of an inline element on the line `on` sits on. Its bounding rect
  * is the union of every line it crosses, and WebKit counts the space a
  * crossed line ends with, so the union can end past the line being read. */
-function lastFragmentRect(el: HTMLElement): DOMRect {
+function fragmentRectOn(el: HTMLElement, on: Element): DOMRect {
   const fragments = el.getClientRects();
-  return fragments.length > 1 ? fragments[fragments.length - 1]! : el.getBoundingClientRect();
+  if (fragments.length < 2) return el.getBoundingClientRect();
+  const row = on.getBoundingClientRect();
+  let best: DOMRect | null = null;
+  let bestOverlap = 0;
+  for (const fragment of fragments) {
+    const overlap = Math.min(fragment.bottom, row.bottom) - Math.max(fragment.top, row.top);
+    // adjacent line boxes overlap under a tight line-height; the later one holds the closing edge
+    if (fragment.width > 0 && overlap > 0 && overlap >= bestOverlap) {
+      best = fragment;
+      bestOverlap = overlap;
+    }
+  }
+  return best ?? el.getBoundingClientRect();
 }
 
 function paintedEndOf(
@@ -364,13 +376,13 @@ function paintedEndOf(
   const paintEndEntry = entries[entries.length - 1]!;
   let paintRect: DOMRect;
   if (paintEndEntry.paintEndEl !== undefined) {
-    paintRect = lastFragmentRect(paintEndEntry.paintEndEl);
+    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, endText?.el ?? paintEndEntry.el);
   } else if (
     paintEndEntry.seg !== null &&
     paintEndEntry.seg.marginEndOwner !== undefined &&
     paintEndEntry.marginEndEl !== paintEndEntry.el
   ) {
-    paintRect = lastFragmentRect(paintEndEntry.marginEndEl);
+    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, endText?.el ?? paintEndEntry.el);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {
