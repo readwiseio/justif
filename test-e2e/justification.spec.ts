@@ -451,3 +451,74 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
     }
   }
 });
+
+test("a URL wider than the line is broken inside it where the author's CSS breaks inside words", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const prose =
+      "Some background on his story was taken from his online biography, " +
+      "http://mentalathlete.wordpress.com/about/in-melbourne-memory-athletes-open-up-shop/, and the rest of it from " +
+      "personal correspondence over several years.";
+    const set = async (css: string, width: number) => {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:17px/1.5 Georgia,serif;margin:0;${css}`;
+      p.textContent = prose;
+      document.getElementById("host")!.replaceChildren(p);
+      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const inkEnd = Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+      // rows that end short of the column: only a paragraph's last line may
+      const rows = new Map<number, number>();
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0) {
+          const top = Math.round(rect.top);
+          rows.set(top, Math.max(rows.get(top) ?? 0, rect.right));
+        }
+      }
+      const edge = p.getBoundingClientRect().right;
+      const read = () => ({
+        over: inkEnd - edge,
+        set: p.hasAttribute("data-justif"),
+        shortRows: Array.from(rows.values()).filter((right) => edge - right > 8).length,
+        rows: rows.size,
+      });
+      const narrow = read();
+      // widened until the word fits, the paragraph is justif's again
+      p.style.width = "900px";
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const wide = p.hasAttribute("data-justif");
+      controller.destroy();
+      p.remove();
+      return { ...narrow, wide };
+    };
+    return {
+      breaking: await set("overflow-wrap:break-word", 260),
+      anywhere: await set("overflow-wrap:anywhere", 260),
+      breakAll: await set("word-break:break-all", 260),
+      plain: await set("", 260),
+      // every word fits this measure, so the licence to break inside one changes nothing
+      roomy: await set("overflow-wrap:break-word", 620),
+    };
+  });
+
+  // justif broke the URL itself: nothing runs past the column but a hung mark, and every line but the last is full
+  for (const narrow of [result.breaking, result.anywhere]) {
+    expect(narrow.set).toBe(true);
+    expect(narrow.over).toBeLessThan(8);
+    expect(narrow.rows).toBeGreaterThan(5);
+    expect(narrow.shortRows).toBeLessThanOrEqual(1);
+  }
+  expect(result.breaking.wide).toBe(true);
+  // break-all breaks every word between any two letters, which is the browser's to lay out
+  expect(result.breakAll.over).toBeLessThan(1);
+  expect(result.breakAll.set).toBe(false);
+  expect(result.roomy.set).toBe(true);
+  // with no licence to break inside a word, the word overflows natively too and the paragraph stays set
+  expect(result.plain.set).toBe(true);
+  expect(result.plain.over).toBeGreaterThan(20);
+});

@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-KK5V2LW2.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-KK5V2LW2.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -2185,6 +2185,8 @@ function readParagraph(p, batch) {
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
+    breaksLongWords: cs.overflowWrap === "break-word" || cs.overflowWrap === "anywhere" || cs.wordBreak === "break-all" || cs.wordBreak === "break-word" || cs.lineBreak === "anywhere",
+    breaksEveryWord: cs.wordBreak === "break-all" || cs.lineBreak === "anywhere",
     forcedBreakAtStart: ["auto", "start", "justify", direction === "rtl" ? "right" : "left"].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
@@ -4656,6 +4658,8 @@ function buildRunMetrics(scan, expansion, spacing, protrusion) {
       // also strips soft hyphens and keeps the hyphenate callback from
       // ever being called for these runs.
       noHyphens: spec.hyphens === "none" || scan.direction === "rtl",
+      // not in RTL, for the reason above: a cut changes the glyphs at both of its sides
+      breaksInsideWords: scan.breaksLongWords && !scan.breaksEveryWord && scan.direction !== "rtl",
       // Word spaces between different font FAMILIES lose their shrink
       // (BuildOptions.boundaryShrink): chips and pills live at those
       // boundaries. Style/weight/size changes within a family (<em>,
@@ -5484,6 +5488,7 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
+    let overflowPx = 0;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex];
       const partLineOffset = visualLineCount;
@@ -5498,7 +5503,10 @@ function createPatchPass(host) {
         const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
         lines = layoutLines(part.para, result, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
-        for (const line of lines) lineWidths.push(line.width);
+        for (const line of lines) {
+          lineWidths.push(line.width);
+          overflowPx = Math.max(overflowPx, line.overflowPx);
+        }
         visualLineCount += lines.length;
         modeledLineCount += lines.length;
         if (modeledLineCount === 1) {
@@ -5534,9 +5542,11 @@ function createPatchPass(host) {
       fingerprint: fingerprintParts.join("|"),
       visualLineCount,
       onlyLine,
-      onlyResult
+      onlyResult,
+      overflowPx
     };
   };
+  const LONG_WORD_OVERFLOW_PX = 1;
   const oneLineStaysNative = (layout, paragraphMinWidth) => {
     const onlyLine = layout.onlyLine,
       onlyResult = layout.onlyResult;
@@ -5563,7 +5573,8 @@ function createPatchPass(host) {
     const layout = layoutParts(state, widths, paragraphMinWidth);
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
-    if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
+    const wordMustBreak = state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
+    if (wordMustBreak || oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);
       if (!state.enhanced && nativeIndent === state.nativeIndent) {
         return {

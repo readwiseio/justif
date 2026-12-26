@@ -7,15 +7,20 @@ import type { Hyphenate } from "../src/core/types.js";
 /** Splits every word after its third letter, so expected fragments are obvious. */
 const afterThree: Hyphenate = (w) => (w.length > 3 ? [w.slice(0, 3), w.slice(3)] : [w]);
 
-const NAMES = ["", "hyphen", "dash", "near", "zwsp"] as const;
+const NAMES = ["", "hyphen", "dash", "near", "zwsp", "inside", "anywhere"] as const;
 
 /** The live plan as "fragment|break" pairs, plus the hyphenator flag on hyphen breaks. */
 function planOf(
   token: string,
-  { nowrap = false, noHyphens = false, hyphenate = undefined as Hyphenate | undefined } = {},
+  {
+    nowrap = false,
+    noHyphens = false,
+    hyphenate = undefined as Hyphenate | undefined,
+    breaksInsideWords = false,
+  } = {},
   plan = new TokenPlan(),
 ): string[] {
-  plan.plan(token, nowrap, noHyphens, hyphenate);
+  plan.plan(token, nowrap, noHyphens, hyphenate, breaksInsideWords);
   const out: string[] = [];
   for (let q = 0; q < plan.count; q++) {
     const after = plan.after[q]!;
@@ -85,6 +90,37 @@ describe("TokenPlan", () => {
     expect(planOf("​one​")).toEqual(["​one​|"]);
     // A segment of nothing but a soft hyphen has no box to break in front of.
     expect(planOf("one​­")).toEqual(["one​|"]);
+  });
+
+  it("cuts a URL into characters where the CSS breaks inside words", () => {
+    const options = { breaksInsideWords: true, hyphenate: afterThree };
+    expect(planOf("http://a.io/some/x", options).join(" ")).toBe(
+      "h|anywhere t|anywhere t|anywhere p|anywhere :|anywhere /|anywhere /|inside a|anywhere .|inside " +
+        "i|anywhere o|anywhere /|inside s|anywhere o|anywhere m|anywhere e|anywhere /|inside x|",
+    );
+    // without that CSS, and inside a nowrap element, it stays as it was
+    expect(planOf("http://a.io/some/x")).toEqual(["http://a.io/some/x|"]);
+    expect(planOf("http://a.io/some/x", { ...options, nowrap: true })).toEqual([
+      "http://a.io/some/x|",
+    ]);
+  });
+
+  it("leaves a word of prose to its hyphenation points, and a short URL whole", () => {
+    const options = { breaksInsideWords: true, hyphenate: afterThree };
+    expect(planOf("internationalization", options)).toEqual(["int|hyphen*", "ernationalization|"]);
+    expect(planOf("a.io/some/x", options)).toEqual(["a.io/some/x|"]);
+    expect(planOf("something...anything", options)).toEqual(["something...anything|"]);
+    expect(planOf("#BlackLivesMatters", { breaksInsideWords: true })).toHaveLength(1);
+    // a word of forty letters is cut too, and keeps its hyphenation point
+    const plan = planOf("a".repeat(40), options);
+    expect(plan).toHaveLength(40);
+    expect(plan[2]).toBe("a|hyphen*");
+    expect(plan[3]).toBe("a|anywhere");
+  });
+
+  it("keeps a letter and its combining marks in one fragment", () => {
+    const plan = planOf(`${"e\u0301".repeat(2)}.io/${"a".repeat(12)}`, { breaksInsideWords: true });
+    expect(plan.slice(0, 2)).toEqual(["e\u0301|anywhere", "e\u0301|anywhere"]);
   });
 
   it("leaves no stale state between tokens", () => {

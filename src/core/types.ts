@@ -44,6 +44,8 @@ export interface RunMetrics {
    * there regardless of the hyphens property).
    */
   noHyphens?: boolean;
+  /** The author's CSS breaks inside a word too wide for its line (`overflow-wrap: break-word` and its kin). */
+  breaksInsideWords?: boolean;
   /**
    * Clamp protrusion so a glyph's ink stops at the margin instead of hanging
    * past it. Set for monospace runs: protrusion codes are advance-relative
@@ -278,6 +280,9 @@ export interface Penalty {
    * render a zero-width joint rather than the space a hand-built penalty in
    * front of a glue stands for. */
   atomic?: boolean;
+  /** Break between two letters of a word, and the width of that word: the
+   * breaker opens it only where the word is wider than the paragraph's lines. */
+  wordWidth?: number;
 }
 
 export type Item = Box | Glue | Penalty;
