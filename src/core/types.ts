@@ -323,7 +323,7 @@ export interface Penalty {
    * render a zero-width joint rather than the space a hand-built penalty in
    * front of a glue stands for. */
   atomic?: boolean;
-  /** Break between two letters of a word, and the width of that word: the
+  /** Break between two letters of a word, and the width of its piece between two dashes: the
    * breaker opens it only where the word is wider than the line and the one after it. */
   wordWidth?: number;
   /** With `wordWidth`, in a word that has hyphenation points: open only once no other break sets the paragraph. */
