@@ -640,7 +640,6 @@ test("a line the engine re-breaks is set from its own widths when it opens with 
       width: number;
       lines: number;
       worstWordSpacing: number;
-      worstDeviation: number;
     }[] = [];
     for (let width = 236; width <= 262; width += 0.5) {
       const p = document.createElement("p");
@@ -663,12 +662,6 @@ test("a line the engine re-breaks is set from its own widths when it opens with 
         width,
         lines: geometry.lines.length,
         worstWordSpacing: Math.max(0, ...spacings),
-        worstDeviation: Math.max(
-          0,
-          ...geometry.lines
-            .slice(0, -1)
-            .map((line) => Math.abs(line.right - geometry.contentRight)),
-        ),
       });
       controller.destroy();
       p.remove();

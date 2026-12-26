@@ -249,8 +249,8 @@ interface LineExtent {
 function sharesLineBox(
   rect: DOMRect,
   lineRect: DOMRect,
-  /** The first entry's start margin: a hung opening mark starts the entry that
-   * far outside the line's start edge, which is where a moved entry lands. */
+  /** The first entry's start margin, in client pixels. It moves that entry's
+   * rect off the line's start edge, which is where a moved entry lands. */
   lineStartMarginPx: number,
   rtl: boolean,
 ): boolean {
@@ -264,8 +264,8 @@ function sharesLineBox(
   return !(startsAtLineStart && below);
 }
 
-/** Slack in the tests above, covering the fractions of a pixel a segment's own
- * start margin, or a sub-pixel baseline difference, can contribute. A moved
+/** Slack in the tests above, covering the fractions of a pixel a sub-pixel
+ * baseline difference can contribute. A moved
  * entry returns to the line start by the whole width of what preceded it, and
  * drops by a whole line. */
 const LINE_START_TOLERANCE_PX = 1;
@@ -274,7 +274,12 @@ const LINE_START_TOLERANCE_PX = 1;
  * every space at a segment edge is taken from the model instead, because a
  * Range over a leading space measures narrower at a line start than mid-line
  * (which made the naive correction circular). */
-function measureLineExtent(entries: readonly LineEntry[], range: Range, rtl: boolean): LineExtent {
+function measureLineExtent(
+  entries: readonly LineEntry[],
+  range: Range,
+  rtl: boolean,
+  scale: number,
+): LineExtent {
   let rectPx = 0;
   let modelPx = 0;
   let ownMargins = 0;
@@ -288,7 +293,7 @@ function measureLineExtent(entries: readonly LineEntry[], range: Range, rtl: boo
     if (lineRect === null) {
       elRect = el.getBoundingClientRect();
       lineRect = elRect;
-      lineStartMarginPx = seg?.marginStartPx ?? 0;
+      lineStartMarginPx = (seg?.marginStartPx ?? 0) * scale;
     }
     // Only entries AFTER the line's first can report a line start (see
     // sharesLineBox). Told apart by position, not by rect identity: the first
@@ -654,6 +659,7 @@ export function measureCorrections(
           entries,
           range,
           rtl === true,
+          fragments.scale,
         );
         // Skipped content (content-visibility: auto off-screen) measures
         // zero rects; model widths and margins still parse, so the "is this
