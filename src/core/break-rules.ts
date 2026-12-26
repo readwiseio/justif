@@ -17,7 +17,7 @@ export const JunctionBreak = {
   ZeroWidthSpace: 4,
   /** Inside a word too long to count on fitting, after its punctuation (see INSIDE_WORD_PENALTY). */
   InsideWord: 5,
-  /** Inside such a word between any two characters, at NEAR_PROHIBITIVE_PENALTY. */
+  /** Inside such a word between any two characters, at NEAR_PROHIBITIVE_PENALTY, for a word wider than its line. */
   Anywhere: 6,
 } as const;
 export type JunctionBreak = (typeof JunctionBreak)[keyof typeof JunctionBreak];
@@ -85,7 +85,7 @@ const DIGIT = /\p{Nd}/u;
  * whatever) since they cannot cause an overflow: see dashJunctionClass.
  */
 export const NEAR_PROHIBITIVE_PENALTY = 9999;
-/** A break after a slash or a dot inside a long word: dearer than any hyphen, cheaper than between two letters. */
+/** A break after the punctuation of a URL or a path: dearer than any hyphen, cheaper than between two letters. */
 export const INSIDE_WORD_PENALTY = 5000;
 
 /** A normal soft-wrap opportunity after a fixed-width separator run. */

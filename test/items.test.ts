@@ -10,6 +10,7 @@ import {
   type Glue,
   type Item,
   ItemType,
+  type Penalty,
 } from "../src/core/types.js";
 import { hangingPunctuation, latinProtrusion } from "../src/core/protrusion.js";
 import { hyphenateCa } from "../src/hyphenation/ca.js";
@@ -1263,6 +1264,31 @@ describe("zero-width space break opportunities", () => {
     // The source characters, zero-width spaces included, stay in the boxes.
     const text = para.items.map((it) => (it.type === ItemType.Box ? it.text : "")).join("");
     expect(text).toBe(url);
+  });
+
+  it("cuts a URL into one box per character where its run breaks inside words", () => {
+    const url = "http://a.io/some/x";
+    const run = { ...mockRun(), breaksInsideWords: true };
+    const para = buildItems([{ text: url, run: 0 }], [run], defaultBuildOptions, kernedMeasure);
+    const boxes = para.items.filter((it) => it.type === ItemType.Box);
+    expect(boxes.map((box) => box.text).join("")).toBe(url);
+    expect(boxes).toHaveLength(url.length);
+    // the boxes sum to the kerned width of the whole word
+    expect(boxes.reduce((sum, box) => sum + box.width, 0)).toBeCloseTo(
+      kernedMeasure.width(url, run),
+    );
+    const breaks = para.items.filter(
+      (it): it is Penalty => it.type === ItemType.Penalty && it.flagged,
+    );
+    expect(breaks).toHaveLength(url.length - 1);
+    for (const brk of breaks) expect(brk).toMatchObject({ width: 0, flagged: true, hyphen: false });
+    // after the slashes, the dot and each later slash; the rest carry the word's width
+    const width = kernedMeasure.width(url, run);
+    expect(breaks.filter((brk) => brk.wordWidth === undefined).map((brk) => brk.penalty)).toEqual([
+      5000, 5000, 5000, 5000,
+    ]);
+    const cuts = breaks.filter((brk) => brk.wordWidth !== undefined);
+    expect(cuts.every((brk) => brk.penalty === 9999 && brk.wordWidth === width)).toBe(true);
   });
 
   it("opens one opportunity after a run and none at a token's edges", () => {

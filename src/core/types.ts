@@ -323,6 +323,9 @@ export interface Penalty {
    * render a zero-width joint rather than the space a hand-built penalty in
    * front of a glue stands for. */
   atomic?: boolean;
+  /** Break between two letters of a word, and the width of that word: the
+   * breaker opens it only where the word is wider than the paragraph's lines. */
+  wordWidth?: number;
 }
 
 export type Item = Box | Glue | Penalty;

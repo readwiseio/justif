@@ -329,6 +329,7 @@ function attempt(
   const { items, cumW, cumY, cumYfil, cumZ, cumExpY, cumExpZ, cumTrackY, firstBoxAfter } = para;
   const { lastBoxBefore } = para;
   const n = items.length;
+  const narrowestLine = typeof widths === "number" ? widths : Math.min(...widths);
 
   const firstStart = firstBoxAfter[0]!;
   let active: Node | null = {
@@ -396,6 +397,8 @@ function attempt(
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
+      // a word that fits a line of its own moves to one, as in a browser; only a wider one is cut
+      if (it.wordWidth !== undefined && it.wordWidth <= narrowestLine) continue;
       p = it.penalty;
       flagged = it.flagged;
       penWidth = it.width;

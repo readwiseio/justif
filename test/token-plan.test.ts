@@ -109,6 +109,8 @@ describe("TokenPlan", () => {
     const options = { breaksInsideWords: true, hyphenate: afterThree };
     expect(planOf("internationalization", options)).toEqual(["int|hyphen*", "ernationalization|"]);
     expect(planOf("a.io/some/x", options)).toEqual(["a.io/some/x|"]);
+    expect(planOf("something...anything", options)).toEqual(["something...anything|"]);
+    expect(planOf("#BlackLivesMatters", { breaksInsideWords: true })).toHaveLength(1);
     // a word of forty letters is cut too, and keeps its hyphenation point
     const plan = planOf("a".repeat(40), options);
     expect(plan).toHaveLength(40);
