@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-X75GDYH5.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-X75GDYH5.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, fontProtrusion, buildItems, ItemType, layoutLines, INF_PENALTY, breakEndBox, CJK_CHAR, caseTransformedText } from './chunk-HXWTLWSJ.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-HXWTLWSJ.js';
 
 // src/core/errors.ts
 function describeError(error) {

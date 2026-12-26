@@ -199,7 +199,8 @@ interface Box {
      * wrap-safety margins outside the decoration instead of pinching it. */
     paintedEnd?: boolean;
     /** This is the first box of a fixed inline boundary: its start edge is set
-     * flush or hangs by the boundary's own amount, whatever the box holds. */
+     * flush or hangs by the boundary's own amount, unless it holds only word
+     * joiners, which the line's edge looks past (see `isGlyphless`). */
     paintedStart?: boolean;
     /** Extra stretch/shrink available from font expansion (px). */
     expStretch: number;

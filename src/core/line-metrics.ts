@@ -84,7 +84,8 @@ export function rpAt(it: Item, endBox: Box | undefined): number {
 /**
  * Left-protrusion credit of the item opening line `line` at `start`: a
  * box's `lpFirst` on the paragraph's first line, its `lp` on every later
- * one, and nothing when the line opens on anything but a box.
+ * one, and nothing when the line opens on anything but a box. A box that
+ * draws nothing (`isGlyphless`) is passed over for the one after it.
  */
 export function startHang(items: readonly Item[], start: number, line: number): number {
   // Past any boxless objects, the leading space after them that is not
