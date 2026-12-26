@@ -2185,6 +2185,7 @@ function readParagraph(p, batch) {
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
+    breaksLongWords: cs.overflowWrap === "break-word" || cs.overflowWrap === "anywhere" || cs.wordBreak === "break-all" || cs.wordBreak === "break-word",
     forcedBreakAtStart: ["auto", "start", "justify", direction === "rtl" ? "right" : "left"].includes(cs.textAlignLast),
     direction,
     floatIntrusion,
@@ -5484,6 +5485,7 @@ function createPatchPass(host) {
     let modeledLineCount = 0;
     let onlyLine = null;
     let onlyResult = null;
+    let overflowPx = 0;
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex];
       const partLineOffset = visualLineCount;
@@ -5498,7 +5500,10 @@ function createPatchPass(host) {
         const result = breakParagraph(part.para, partWidths, paragraphBreakOpts);
         lines = layoutLines(part.para, result, partWidths, partBuildOpts, isFinal ? priorLastLineFit : void 0);
         rendered.push(...buildRenderSegments(state.scan, state.runsMetrics, state.runEdges, part.para, lines, partLineOffset));
-        for (const line of lines) lineWidths.push(line.width);
+        for (const line of lines) {
+          lineWidths.push(line.width);
+          overflowPx = Math.max(overflowPx, line.overflowPx);
+        }
         visualLineCount += lines.length;
         modeledLineCount += lines.length;
         if (modeledLineCount === 1) {
@@ -5534,9 +5539,11 @@ function createPatchPass(host) {
       fingerprint: fingerprintParts.join("|"),
       visualLineCount,
       onlyLine,
-      onlyResult
+      onlyResult,
+      overflowPx
     };
   };
+  const LONG_WORD_OVERFLOW_PX = 1;
   const oneLineStaysNative = (layout, paragraphMinWidth) => {
     const onlyLine = layout.onlyLine,
       onlyResult = layout.onlyResult;
@@ -5563,7 +5570,8 @@ function createPatchPass(host) {
     const layout = layoutParts(state, widths, paragraphMinWidth);
     const oneLineNative = layout.visualLineCount === 1 && state.scan.hardBreaks.length === 0 && oneLineStaysNative(layout, paragraphMinWidth);
     const nativeIndent = oneLineNative ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0) : null;
-    if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
+    const brokenInsideAWord = state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
+    if (brokenInsideAWord || oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
       host.queues.drop(p);
       if (!state.enhanced && nativeIndent === state.nativeIndent) {
         return {

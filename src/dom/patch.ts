@@ -50,6 +50,8 @@ interface PartsLayout {
    * (with its break result); null otherwise. */
   onlyLine: Line | null;
   onlyResult: BreakResult | null;
+  /** How far the worst line runs past its measure with every space at its limit. */
+  overflowPx: number;
 }
 
 /**
@@ -148,6 +150,7 @@ export function createPatchPass(host: PatchHost) {
     let modeledLineCount = 0;
     let onlyLine: Line | null = null;
     let onlyResult: BreakResult | null = null;
+    let overflowPx = 0;
 
     for (let partIndex = 0; partIndex < state.parts.length; partIndex++) {
       const part = state.parts[partIndex]!;
@@ -181,7 +184,10 @@ export function createPatchPass(host: PatchHost) {
             partLineOffset,
           ),
         );
-        for (const line of lines) lineWidths.push(line.width);
+        for (const line of lines) {
+          lineWidths.push(line.width);
+          overflowPx = Math.max(overflowPx, line.overflowPx);
+        }
         visualLineCount += lines.length;
         modeledLineCount += lines.length;
         if (modeledLineCount === 1) {
@@ -233,8 +239,12 @@ export function createPatchPass(host: PatchHost) {
       visualLineCount,
       onlyLine,
       onlyResult,
+      overflowPx,
     };
   };
+
+  /** An overflow below this is a rounding slip of a full line, not a word too wide for it. */
+  const LONG_WORD_OVERFLOW_PX = 1;
 
   /**
    * A normal one-line paragraph has no short ending to repair and gains
@@ -279,8 +289,16 @@ export function createPatchPass(host: PatchHost) {
     const nativeIndent = oneLineNative
       ? nativeHangIndent(state, layout.onlyLine?.leftHang ?? 0)
       : null;
+    // A word wider than the measure stays in the column only if it is broken
+    // inside, and the model has no break there: where the author's CSS lets
+    // the engine do it, the engine lays the paragraph out.
+    const brokenInsideAWord =
+      state.scan.breaksLongWords && layout.overflowPx > LONG_WORD_OVERFLOW_PX;
     // An inline text-indent would move a kept ::before, so a line that hangs is set instead
-    if (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null)) {
+    if (
+      brokenInsideAWord ||
+      (oneLineNative && !(state.scan.keptGenerated.includes("before") && nativeIndent !== null))
+    ) {
       host.queues.drop(p);
       // Avoid dismantling and rebuilding byte-identical native output. In
       // particular, restoreManagedOutput clears state.nativeIndent, so calling
