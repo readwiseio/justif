@@ -1338,6 +1338,8 @@ var ItemBuilder = class {
     let acc = "";
     let accWidth = 0;
     let tokenOffset = 0;
+    let cuts = [];
+    let pieceStartWidth = 0;
     for (let q = 0; q < pieceCount; q++) {
       const text = pieceText[q];
       acc += text;
@@ -1357,21 +1359,28 @@ var ItemBuilder = class {
       } else if (after === JunctionBreak.Dash || after === JunctionBreak.NearProhibitiveDash) {
         this.pushPenalty(after === JunctionBreak.NearProhibitiveDash ? NEAR_PROHIBITIVE_PENALTY : opts.exHyphenPenalty, 0, true, false, box.rp, runIndex);
       } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
-        this.items.push({
+        const cut = {
           type: ItemType.Penalty,
           penalty: after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
           width: 0,
           flagged: true,
           hyphen: false,
           rp: box.rp,
-          run: runIndex,
-          ...(after === JunctionBreak.Anywhere ? {
-            wordWidth: measure.width(token, run),
-            lastResort: plan.longProse
-          } : null)
-        });
+          run: runIndex
+        };
+        if (after === JunctionBreak.Anywhere) {
+          cut.lastResort = plan.longProse;
+          cuts.push(cut);
+        }
+        this.items.push(cut);
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);
+      }
+      const endsAPiece = q === pieceCount - 1 || after === JunctionBreak.Dash || after === JunctionBreak.NearProhibitiveDash || after === JunctionBreak.ZeroWidthSpace;
+      if (endsAPiece) {
+        for (const cut of cuts) cut.wordWidth = accWidth - pieceStartWidth;
+        cuts = [];
+        pieceStartWidth = accWidth;
       }
     }
   }
@@ -3669,4 +3678,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-OIHEQTOX.js.map
+//# sourceMappingURL=chunk-JR73HXL4.js.map

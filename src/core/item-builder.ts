@@ -501,6 +501,10 @@ export class ItemBuilder {
     let acc = "";
     let accWidth = 0;
     let tokenOffset = 0;
+    // The cuts between letters since the last dash or zero-width space, and the width of that piece:
+    // a browser breaks at those first, so each cut is judged against its own piece of the token
+    let cuts: Penalty[] = [];
+    let pieceStartWidth = 0;
     for (let q = 0; q < pieceCount; q++) {
       const text = pieceText[q]!;
       acc += text;
@@ -541,7 +545,7 @@ export class ItemBuilder {
         );
       } else if (after === JunctionBreak.InsideWord || after === JunctionBreak.Anywhere) {
         // flagged and without width, as a dash break is: the line ends on the box's own last letter
-        this.items.push({
+        const cut: Penalty = {
           type: ItemType.Penalty,
           penalty:
             after === JunctionBreak.Anywhere ? NEAR_PROHIBITIVE_PENALTY : INSIDE_WORD_PENALTY,
@@ -550,12 +554,24 @@ export class ItemBuilder {
           hyphen: false,
           rp: box.rp,
           run: runIndex,
-          ...(after === JunctionBreak.Anywhere
-            ? { wordWidth: measure.width(token, run), lastResort: plan.longProse }
-            : null),
-        } satisfies Penalty);
+        };
+        if (after === JunctionBreak.Anywhere) {
+          cut.lastResort = plan.longProse;
+          cuts.push(cut);
+        }
+        this.items.push(cut);
       } else if (after === JunctionBreak.ZeroWidthSpace) {
         this.pushZeroWidthBreak(runIndex);
+      }
+      const endsAPiece =
+        q === pieceCount - 1 ||
+        after === JunctionBreak.Dash ||
+        after === JunctionBreak.NearProhibitiveDash ||
+        after === JunctionBreak.ZeroWidthSpace;
+      if (endsAPiece) {
+        for (const cut of cuts) cut.wordWidth = accWidth - pieceStartWidth;
+        cuts = [];
+        pieceStartWidth = accWidth;
       }
     }
   }

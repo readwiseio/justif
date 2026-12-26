@@ -1435,6 +1435,24 @@ describe("breaks inside a URL", () => {
     expect(firstEnd.type === ItemType.Penalty && firstEnd.wordWidth !== undefined).toBe(true);
   });
 
+  it("breaks a long dashed compound at its dashes, never between two letters of a piece that fits", () => {
+    const compound = "jack-of-all-trades-and-master-of-none-in-the-old-village";
+    const dashed = buildItems(
+      [{ text: `He was a ${compound} sort of man, and said so.`, run: 0 }],
+      [run],
+      defaultBuildOptions,
+      mockMeasure,
+    );
+    const widest = mockMeasure.width("village", run);
+    for (let width = Math.ceil(widest * 2); width <= mockMeasure.width(compound, run); width += 3) {
+      const cut = breakParagraph(dashed, width, defaultBreakOptions).breakpoints.filter((at) => {
+        const item = dashed.items[at]!;
+        return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+      });
+      expect(cut.length, `at ${width}px`).toBe(0);
+    }
+  });
+
   it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
     const hash = "0123456789abcdef0123456789abcdef";
     const hashed = buildItems(
