@@ -5045,7 +5045,7 @@ function leadingRunWidth(para, line) {
   let lastOfRun = line.start;
   for (let at = line.start; at < line.end; at++) {
     const item = items[at];
-    if (item.type !== ItemType.Box) continue;
+    if (item.type !== ItemType.Box || item.width === 0) continue;
     if (run === void 0) run = item.run;else if (item.run !== run) return cumW[lastOfRun + 1] - cumW[line.start] - line.leftHang;
     lastOfRun = at;
   }

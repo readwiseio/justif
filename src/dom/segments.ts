@@ -129,7 +129,8 @@ function leadingRunWidth(para: ParagraphItems, line: Line): number {
   let lastOfRun = line.start;
   for (let at = line.start; at < line.end; at++) {
     const item = items[at]!;
-    if (item.type !== ItemType.Box) continue;
+    // a box that takes no room (a word joiner alone) is no run to pull up
+    if (item.type !== ItemType.Box || item.width === 0) continue;
     if (run === undefined) run = item.run;
     // a space between the two runs goes with the run after it
     else if (item.run !== run) return cumW[lastOfRun + 1]! - cumW[line.start]! - line.leftHang;
