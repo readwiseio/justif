@@ -323,7 +323,7 @@ function measureLineExtent(entries: readonly LineEntry[], range: Range, rtl: boo
     // on the segment (unlike end margins, whose carrier can be transferred
     // to a hyphen or hoisted out of a closing clone).
     modelPx += seg?.marginStartPx ?? 0;
-    // a repeated end margin is taken back by its carrier's padding: the pair adds nothing
+    // a repeated end margin is not the line's: its carrier takes it back, or leaves it as room at the end
     const me = el === mirrorEl ? 0 : parseFloat(marginEndEl.style.marginInlineEnd) || 0;
     modelPx += me;
     ownMargins += me;
