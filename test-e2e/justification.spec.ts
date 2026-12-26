@@ -265,7 +265,7 @@ test("a paragraph that fits one line once its opening quote hangs is left to the
   expect(result).toEqual({ linesBefore: 2, lines: 1, native: true, hangs: true });
 });
 
-test("unbreakable text wider than its column is left to the browser, which breaks inside it", async ({
+test("unbreakable text wider than its column is broken inside it, not set on one line", async ({
   page,
 }) => {
   const result = await page.evaluate(async () => {
@@ -273,13 +273,13 @@ test("unbreakable text wider than its column is left to the browser, which break
     p.textContent = "ISBN\u00a09780765377135978076537714297807653771599780765377166";
     p.style.cssText = "width: 200px; text-align: justify; overflow-wrap: break-word;";
     document.getElementById("host")!.append(p);
-    const before = p.outerHTML;
     const controller = window.__justif.justify(p, { hyphenate: false });
     await controller.ready;
     const range = document.createRange();
     range.selectNodeContents(p);
+    const rows = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
     const out = {
-      untouched: p.outerHTML === before,
+      severalLines: rows.size > 1,
       insideColumn: range.getBoundingClientRect().right <= p.getBoundingClientRect().right + 0.5,
     };
     controller.destroy();
@@ -287,7 +287,7 @@ test("unbreakable text wider than its column is left to the browser, which break
     return out;
   });
 
-  expect(result).toEqual({ untouched: true, insideColumn: true });
+  expect(result).toEqual({ severalLines: true, insideColumn: true });
 });
 
 test("one-line native elements promote and demote as their measure changes", async ({ page }) => {
