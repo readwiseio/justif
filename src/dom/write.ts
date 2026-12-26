@@ -485,9 +485,11 @@ export function endMarginMirror(entries: readonly LineEntry[]): HTMLElement | un
   return last.marginEndEl === text.el ? undefined : text.el;
 }
 
-/** Writes a line's end margin on its carrier and, where the line needs it,
- * on the segment of its last text too: the carrier takes that copy back with
- * padding, so the advance is the same and its paint still reaches the hung glyph. */
+/** Writes a line's end margin on its carrier and, where the line needs it, on the segment of its
+ * last text too. A carrier that is an enclosing inline takes that copy back with padding, so its
+ * paint still reaches the hung glyph. A carrier that is itself a segment paints nothing and the
+ * sheet pins its padding to zero: the line then has that much more room at its end, which no
+ * engine can fill. */
 export function writeEndMargin(
   carrier: HTMLElement,
   mirror: HTMLElement | undefined,
@@ -495,12 +497,13 @@ export function writeEndMargin(
 ): void {
   carrier.style.marginInlineEnd = px(marginPx);
   if (mirror === undefined) return;
+  const takesBack = !carrier.classList.contains("justif-seg");
   if (marginPx < 0) {
     mirror.style.marginInlineEnd = px(marginPx);
-    carrier.style.paddingInlineEnd = px(-marginPx);
+    if (takesBack) carrier.style.paddingInlineEnd = px(-marginPx);
   } else {
     mirror.style.marginInlineEnd = "";
-    carrier.style.paddingInlineEnd = "";
+    if (takesBack) carrier.style.paddingInlineEnd = "";
   }
 }
 

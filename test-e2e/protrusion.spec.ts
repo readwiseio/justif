@@ -874,7 +874,10 @@ test("a line's edge glyphs hang the same with a host's zero-width handles around
         padding: (markClone
           ? [markClone, ...markClone.querySelectorAll<HTMLElement>("*")]
           : []
-        ).reduce((sum, element) => sum + (parseFloat(element.style.paddingInlineEnd) || 0), 0),
+        ).reduce(
+          (sum, element) => sum + (parseFloat(getComputedStyle(element).paddingInlineEnd) || 0),
+          0,
+        ),
       });
       controller.destroy();
       marked.remove();

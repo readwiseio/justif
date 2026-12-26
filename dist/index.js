@@ -2795,12 +2795,13 @@ function endMarginMirror(entries) {
 function writeEndMargin(carrier, mirror, marginPx) {
   carrier.style.marginInlineEnd = px(marginPx);
   if (mirror === void 0) return;
+  const takesBack = !carrier.classList.contains("justif-seg");
   if (marginPx < 0) {
     mirror.style.marginInlineEnd = px(marginPx);
-    carrier.style.paddingInlineEnd = px(-marginPx);
+    if (takesBack) carrier.style.paddingInlineEnd = px(-marginPx);
   } else {
     mirror.style.marginInlineEnd = "";
-    carrier.style.paddingInlineEnd = "";
+    if (takesBack) carrier.style.paddingInlineEnd = "";
   }
 }
 function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines, leadingFloat, previousFloat, generated) {
