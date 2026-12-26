@@ -4086,6 +4086,9 @@ function createCorrectionPass(host) {
         }
       }
     } else if (entry.guard === "live") {
+      if (entry.guardProperty === "contain" && width < entry.pending.contentWidth) {
+        entry.sizesItsAncestor = true;
+      }
       revertGuard(entry);
       return;
     }

@@ -366,6 +366,12 @@ export function createCorrectionPass(host: CorrectionHost) {
       // content was not the cause (or an author `!important` outranks the
       // declaration). Take it off and read again — removing it moves the width
       // once more, so the break has to wait for that pass.
+      // Containment that left the paragraph NARROWER than it was broken at
+      // shows the same thing a collapse does: an ancestor is sized from it,
+      // down to whatever else that ancestor holds (an image, a credit line).
+      if (entry.guardProperty === "contain" && width < entry.pending.contentWidth) {
+        entry.sizesItsAncestor = true;
+      }
       revertGuard(entry);
       return;
     }
