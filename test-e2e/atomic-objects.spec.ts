@@ -628,6 +628,60 @@ test("a line the engine re-breaks is set from its own widths", async ({ page }) 
   expect(result.worstWordSpacing).toBeLessThan(20);
 });
 
+test("a line the engine re-breaks is set from its own widths when it opens with a hanging quote", async ({
+  page,
+}) => {
+  // The opening quote hangs into the margin, so the line's first segment starts
+  // left of the measure and the moved tail, which starts at the measure, has to
+  // be told from it all the same.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const out: {
+      width: number;
+      lines: number;
+      worstWordSpacing: number;
+      worstDeviation: number;
+    }[] = [];
+    for (let width = 236; width <= 262; width += 0.5) {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;word-spacing:2px;font:17px/1.5 Georgia,serif;margin:0`;
+      p.innerHTML =
+        "\u201CThe reference <em>Fig.\u00A07</em> stays intact while the numbered note " +
+        "No.\u202F12 remains together in justified prose across several ordinary lines.";
+      document.getElementById("host")!.replaceChildren(p);
+      p.scrollIntoView({ block: "center" });
+      const controller = window.__justif.justify(p, {
+        hyphenate: window.__justif.hyphenateEnUS,
+      });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const geometry = window.__justifLines(p);
+      const spacings = [...p.querySelectorAll<HTMLElement>(".justif-seg")]
+        .filter((seg) => /\s/.test(seg.textContent ?? ""))
+        .map((seg) => Math.abs(parseFloat(getComputedStyle(seg).wordSpacing) || 0));
+      out.push({
+        width,
+        lines: geometry.lines.length,
+        worstWordSpacing: Math.max(0, ...spacings),
+        worstDeviation: Math.max(
+          0,
+          ...geometry.lines
+            .slice(0, -1)
+            .map((line) => Math.abs(line.right - geometry.contentRight)),
+        ),
+      });
+      controller.destroy();
+      p.remove();
+    }
+    return out;
+  });
+
+  for (const measure of result) {
+    expect(measure.lines, `lines at ${measure.width}px`).toBeGreaterThan(3);
+    expect(measure.worstWordSpacing, `widest word space at ${measure.width}px`).toBeLessThan(20);
+  }
+});
+
 test("a corrected line keeps its tail where two text segments meet with no space", async ({
   page,
 }) => {
