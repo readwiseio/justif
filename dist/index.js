@@ -2651,12 +2651,13 @@ var HAS_GLYPH = /[^\u2060\ufeff]/;
 function endMarginMirror(entries) {
   const last = entries[entries.length - 1];
   if (last === void 0 || last.paintEndEl !== void 0) return void 0;
+  const drawsNothing = seg => seg.atomic !== void 0 ? !seg.atomic.box.inFlow : !HAS_GLYPH.test(seg.text);
   let at = entries.length - 1;
-  while (at >= 0 && entries[at].seg !== null && !HAS_GLYPH.test(entries[at].seg.text)) at--;
-  const text = entries[at];
-  if (at < 0 || at === entries.length - 1 || text === void 0 || text.seg === null) return void 0;
-  if (text.seg.atomic !== void 0 || last.marginEndEl === text.el) return void 0;
-  return text.el;
+  while (at >= 0 && entries[at].seg !== null && drawsNothing(entries[at].seg)) at--;
+  const text = at < 0 ? void 0 : entries[at];
+  if (text === void 0 || at === entries.length - 1 || text.seg === null) return void 0;
+  if (text.seg.atomic !== void 0 || text.paintEndEl !== void 0) return void 0;
+  return last.marginEndEl === text.el ? void 0 : text.el;
 }
 function writeEndMargin(carrier, mirror, marginPx) {
   carrier.style.marginInlineEnd = px(marginPx);
@@ -3766,7 +3767,7 @@ function applyCorrections(corrections) {
       c.marginEl.style.marginInlineEnd = "0px";
       if (c.mirrorEl !== void 0) c.marginEl.style.paddingInlineEnd = "";
     }
-    writeEndMargin(target, target === c.mirrorEl ? void 0 : c.mirrorEl, c.marginPx);
+    writeEndMargin(target, c.mirrorEl, c.marginPx);
   }
 }
 

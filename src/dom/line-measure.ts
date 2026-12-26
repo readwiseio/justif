@@ -843,6 +843,6 @@ export function applyCorrections(corrections: readonly Correction[]): void {
       c.marginEl.style.marginInlineEnd = "0px";
       if (c.mirrorEl !== undefined) c.marginEl.style.paddingInlineEnd = "";
     }
-    writeEndMargin(target, target === c.mirrorEl ? undefined : c.mirrorEl, c.marginPx);
+    writeEndMargin(target, c.mirrorEl, c.marginPx);
   }
 }
