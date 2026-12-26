@@ -302,6 +302,10 @@ export interface ParagraphScan {
    * preserve `text-align: justify-all` in computed style are recognized
    * directly too. */
   justifyAll: boolean;
+  /** The author lets the engine break inside a word too wide for the line
+   * (`overflow-wrap: break-word` or `anywhere`, `word-break: break-all` or
+   * `break-word`), so natively such a word never leaves the measure. */
+  breaksLongWords: boolean;
   /** The engine sets a forced line break at the start edge: `text-align-last` names no other alignment. */
   forcedBreakAtStart: boolean;
   /** Paragraph direction. "rtl" only for PURE-RTL paragraphs (Hebrew/
@@ -1506,6 +1510,11 @@ export function readParagraph(p: HTMLElement, batch?: ScanBatch): ParagraphScan 
     lineHeightPx: Number.isFinite(lineHeightPx) ? lineHeightPx : null,
     pinIntrinsicSize,
     justifyAll: cs.textAlign === "justify-all" || cs.textAlignLast === "justify",
+    breaksLongWords:
+      cs.overflowWrap === "break-word" ||
+      cs.overflowWrap === "anywhere" ||
+      cs.wordBreak === "break-all" ||
+      cs.wordBreak === "break-word",
     forcedBreakAtStart: [
       "auto",
       "start",

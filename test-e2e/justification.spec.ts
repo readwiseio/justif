@@ -622,3 +622,53 @@ test("a line that ends where a painted inline closes is set to its measure", asy
     ).toBeLessThan(1);
   }
 });
+
+test("a word wider than the line is left to the browser where the author's CSS breaks inside words", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const prose =
+      "Some background on his story was taken from his online biography, " +
+      "http://mentalathlete.wordpress.com/about/in-melbourne-memory-athletes-open-up-shop/, and the rest of it from " +
+      "personal correspondence over several years.";
+    const set = async (css: string, width: number) => {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:17px/1.5 Georgia,serif;margin:0;${css}`;
+      p.textContent = prose;
+      document.getElementById("host")!.replaceChildren(p);
+      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const inkEnd = Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+      const read = () => ({
+        over: inkEnd - p.getBoundingClientRect().right,
+        set: p.hasAttribute("data-justif"),
+      });
+      const narrow = read();
+      // widened until the word fits, the paragraph is justif's again
+      p.style.width = "900px";
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const wide = p.hasAttribute("data-justif");
+      controller.destroy();
+      p.remove();
+      return { ...narrow, wide };
+    };
+    return {
+      breaking: await set("overflow-wrap:break-word", 260),
+      anywhere: await set("overflow-wrap:anywhere", 260),
+      plain: await set("", 260),
+    };
+  });
+
+  // the engine broke the word, so nothing runs past the column
+  expect(result.breaking.over).toBeLessThan(1);
+  expect(result.breaking.set).toBe(false);
+  expect(result.breaking.wide).toBe(true);
+  expect(result.anywhere.over).toBeLessThan(1);
+  // with no licence to break inside a word, the word overflows natively too and the paragraph stays set
+  expect(result.plain.set).toBe(true);
+  expect(result.plain.over).toBeGreaterThan(20);
+});
