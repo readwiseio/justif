@@ -249,8 +249,9 @@ interface LineExtent {
 function sharesLineBox(
   rect: DOMRect,
   lineRect: DOMRect,
-  /** The first entry's start margin, in client pixels. It moves that entry's
-   * rect off the line's start edge, which is where a moved entry lands. */
+  /** The first entry's start margin, in client pixels. A hung opening mark's
+   * moves that entry's rect off the line's start edge, which is where a moved
+   * entry lands. (One carried by a padded inline leaves the check looser.) */
   lineStartMarginPx: number,
   rtl: boolean,
 ): boolean {
