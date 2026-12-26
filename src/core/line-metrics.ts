@@ -19,6 +19,7 @@
 import { maxEndingStretch } from "./badness.js";
 import {
   type Box,
+  isGlyphless,
   type Item,
   ItemType,
   type LineWidths,
@@ -41,7 +42,7 @@ export function breakRp(items: readonly Item[], b: number): number {
   let endBox: Box | undefined;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i]!;
-    if (prev.type === ItemType.Box) {
+    if (prev.type === ItemType.Box && !isGlyphless(prev)) {
       endBox = prev;
       break;
     }
@@ -79,7 +80,9 @@ export function rpAt(it: Item, endBox: Box | undefined): number {
  * one, and nothing when the line opens on anything but a box.
  */
 export function startHang(items: readonly Item[], start: number, line: number): number {
-  const it = items[start];
+  let at = start;
+  while (items[at] !== undefined && isGlyphless(items[at]!)) at++;
+  const it = items[at];
   if (it === undefined || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
 }
