@@ -3499,9 +3499,9 @@ function segmentTextPoint(el, index) {
     offset: last.length
   };
 }
-function sharesLineBox(rect, lineRect, rtl) {
+function sharesLineBox(rect, lineRect, lineStartMarginPx, rtl) {
   if (rect.width === 0 && rect.height === 0) return true;
-  const startsAtLineStart = lineRect.width > LINE_START_TOLERANCE_PX && (rtl ? rect.right >= lineRect.right - LINE_START_TOLERANCE_PX : rect.left <= lineRect.left + LINE_START_TOLERANCE_PX);
+  const startsAtLineStart = lineRect.width > LINE_START_TOLERANCE_PX && (rtl ? rect.right >= lineRect.right + lineStartMarginPx - LINE_START_TOLERANCE_PX : rect.left <= lineRect.left - lineStartMarginPx + LINE_START_TOLERANCE_PX);
   const below = rect.top > lineRect.top + LINE_START_TOLERANCE_PX;
   return !(startsAtLineStart && below);
 }
@@ -3511,6 +3511,7 @@ function measureLineExtent(entries, range, rtl) {
   let modelPx = 0;
   let ownMargins = 0;
   let lineRect = null;
+  let lineStartMarginPx = 0;
   let unmeasurable = false;
   let split = false;
   for (let index = 0; index < entries.length; index++) {
@@ -3522,12 +3523,13 @@ function measureLineExtent(entries, range, rtl) {
     if (lineRect === null) {
       elRect = el.getBoundingClientRect();
       lineRect = elRect;
+      lineStartMarginPx = seg?.marginStartPx ?? 0;
     }
     const later = index > 0;
     if (seg === null || seg.edgeTrim.lead === 0 && seg.edgeTrim.trail === 0) {
       const rect = elRect ?? el.getBoundingClientRect();
       rectPx += rect.width;
-      if (later && !sharesLineBox(rect, lineRect, rtl)) split = true;
+      if (later && !sharesLineBox(rect, lineRect, lineStartMarginPx, rtl)) split = true;
     } else {
       if (seg.transformChangesLength === true) unmeasurable = true;
       const start = segmentTextPoint(el, seg.edgeTrim.lead);
@@ -3539,7 +3541,7 @@ function measureLineExtent(entries, range, rtl) {
         range.setEnd(end.node, end.offset);
         const rect = range.getBoundingClientRect();
         rectPx += rect.width;
-        if (later && !sharesLineBox(rect, lineRect, rtl)) split = true;
+        if (later && !sharesLineBox(rect, lineRect, lineStartMarginPx, rtl)) split = true;
         modelPx += seg.edgeTrim.modelPx;
       }
     }
