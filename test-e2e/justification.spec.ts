@@ -567,7 +567,6 @@ test("text-indent paragraphs: indented first line, all lines flush", async ({ pa
   }
 });
 
-<<<<<<< HEAD
 test("a line that ends where a painted inline closes is set to its measure", async ({ page }) => {
   // The inline's bounding rect is the union of the lines it crosses. When an
   // earlier one ends in a comma that hangs past the measure, the union ends
@@ -611,63 +610,10 @@ test("a line that ends where a painted inline closes is set to its measure", asy
         plain: plain.lines[1]!.right - plain.contentRight,
         painted: painted.lines[1]!.right - painted.contentRight,
       });
-=======
-test("a short line is closed with a forced break when the next line's first run would fit beside it", async ({
-  page,
-}) => {
-  // "Mishter Lusk[40]" is too wide for one line and the marker is welded to
-  // "Lusk", so the first line is "Mishter" alone. Chromium 133 (the Android
-  // WebView's) breaks a line where an element starts with no space before it:
-  // "Lusk" fits beside "Mishter", so it pulled "Lusk" up and left the marker
-  // on a row of its own.
-  await openFixture(page);
-  const result = await page.evaluate(async () => {
-    const out: {
-      width: number;
-      forced: boolean;
-      rows: number;
-      markerRow: number;
-      wordRow: number;
-    }[] = [];
-    // how wide the two words are on one row, set natively
-    const probe = document.createElement("span");
-    probe.style.cssText = "font:27px/1.4 Georgia,serif;white-space:nowrap";
-    probe.textContent = "Mishter Lusk";
-    document.getElementById("host")!.replaceChildren(probe);
-    const twoWords = probe.getBoundingClientRect().width;
-    for (let width = Math.ceil(twoWords) + 2; width <= Math.ceil(twoWords) + 40; width += 4) {
-      const p = document.createElement("p");
-      p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0`;
-      p.innerHTML = 'Mishter Lusk<a href="#n">[40]</a>';
-      document.getElementById("host")!.replaceChildren(p);
-      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
-      await controller.ready;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const segments = [...p.querySelectorAll<HTMLElement>(".justif-seg")];
-      const rowOf = (text: string): number =>
-        Math.round(
-          (segments.find((segment) => segment.textContent?.includes(text))?.getBoundingClientRect()
-            .top ?? NaN) - p.getBoundingClientRect().top,
-        );
-      // the model's own lines: "Mishter" alone, then the word with its marker
-      if (p.hasAttribute("data-justif") && segments[0]?.textContent?.trim() === "Mishter") {
-        out.push({
-          width,
-          forced: p.querySelector(".justif-soft-break") !== null,
-          rows: new Set(segments.map((segment) => Math.round(segment.getBoundingClientRect().top)))
-            .size,
-          wordRow: rowOf("Lusk"),
-          markerRow: rowOf("[40]"),
-        });
-      }
-      controller.destroy();
-      p.remove();
->>>>>>> origin/artem/force-break-before-a-run-boundary
     }
     return out;
   });
 
-<<<<<<< HEAD
   expect(result.length, "widths where the inline crosses a hung comma").toBeGreaterThan(3);
   for (const measure of result) {
     expect(
@@ -733,7 +679,61 @@ test("a word wider than the line is left to the browser where the author's CSS b
   expect(result.plain.set).toBe(true);
   expect(result.plain.over).toBeGreaterThan(20);
 });
-=======
+
+test("a short line is closed with a forced break when the next line's first run would fit beside it", async ({
+  page,
+}) => {
+  // "Mishter Lusk[40]" is too wide for one line and the marker is welded to
+  // "Lusk", so the first line is "Mishter" alone. Chromium 133 (the Android
+  // WebView's) breaks a line where an element starts with no space before it:
+  // "Lusk" fits beside "Mishter", so it pulled "Lusk" up and left the marker
+  // on a row of its own.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const out: {
+      width: number;
+      forced: boolean;
+      rows: number;
+      markerRow: number;
+      wordRow: number;
+    }[] = [];
+    // how wide the two words are on one row, set natively
+    const probe = document.createElement("span");
+    probe.style.cssText = "font:27px/1.4 Georgia,serif;white-space:nowrap";
+    probe.textContent = "Mishter Lusk";
+    document.getElementById("host")!.replaceChildren(probe);
+    const twoWords = probe.getBoundingClientRect().width;
+    for (let width = Math.ceil(twoWords) + 2; width <= Math.ceil(twoWords) + 40; width += 4) {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0`;
+      p.innerHTML = 'Mishter Lusk<a href="#n">[40]</a>';
+      document.getElementById("host")!.replaceChildren(p);
+      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const segments = [...p.querySelectorAll<HTMLElement>(".justif-seg")];
+      const rowOf = (text: string): number =>
+        Math.round(
+          (segments.find((segment) => segment.textContent?.includes(text))?.getBoundingClientRect()
+            .top ?? NaN) - p.getBoundingClientRect().top,
+        );
+      // the model's own lines: "Mishter" alone, then the word with its marker
+      if (p.hasAttribute("data-justif") && segments[0]?.textContent?.trim() === "Mishter") {
+        out.push({
+          width,
+          forced: p.querySelector(".justif-soft-break") !== null,
+          rows: new Set(segments.map((segment) => Math.round(segment.getBoundingClientRect().top)))
+            .size,
+          wordRow: rowOf("Lusk"),
+          markerRow: rowOf("[40]"),
+        });
+      }
+      controller.destroy();
+      p.remove();
+    }
+    return out;
+  });
+
   expect(result.length, "widths where the first line is the first word alone").toBeGreaterThan(1);
   for (const measure of result) {
     const at = `at ${measure.width}px`;
@@ -742,4 +742,3 @@ test("a word wider than the line is left to the browser where the author's CSS b
     expect(measure.markerRow, `the marker sits on its word's row ${at}`).toBe(measure.wordRow);
   }
 });
->>>>>>> origin/artem/force-break-before-a-run-boundary
