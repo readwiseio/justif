@@ -3489,12 +3489,16 @@ function fragmentForLine(rects, lineRect, rtl) {
   return best;
 }
 var ZERO_WIDTH = /[\u2060\ufeff]/g;
-var BREAKING_SPACE = /[ \t\n\r\f\u2000-\u200a\u205f\u3000]/;
-function unspacedJunction(before, after) {
-  const end = (before.seg?.text ?? "").replace(ZERO_WIDTH, "");
-  const start = (after.seg?.text ?? "").replace(ZERO_WIDTH, "");
-  if (end === "" || start === "") return false;
-  return !BREAKING_SPACE.test(end.slice(-1)) && !BREAKING_SPACE.test(start[0]);
+var BREAKING_SPACE = /[ \t\n\r\f\u2000-\u2006\u2008-\u200a\u205f\u3000]/;
+function hasUnspacedJunction(entries) {
+  let end = "";
+  for (const entry of entries) {
+    const text = (entry.seg?.text ?? "").replace(ZERO_WIDTH, "");
+    if (text === "") continue;
+    if (end !== "" && !BREAKING_SPACE.test(end) && !BREAKING_SPACE.test(text[0])) return true;
+    end = text.slice(-1);
+  }
+  return false;
 }
 function foreignMutated(entries) {
   return entries.some(_ref22 => {
@@ -3855,7 +3859,7 @@ function measureCorrections(pending, detailed) {
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
           const physicalFit = besideFloat || split;
-          const junctionSpare = entries.some(entry => entry.seg?.atomic !== void 0) || textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1], entry)) ? OBJECT_WRAP_SPARE_PX : 0;
+          const junctionSpare = entries.some(entry => entry.seg?.atomic !== void 0) || hasUnspacedJunction(textEntries) ? OBJECT_WRAP_SPARE_PX : 0;
           const physicalLayout = layout - ownMargins;
           let adjustmentPx;
           if (physicalFit) {
