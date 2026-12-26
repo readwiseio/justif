@@ -238,7 +238,7 @@ test("a paragraph that fits one line once its opening quote hangs is left to the
   const result = await page.evaluate(async () => {
     const p = document.createElement("p");
     p.textContent = "“Show me some of them” she said";
-    p.style.cssText = "width: 1000px; text-align: justify; font: 17px Georgia, serif;";
+    p.style.cssText = "width: 1000px; text-align: justify; font: 40px Georgia, serif;";
     document.getElementById("host")!.append(p);
     const range = document.createRange();
     range.selectNodeContents(p);
