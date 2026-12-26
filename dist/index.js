@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-A45SVOHM.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-A45SVOHM.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-OIHEQTOX.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-OIHEQTOX.js';
 
 // src/core/errors.ts
 function describeError(error) {
