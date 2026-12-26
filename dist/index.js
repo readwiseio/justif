@@ -3424,15 +3424,15 @@ function measureLineExtent(entries, range, rtl) {
 function contentEndOf(fragment, fragments, rtl) {
   return rtl ? fragment.left + fragments.insetLeft : fragment.right - fragments.insetRight;
 }
-function fragmentRectOn(el, on) {
+function fragmentRectOn(el, on, rtl) {
   const fragments = el.getClientRects();
   if (fragments.length < 2) return el.getBoundingClientRect();
   const row = on.getBoundingClientRect();
-  const middle = (row.left + row.right) / 2;
+  const start = rtl ? row.right : row.left;
   let best = null;
   let bestOverlap = 0;
   for (const fragment of fragments) {
-    if (fragment.width === 0 || middle < fragment.left - 1 || middle > fragment.right + 1) continue;
+    if (fragment.width === 0 || start < fragment.left - 1 || start > fragment.right + 1) continue;
     const overlap = Math.min(fragment.bottom, row.bottom) - Math.max(fragment.top, row.top);
     if (overlap > bestOverlap) {
       best = fragment;
@@ -3445,9 +3445,9 @@ function paintedEndOf(entries, endText, range, rtl, scale) {
   const paintEndEntry = entries[entries.length - 1];
   let paintRect;
   if (paintEndEntry.paintEndEl !== void 0) {
-    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.paintEndEl, paintEndEntry.el, rtl);
   } else if (paintEndEntry.seg !== null && paintEndEntry.seg.marginEndOwner !== void 0 && paintEndEntry.marginEndEl !== paintEndEntry.el) {
-    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, paintEndEntry.el);
+    paintRect = fragmentRectOn(paintEndEntry.marginEndEl, paintEndEntry.el, rtl);
   } else if (paintEndEntry.seg === null) {
     paintRect = paintEndEntry.el.getBoundingClientRect();
   } else {
