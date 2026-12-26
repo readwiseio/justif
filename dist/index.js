@@ -5034,9 +5034,10 @@ function setWidth(para, line) {
 function runsTogether(para, line, next) {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  const room = line.width + RUN_TOGETHER_SLACK_PX - setWidth(para, line) - space;
-  if (room <= 0) return false;
-  return Math.min(setWidth(para, next), leadingRunWidth(para, next)) <= room;
+  const unused = line.width - setWidth(para, line) - space;
+  if (unused + RUN_TOGETHER_SLACK_PX <= 0) return false;
+  if (setWidth(para, next) <= unused + RUN_TOGETHER_SLACK_PX) return true;
+  return leadingRunWidth(para, next) <= unused;
 }
 function leadingRunWidth(para, line) {
   const items = para.items,

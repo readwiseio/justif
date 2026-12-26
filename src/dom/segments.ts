@@ -112,10 +112,13 @@ function setWidth(para: ParagraphItems, line: Line): number {
 function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  const room = line.width + RUN_TOGETHER_SLACK_PX - setWidth(para, line) - space;
+  const unused = line.width - setWidth(para, line) - space;
   // a full line leaves no room for anything, which is nearly every line
-  if (room <= 0) return false;
-  return Math.min(setWidth(para, next), leadingRunWidth(para, next)) <= room;
+  if (unused + RUN_TOGETHER_SLACK_PX <= 0) return false;
+  if (setWidth(para, next) <= unused + RUN_TOGETHER_SLACK_PX) return true;
+  // The slack is for a whole line the engine measures a little narrower. A first run gets none:
+  // a break forced after a line that fills its column is wrapped to a row of its own.
+  return leadingRunWidth(para, next) <= unused;
 }
 
 /**
