@@ -1380,6 +1380,19 @@ describe("breaks inside a URL", () => {
     }
   });
 
+  it("never cuts it in an indented paragraph whose later lines it fits", () => {
+    for (const indent of [24, 60]) {
+      for (let width = Math.ceil(urlWidth); width <= urlWidth + indent; width++) {
+        const taken = breakParagraph(para, [width - indent, width], defaultBreakOptions);
+        const cut = taken.breakpoints.filter((at) => {
+          const item = para.items[at]!;
+          return item.type === ItemType.Penalty && item.wordWidth !== undefined;
+        });
+        expect(cut.length, `at ${width}px, indent ${indent}`).toBe(0);
+      }
+    }
+  });
+
   it("cuts a word with no punctuation that is wider than the line, and leaves no line too full", () => {
     const hash = "0123456789abcdef0123456789abcdef";
     const hashed = buildItems(

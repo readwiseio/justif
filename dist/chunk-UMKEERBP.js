@@ -3265,7 +3265,6 @@ function attempt(para, widths, opts, mode) {
     firstBoxAfter = para.firstBoxAfter;
   const lastBoxBefore = para.lastBoxBefore;
   const n = items.length;
-  const narrowestLine = typeof widths === "number" ? widths : Math.min(...widths);
   const firstStart = firstBoxAfter[0];
   let active = {
     item: -1,
@@ -3297,6 +3296,7 @@ function attempt(para, widths, opts, mode) {
     let p;
     let flagged;
     let penWidth;
+    let wordWidth = 0;
     if (it.type === ItemType.Glue) {
       const prev = items[b - 1];
       if (prev === void 0 || prev.type !== ItemType.Box) continue;
@@ -3306,7 +3306,7 @@ function attempt(para, widths, opts, mode) {
     } else if (it.type === ItemType.Penalty) {
       if (it.penalty >= INF_PENALTY) continue;
       if (it.hyphen && !allowHyphens) continue;
-      if (it.wordWidth !== void 0 && it.wordWidth <= narrowestLine) continue;
+      wordWidth = it.wordWidth ?? 0;
       p = it.penalty;
       flagged = it.flagged;
       penWidth = it.width;
@@ -3343,7 +3343,8 @@ function attempt(para, widths, opts, mode) {
       const Yfil = yFilB - cumYfil[start];
       const Z = zB - cumZ[start] + (ezB - cumExpZ[start]);
       const r = lineAdjustmentRatio(L, W, Y, Z, Yfil > 0);
-      if (r >= -1) {
+      const wordFitsALine = wordWidth > 0 && wordWidth <= Math.max(W, lineWidthAt(widths, node.line + 1));
+      if (r >= -1 && !wordFitsALine) {
         let bad;
         let filLine = false;
         let filReachable = true;
@@ -3660,4 +3661,4 @@ function lineText(para, line) {
   return out;
 }
 export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-KK5V2LW2.js.map
+//# sourceMappingURL=chunk-UMKEERBP.js.map
