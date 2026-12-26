@@ -112,7 +112,25 @@ function setWidth(para: ParagraphItems, line: Line): number {
 function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
   const brk = para.items[line.end];
   const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  const nextWidth = Math.min(setWidth(para, next), leadingRunWidth(para, next));
+  return setWidth(para, line) + space + nextWidth <= line.width + RUN_TOGETHER_SLACK_PX;
+}
+
+/**
+ * The natural width of what `line` holds before its first boundary between two source runs.
+ * Chromium 133 breaks a line there (where an element starts with no space before it), so that
+ * much of the line can be pulled up beside the line before it on its own.
+ */
+function leadingRunWidth(para: ParagraphItems, line: Line): number {
+  const { items, cumW } = para;
+  let run: number | undefined;
+  for (let at = line.start; at < line.end; at++) {
+    const item = items[at]!;
+    if (item.type !== ItemType.Box) continue;
+    if (run === undefined) run = item.run;
+    else if (item.run !== run) return cumW[at]! - cumW[line.start]! - line.leftHang;
+  }
+  return Infinity;
 }
 
 /** The joint between `line` and the next line, decided by the item the line
