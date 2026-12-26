@@ -765,3 +765,44 @@ test("a short line is closed with a forced break when the next line's first run 
     expect(measure.markerRow, `the marker sits on its word's row ${at}`).toBe(measure.wordRow);
   }
 });
+
+test("a line is not closed with a forced break for a next line that opens with marks that draw nothing", async ({
+  page,
+}) => {
+  // A highlight opens with elements that hold a word joiner alone. They take no
+  // room, so they "fit" beside any line: a full line then got a forced break,
+  // which the browser wraps to a row of its own.
+  await openFixture(page);
+  const result = await page.evaluate(async () => {
+    const words =
+      "what it should have cost and the engine was not much faster one of the first duties " +
+      "of a programmer would be to rebuild the code that supported it while others made it lighter";
+    const marks = "<b>⁠</b><i>⁠⁠</i><b>⁠</b>";
+    const forcedAt = async (html: string, width: number): Promise<number> => {
+      const p = document.createElement("p");
+      p.style.cssText = `width:${width}px;font:20px/28px Georgia,serif;margin:0`;
+      p.innerHTML = html;
+      document.getElementById("host")!.replaceChildren(p);
+      const controller = window.__justif.justify(p, { hyphenate: () => [] } as object);
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const forced = p.querySelectorAll(".justif-soft-break").length;
+      controller.destroy();
+      p.remove();
+      return forced;
+    };
+    const out: { width: number; before: string; plain: number; marked: number }[] = [];
+    const all = words.split(" ");
+    for (let width = 300; width <= 420; width += 8) {
+      // the marks before each word in turn: at some of them they open a line
+      for (let at = 4; at < all.length - 4; at += 1) {
+        const marked = `${all.slice(0, at).join(" ")} ${marks}${all.slice(at).join(" ")}`;
+        const plain = await forcedAt(words, width);
+        const withMarks = await forcedAt(marked, width);
+        if (withMarks !== plain) out.push({ width, before: all[at]!, plain, marked: withMarks });
+      }
+    }
+    return out;
+  });
+  expect(result, "paragraphs that gained a forced break from the marks").toEqual([]);
+});
