@@ -776,3 +776,141 @@ test("an unchanged native hang does not report or mutate a relayout", async ({ p
   expect(result.before.indent).not.toBe("");
   expect(result.after).toEqual({ ...result.before, styleMutations: 0 });
 });
+
+test("a line's edge glyphs hang the same with a host's zero-width handles around them", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const TEXT =
+      "“But I shall have eleven guesses,” answered Ozma. “Surely I ought to guess one object in " +
+      "eleven correctly; and, if I do, I shall rescue one of the royal family and be safe myself.”";
+    const make = (): HTMLElement => {
+      const p = document.createElement("p");
+      p.style.cssText = "width: 300px; text-align: justify; font: 17px Georgia, serif;";
+      p.textContent = TEXT;
+      host.append(p);
+      return p;
+    };
+    // the Readwise frame's handle: a joiner each side of an absolutely positioned element
+    const handle = (): HTMLElement => {
+      const element = document.createElement("span");
+      element.style.position = "relative";
+      const inner = document.createElement("span");
+      inner.style.cssText = "position:absolute;width:20px;height:20px";
+      element.append("⁠", inner, "⁠");
+      return element;
+    };
+    const rowsOf = (p: Element): { text: string; left: number; right: number }[] => {
+      const rows = new Map<number, { text: string; left: number; right: number }>();
+      const paragraph = p.getBoundingClientRect();
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node as Text;
+        if (!text.parentElement!.closest(".justif-seg")) continue;
+        for (let at = 0; at < text.data.length; at++) {
+          if (/[\s⁠]/.test(text.data[at]!)) continue;
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          const box = range.getBoundingClientRect();
+          if (box.width === 0) continue;
+          const key = Math.round((box.top + box.bottom) / 2 - paragraph.top);
+          const row = rows.get(key) ?? { text: "", left: Infinity, right: -Infinity };
+          row.text += text.data[at];
+          row.left = Math.min(row.left, box.left - paragraph.left);
+          row.right = Math.max(row.right, box.right - paragraph.left);
+          rows.set(key, row);
+        }
+      }
+      return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, row]) => row);
+    };
+
+    const plain = make();
+    const plainController = window.__justif.justify(plain, { expansion: false, tracking: false });
+    await plainController.ready;
+    const plainRows = rowsOf(plain);
+
+    // the same paragraph with a mark over one whole line, handles at the line's two edges; each line in turn
+    const characterEnd = (count: number): number => {
+      let seen = 0;
+      let end = 0;
+      for (; end < TEXT.length && seen < count; end++) if (!/\s/.test(TEXT[end]!)) seen++;
+      return end;
+    };
+    const shifts: { line: string; start: number; end: number; sameLines: boolean }[] = [];
+    // per marked line: the end margin on the segment of its last text, and the padding that takes it back
+    const endMargins: { line: string; text: number; padding: number }[] = [];
+    let before = 0;
+    for (const [index, row] of plainRows.slice(0, -1).entries()) {
+      const from = index === 0 ? 0 : TEXT.indexOf(row.text[0]!, characterEnd(before));
+      const to = characterEnd(before + row.text.length);
+      before += row.text.length;
+      const marked = make();
+      const mark = document.createElement("span");
+      mark.append(handle(), TEXT.slice(from, to), handle());
+      marked.replaceChildren(TEXT.slice(0, from), mark, TEXT.slice(to));
+      const controller = window.__justif.justify(marked, { expansion: false, tracking: false });
+      await controller.ready;
+      const markedRows = rowsOf(marked);
+      shifts.push({
+        line: row.text.slice(-6),
+        start: +((markedRows[index]?.left ?? NaN) - row.left).toFixed(2),
+        end: +((markedRows[index]?.right ?? NaN) - row.right).toFixed(2),
+        sameLines:
+          plainRows.map((r) => r.text).join("|") === markedRows.map((r) => r.text).join("|"),
+      });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // the mark's clone in the set paragraph: its last segment with a glyph ends the line's text
+      const lastText = [...marked.querySelectorAll<HTMLElement>(".justif-seg")]
+        .filter((segment) =>
+          (segment.textContent ?? "").replace(/[\s\u2060]/g, "").endsWith(row.text.slice(-4)),
+        )
+        .at(-1);
+      const markClone = lastText?.parentElement;
+      endMargins.push({
+        line: row.text.slice(-6),
+        text: parseFloat(lastText?.style.marginInlineEnd ?? "") || 0,
+        padding: (markClone
+          ? [markClone, ...markClone.querySelectorAll<HTMLElement>("*")]
+          : []
+        ).reduce(
+          (sum, element) => sum + (parseFloat(getComputedStyle(element).paddingInlineEnd) || 0),
+          0,
+        ),
+      });
+      controller.destroy();
+      marked.remove();
+    }
+    const out = {
+      endMargins,
+      lines: plainRows.length,
+      opensWithAQuote: plainRows[0]!.text.startsWith("“"),
+      quoteHangs: plainRows[0]!.left < -0.5,
+      endsOnPunctuation: plainRows.slice(0, -1).filter((row) => /[.,;”]$/.test(row.text)).length,
+      // a junction of two segments keeps a quarter pixel spare, so an edge may sit that far off
+      moved: shifts.filter(
+        (shift) =>
+          !shift.sameLines || !(Math.abs(shift.start) <= 0.3) || !(Math.abs(shift.end) <= 0.3),
+      ),
+    };
+    plainController.destroy();
+    plain.remove();
+    return out;
+  });
+
+  expect(result.lines).toBeGreaterThan(3);
+  expect(result.opensWithAQuote && result.quoteHangs).toBe(true);
+  expect(result.endsOnPunctuation).toBeGreaterThan(0);
+  expect(result.moved).toEqual([]);
+  // Chromium 133 counts a hang's negative margin in its fit test only on the box that holds the text, so a line that
+  // ends in a hung mark carries it there, and the handle's side takes that copy back with padding
+  const hung = result.endMargins.filter((line) => line.text < -1);
+  expect(hung.length, "marked lines whose last text carries its hang").toBeGreaterThan(0);
+  for (const line of result.endMargins) {
+    expect(line.padding, `padding that takes back the margin of "${line.line}"`).toBeCloseTo(
+      Math.max(0, -line.text),
+      2,
+    );
+  }
+});

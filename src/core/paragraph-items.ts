@@ -1,4 +1,4 @@
-import { type Item, ItemType, type ParagraphItems, type RunMetrics } from "./types.js";
+import { isGlyphless, type Item, ItemType, type ParagraphItems, type RunMetrics } from "./types.js";
 
 /**
  * Attaches cumulative sums and the first-box index to an item stream.
@@ -22,7 +22,10 @@ export function withSums(items: Item[], runs: readonly RunMetrics[]): ParagraphI
 
   for (let i = 0; i < n; i++) {
     const it = items[i]!;
-    lastBoxBefore[i + 1] = it.type === ItemType.Box ? i : lastBoxBefore[i]!;
+    // A box that draws nothing passes the line's end back to the glyph it touches; past a space it ends the line itself
+    const touchesGlyph = i > 0 && items[i - 1]!.type !== ItemType.Glue;
+    lastBoxBefore[i + 1] =
+      it.type === ItemType.Box && !(isGlyphless(it) && touchesGlyph) ? i : lastBoxBefore[i]!;
     let w = 0,
       y = 0,
       yFil = 0,

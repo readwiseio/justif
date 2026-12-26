@@ -195,6 +195,10 @@ interface Box {
      * marker (independent of rp, which may legitimately be zero) to keep
      * wrap-safety margins outside the decoration instead of pinching it. */
     paintedEnd?: boolean;
+    /** This is the first box of a fixed inline boundary: its start edge is set
+     * flush or hangs by the boundary's own amount, unless it holds only word
+     * joiners, which the line's edge looks past (see `isGlyphless`). */
+    paintedStart?: boolean;
     /** Extra stretch/shrink available from font expansion (px). */
     expStretch: number;
     expShrink: number;
@@ -218,6 +222,11 @@ interface Box {
      * than text for it, and nothing that reshapes glyphs may touch it. */
     atomic?: true;
 }
+/** A box that draws nothing and takes no room, such as a host's word joiner
+ * or its out-of-flow element: the line's edge glyph is in the box beside it.
+ * An empty one that carries a painted inline's boundary stays the edge; a
+ * joiner there is the host's handle, which the paint runs through. */
+declare function isGlyphless(it: Item): boolean;
 interface Glue {
     type: typeof ItemType.Glue;
     width: number;
@@ -436,7 +445,8 @@ interface ParagraphItems {
     cumTrackY: Float64Array;
     /** Index of the first box at or after item i (items.length if none). */
     firstBoxAfter: Int32Array;
-    /** Index of the last box STRICTLY BEFORE item i (−1 if none). A break at i
+    /** Index of the last box STRICTLY BEFORE item i (−1 if none), past any box
+     * that draws nothing and touches the glyph before it. A break at i
      * inherits that box's protrusion and hang flex, so the breaker resolves it
      * at every breakpoint; precomputing turns the walk back over penalties and
      * glue into one array read. */
@@ -696,4 +706,4 @@ declare function composeProtrusion(base: ProtrusionTable, user: ProtrusionTable 
  */
 declare function fontProtrusion(familyList: string): ProtrusionTable | undefined;
 
-export { type BuildOptions as B, CJK_CHAR as C, type ExpansionOptions as E, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, kinsokuNotAtLineEnd as v, kinsokuNotAtLineStart as w, latinProtrusion as x, lineWidthAt as y, protrusionCodes as z };
+export { protrusionCodes as A, type BuildOptions as B, CJK_CHAR as C, type ExpansionOptions as E, type Glue as G, type HangingPunctuationMode as H, type Item as I, type LineWidths as L, type Measure as M, type ParagraphItems as P, type RunText as R, type TrackingOptions as T, type RunMetrics as a, type BreakOptions as b, type BreakResult as c, type Line as d, type Box as e, type GlueSpec as f, type Hyphenate as g, type InlineEdge as h, ItemType as i, type Penalty as j, type ProtrusionCodes as k, type ProtrusionTable as l, caseTransformedText as m, cjkBreakAllowed as n, composeProtrusion as o, defaultBreakOptions as p, defaultBuildOptions as q, fontProtrusion as r, graphemes as s, hangingCharacters as t, hangingPunctuation as u, isGlyphless as v, kinsokuNotAtLineEnd as w, kinsokuNotAtLineStart as x, latinProtrusion as y, lineWidthAt as z };

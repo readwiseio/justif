@@ -450,6 +450,60 @@ export interface LineEntry {
   /** Closing decorated-inline clone, when its border edge is the line's
    * physical painted end even though it carries no protrusion margin. */
   paintEndEl?: HTMLElement;
+  /** On the line's last entry: the segment holding the line's last text,
+   * when it carries a copy of the end margin (see `endMarginMirror`). */
+  endMarginMirrorEl?: HTMLElement;
+}
+
+const HAS_GLYPH = /[^\u2060\ufeff]/;
+
+/**
+ * The segment a line's end margin has to be repeated on, if any: the one
+ * holding the line's last text, when only boxes that draw nothing (a host's
+ * word-joiner handles) follow it and the margin sits further out, on one of
+ * them or on the inline that encloses them.
+ *
+ * Chromium 133, the Android WebView's, counts a negative end margin in its fit
+ * test only when it is on the box that holds the overflowing text. Further out
+ * it finds the line too wide by the hang and breaks it at an element boundary.
+ */
+export function endMarginMirror(entries: readonly LineEntry[]): HTMLElement | undefined {
+  const last = entries[entries.length - 1];
+  // a decorated inline's own inset is the carrier's padding: it is not ours to write over
+  if (last === undefined || last.paintEndEl !== undefined) return undefined;
+  // An object in the flow (an image, a note icon) takes room and ends the line itself. One out of
+  // the flow, such as a handle's own positioned child, takes none.
+  const drawsNothing = (seg: RenderSegment): boolean =>
+    seg.atomic !== undefined ? !seg.atomic.box.inFlow : !HAS_GLYPH.test(seg.text);
+  let at = entries.length - 1;
+  while (at >= 0 && entries[at]!.seg !== null && drawsNothing(entries[at]!.seg!)) at--;
+  const text = at < 0 ? undefined : entries[at];
+  if (text === undefined || at === entries.length - 1 || text.seg === null) return undefined;
+  // a margin inside a padded inline would pinch its box, which is what the hoist is for
+  if (text.seg.atomic !== undefined || text.paintEndEl !== undefined) return undefined;
+  return last.marginEndEl === text.el ? undefined : text.el;
+}
+
+/** Writes a line's end margin on its carrier and, where the line needs it, on the segment of its
+ * last text too. A carrier that is an enclosing inline takes that copy back with padding, so its
+ * paint still reaches the hung glyph. A carrier that is itself a segment paints nothing and the
+ * sheet pins its padding to zero: the line then has that much more room at its end, which no
+ * engine can fill. */
+export function writeEndMargin(
+  carrier: HTMLElement,
+  mirror: HTMLElement | undefined,
+  marginPx: number,
+): void {
+  carrier.style.marginInlineEnd = px(marginPx);
+  if (mirror === undefined) return;
+  const takesBack = !carrier.classList.contains("justif-seg");
+  if (marginPx < 0) {
+    mirror.style.marginInlineEnd = px(marginPx);
+    if (takesBack) carrier.style.paddingInlineEnd = px(-marginPx);
+  } else {
+    mirror.style.marginInlineEnd = "";
+    if (takesBack) carrier.style.paddingInlineEnd = "";
+  }
 }
 
 /**
@@ -656,6 +710,12 @@ export function writeParagraph(
       if (prevEntry !== undefined && prevEntry.marginEndEl.style.marginInlineEnd !== "") {
         hyphen.style.marginInlineEnd = prevEntry.marginEndEl.style.marginInlineEnd;
         prevEntry.marginEndEl.style.marginInlineEnd = "";
+        // the hyphen ends the line now and holds its own margin
+        if (prevEntry.endMarginMirrorEl !== undefined) {
+          prevEntry.endMarginMirrorEl.style.marginInlineEnd = "";
+          prevEntry.marginEndEl.style.paddingInlineEnd = "";
+          prevEntry.endMarginMirrorEl = undefined;
+        }
       }
       // Beside a float the hyphen's optical hang is removed from its
       // physical advance rather than carried in the margin above (see
@@ -808,7 +868,6 @@ export function writeParagraph(
     if (segment.marginStartPx !== 0) {
       marginStartEl.style.marginInlineStart = px(segment.marginStartPx);
     }
-    if (segment.marginEndPx !== 0) marginEndEl.style.marginInlineEnd = px(segment.marginEndPx);
     if (segment.cjk === true) {
       // Match the measurement model (isolated cluster advances, no
       // cross-cluster kerning — see RenderSegment.cjk).
@@ -839,12 +898,13 @@ export function writeParagraph(
     } else el.textContent = segment.text;
     container.append(el);
     prevContainer = container;
-    lineElements[lineElements.length - 1]!.push({
-      el,
-      seg: segment,
-      marginEndEl,
-      paintEndEl,
-    });
+    const lineEntries = lineElements[lineElements.length - 1]!;
+    const entry: LineEntry = { el, seg: segment, marginEndEl, paintEndEl };
+    lineEntries.push(entry);
+    if (segment.marginEndPx !== 0) {
+      entry.endMarginMirrorEl = endMarginMirror(lineEntries);
+      writeEndMargin(marginEndEl, entry.endMarginMirrorEl, segment.marginEndPx);
+    }
   }
 
   closeTo(0);

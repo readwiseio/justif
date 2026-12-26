@@ -1,5 +1,5 @@
-import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AYDG4OC6.js';
-export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AYDG4OC6.js';
+import { defaultBreakOptions, hangingCharacters, composeProtrusion, latinProtrusion, defaultBuildOptions, normalizeHangingPunctuation, textMakesBox, graphemes, breakParagraph, layoutLines, fontProtrusion, buildItems, ItemType, breakEndBox, CJK_CHAR, caseTransformedText, INF_PENALTY } from './chunk-AVCCVEFG.js';
+export { composeProtrusion, fontProtrusion, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion } from './chunk-AVCCVEFG.js';
 
 // src/core/errors.ts
 function describeError(error) {
@@ -2647,6 +2647,30 @@ function restoreFocus(held, clone) {
   };
   target.focus(options);
 }
+var HAS_GLYPH = /[^\u2060\ufeff]/;
+function endMarginMirror(entries) {
+  const last = entries[entries.length - 1];
+  if (last === void 0 || last.paintEndEl !== void 0) return void 0;
+  const drawsNothing = seg => seg.atomic !== void 0 ? !seg.atomic.box.inFlow : !HAS_GLYPH.test(seg.text);
+  let at = entries.length - 1;
+  while (at >= 0 && entries[at].seg !== null && drawsNothing(entries[at].seg)) at--;
+  const text = at < 0 ? void 0 : entries[at];
+  if (text === void 0 || at === entries.length - 1 || text.seg === null) return void 0;
+  if (text.seg.atomic !== void 0 || text.paintEndEl !== void 0) return void 0;
+  return last.marginEndEl === text.el ? void 0 : text.el;
+}
+function writeEndMargin(carrier, mirror, marginPx) {
+  carrier.style.marginInlineEnd = px(marginPx);
+  if (mirror === void 0) return;
+  const takesBack = !carrier.classList.contains("justif-seg");
+  if (marginPx < 0) {
+    mirror.style.marginInlineEnd = px(marginPx);
+    if (takesBack) carrier.style.paddingInlineEnd = px(-marginPx);
+  } else {
+    mirror.style.marginInlineEnd = "";
+    if (takesBack) carrier.style.paddingInlineEnd = "";
+  }
+}
 function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines, leadingFloat, previousFloat, generated) {
   if (physicalFitLines === void 0) {
     physicalFitLines = 0;
@@ -2774,6 +2798,11 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       if (prevEntry !== void 0 && prevEntry.marginEndEl.style.marginInlineEnd !== "") {
         hyphen.style.marginInlineEnd = prevEntry.marginEndEl.style.marginInlineEnd;
         prevEntry.marginEndEl.style.marginInlineEnd = "";
+        if (prevEntry.endMarginMirrorEl !== void 0) {
+          prevEntry.endMarginMirrorEl.style.marginInlineEnd = "";
+          prevEntry.marginEndEl.style.paddingInlineEnd = "";
+          prevEntry.endMarginMirrorEl = void 0;
+        }
       }
       if (prevEntry?.seg?.hyphenLetterSpacingPx !== void 0) {
         hyphen.style.letterSpacing = px(prevEntry.seg.hyphenLetterSpacingPx);
@@ -2897,7 +2926,6 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     if (segment.marginStartPx !== 0) {
       marginStartEl.style.marginInlineStart = px(segment.marginStartPx);
     }
-    if (segment.marginEndPx !== 0) marginEndEl.style.marginInlineEnd = px(segment.marginEndPx);
     if (segment.cjk === true) {
       el.style.fontKerning = "none";
       el.style.setProperty("text-spacing-trim", "space-all");
@@ -2923,12 +2951,18 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
     } else el.textContent = segment.text;
     container.append(el);
     prevContainer = container;
-    lineElements[lineElements.length - 1].push({
+    const lineEntries = lineElements[lineElements.length - 1];
+    const entry = {
       el,
       seg: segment,
       marginEndEl,
       paintEndEl
-    });
+    };
+    lineEntries.push(entry);
+    if (segment.marginEndPx !== 0) {
+      entry.endMarginMirrorEl = endMarginMirror(lineEntries);
+      writeEndMargin(marginEndEl, entry.endMarginMirrorEl, segment.marginEndPx);
+    }
   }
   closeTo(0);
   if (lastWasHardBreak) lineElements.pop();
@@ -3376,6 +3410,7 @@ function measureLineExtent(entries, range, rtl) {
   let lineRect = null;
   let unmeasurable = false;
   let split = false;
+  const mirrorEl = entries[entries.length - 1]?.endMarginMirrorEl;
   for (let index = 0; index < entries.length; index++) {
     const _entries$index = entries[index],
       el = _entries$index.el,
@@ -3408,7 +3443,7 @@ function measureLineExtent(entries, range, rtl) {
     }
     if (seg !== null && seg.decorPx !== void 0) modelPx += seg.decorPx;
     modelPx += seg?.marginStartPx ?? 0;
-    const me = parseFloat(marginEndEl.style.marginInlineEnd) || 0;
+    const me = el === mirrorEl ? 0 : parseFloat(marginEndEl.style.marginInlineEnd) || 0;
     modelPx += me;
     ownMargins += me;
   }
@@ -3426,6 +3461,13 @@ function contentEndOf(fragment, fragments, rtl) {
 }
 function paintedEndOf(entries, endText, range, rtl, scale) {
   const paintEndEntry = entries[entries.length - 1];
+  if (paintEndEntry.endMarginMirrorEl !== void 0) {
+    const inkRect = paintEndEntry.endMarginMirrorEl.getBoundingClientRect();
+    return {
+      value: rtl ? -inkRect.left : inkRect.right,
+      rect: inkRect
+    };
+  }
   let paintRect;
   if (paintEndEntry.paintEndEl !== void 0) {
     paintRect = paintEndEntry.paintEndEl.getBoundingClientRect();
@@ -3682,6 +3724,7 @@ function measureCorrections(pending, detailed) {
           paraCorrections.push({
             el: lineEndEntry.el,
             marginEl: lineEndEntry.marginEndEl,
+            mirrorEl: lineEndEntry.endMarginMirrorEl,
             // Spacing now puts the measured painted edge at the requested
             // optical position. Its matching layout exclusion is therefore
             // exactly the intentional hang/overfull amount; deriving this
@@ -3721,8 +3764,11 @@ function applyCorrections(corrections) {
     for (let parent = target.parentElement; parent !== null && !parent.hasAttribute("data-justif") && parent.lastChild === target; parent = target.parentElement) {
       target = parent;
     }
-    if (c.marginEl !== target) c.marginEl.style.marginInlineEnd = "0px";
-    target.style.marginInlineEnd = px(c.marginPx);
+    if (c.marginEl !== target) {
+      c.marginEl.style.marginInlineEnd = "0px";
+      if (c.mirrorEl !== void 0) c.marginEl.style.paddingInlineEnd = "";
+    }
+    writeEndMargin(target, c.mirrorEl, c.marginPx);
   }
 }
 

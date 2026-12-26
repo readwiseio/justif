@@ -19,6 +19,7 @@
 import { maxEndingStretch } from "./badness.js";
 import {
   type Box,
+  isGlyphless,
   type Item,
   ItemType,
   type LineWidths,
@@ -41,7 +42,8 @@ export function breakRp(items: readonly Item[], b: number): number {
   let endBox: Box | undefined;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i]!;
-    if (prev.type === ItemType.Box) {
+    const touchesGlyph = i > 0 && items[i - 1]!.type !== ItemType.Glue;
+    if (prev.type === ItemType.Box && !(isGlyphless(prev) && touchesGlyph)) {
       endBox = prev;
       break;
     }
@@ -76,10 +78,13 @@ export function rpAt(it: Item, endBox: Box | undefined): number {
 /**
  * Left-protrusion credit of the item opening line `line` at `start`: a
  * box's `lpFirst` on the paragraph's first line, its `lp` on every later
- * one, and nothing when the line opens on anything but a box.
+ * one, and nothing when the line opens on anything but a box. A box that
+ * draws nothing (`isGlyphless`) is passed over for the one after it.
  */
 export function startHang(items: readonly Item[], start: number, line: number): number {
-  const it = items[start];
+  let at = start;
+  while (items[at] !== undefined && isGlyphless(items[at]!)) at++;
+  const it = items[at];
   if (it === undefined || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
 }
