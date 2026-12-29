@@ -102,6 +102,13 @@ export interface RenderSegment {
    * can actually give up, so the model never claims a removal the DOM did
    * not make. */
   physicalPadPx?: number;
+  /** Set on the last segment of a line the writer set TIGHT because the line
+   * holds an atomic object: the slack that protects the object's junctions has
+   * to live in the line's spacing, since an end margin sits behind them. The
+   * correction pass reads it to widen its own "is this line set or ragged"
+   * window by the same amount — without that, a line tightened here and
+   * drifting like any other measures as ragged and is never corrected. */
+  objectTightenPx?: number;
   /** Absolute letter-spacing emitted on that hyphen span (the run's own
    * letter-spacing minus hyphenEndHangPx): spacing after the "-" shrinks
    * its advance while the ink still paints past the shortened line box. */

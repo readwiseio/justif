@@ -42,6 +42,7 @@ import { endWithoutCollapsibleSpaces } from "./whitespace.js";
 import {
   CORRECTION_WINDOW_PX,
   FLOAT_WRAP_SPARE_PX,
+  OBJECT_WRAP_SPARE_PX,
   type LineEntry,
   type PendingParagraph,
   px,
@@ -120,6 +121,16 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
     }
   }
   return best;
+}
+
+/** Whether two text segments of one line meet with no space between them. */
+function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
+  const end = before.seg?.text ?? "";
+  const start = after.seg?.text ?? "";
+  if (end === "" || start === "") return false;
+  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
+  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
+  return !/\s$/.test(end) && !/^\s/.test(start);
 }
 
 /**
@@ -520,8 +531,9 @@ export function distributeAdjustment(
 /**
  * Read phase of the measured wrap guarantee: models can drift
  * (variable-font expansion responds per glyph, not per calibration
- * string), and a line whose layout width exceeds the measure runs past
- * it. So measure each intended line's true painted edge, then correct its spacing
+ * string), and a line whose layout width exceeds the measure makes the
+ * browser retreat to a mid-line boundary instead of overflowing. So
+ * measure each intended line's true painted edge, then correct its spacing
  * to the modeled edge and retain only the intentional optical end margin.
  * The provisional safety margin prevents rewrapping until that correction
  * lands. Pure reads (one forced layout for the whole batch, however many
@@ -681,6 +693,7 @@ export function measureCorrections(
         continue;
       }
       let sawInk = false;
+      const wraps = paragraph.style.getPropertyValue("white-space") !== "nowrap";
       const paraCorrections: Correction[] = [];
       for (let li = 0; li < lineElements.length; li++) {
         const entries = lineElements[li]!;
@@ -711,13 +724,17 @@ export function measureCorrections(
         if (unmeasurable) continue;
         // Rects are in client-rect pixels and the model in the paragraph's
         // CSS pixels; they differ under a scaling transform or zoom.
+        const layout = rectPx / fragments.scale + modelPx;
+        const overflow = layout - availableWidth;
         const textEntries = entries.filter(
           (entry): entry is LineEntry & { seg: RenderSegment } => entry.seg !== null,
         );
         const endText = textEntries[textEntries.length - 1];
-        const layout = rectPx / fragments.scale + modelPx;
-        const overflow = layout - availableWidth;
-        if (overflow > CORRECTION_WINDOW_PX) {
+        // A line the writer set tight to protect an object's junctions starts
+        // that much further from its measure, so the window that tells a set
+        // line from a ragged one has to move with it.
+        const objectTighten = endText?.seg.objectTightenPx ?? 0;
+        if (overflow > CORRECTION_WINDOW_PX - objectTighten) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           // Terminal-glyph and pseudo-hyphen removals are mutually exclusive
           // (a line ends in one or the other); both mean "this much of
@@ -738,8 +755,10 @@ export function measureCorrections(
           );
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
-          // The engine put this modeled line on two line boxes, which only an author
-          // rule that outranks the paragraph's nowrap still lets it do. Its painted edge now
+          // The engine broke this modeled line — measured, Firefox does that at
+          // a native <math> boundary as soon as the advance reaches the measure,
+          // and Chromium does it at a segment boundary when an author NBSP
+          // measures wider in the DOM than on canvas. Its painted edge now
           // belongs to a line box that is not this one, and correcting to that
           // coordinate is what turns a 1px overshoot into a 40px word space.
           // Summed widths still describe the line, though — a width does not
@@ -747,6 +766,20 @@ export function measureCorrections(
           // beside a float is: physically, against the measure, with slack
           // enough that the engine takes the tail back.
           const physicalFit = besideFloat || split;
+          // Only in a paragraph beside a float, which still wraps between its segments (see
+          // beginEnhancement): a line the engine can still break inside is set a sliver short of
+          // its measure: an object's junctions, or two text segments meeting
+          // with no space (a break is allowed before `´`, after `—`). It breaks
+          // there on the cumulative advance at the junction — which an end
+          // margin cannot reduce, sitting behind it. The writer leaves the
+          // same slack (see WRAP_SAFETY_PAD_PX in render-segment.ts); this is what
+          // keeps it once the correction has replaced the pad.
+          const junctionSpare =
+            wraps &&
+            (entries.some((entry) => entry.seg?.atomic !== undefined) ||
+              textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry)))
+              ? OBJECT_WRAP_SPARE_PX
+              : 0;
           // Set lines should PAINT at the modeled edge too. The former
           // margin-only correction made their layout advance fit but left
           // Firefox's Georgia glyphs visibly 2–3px outside the column. Away
@@ -762,7 +795,8 @@ export function measureCorrections(
             adjustmentPx =
               physicalLayout -
               (availableWidth -
-                FLOAT_WRAP_SPARE_PX +
+                FLOAT_WRAP_SPARE_PX -
+                junctionSpare +
                 rightHang -
                 physicalEndHang -
                 physicalPad +
@@ -796,7 +830,8 @@ export function measureCorrections(
               }
             }
             const desiredEnd =
-              (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow) * fragments.scale;
+              (rtl ? -contentEnd : contentEnd) +
+              (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -813,6 +848,10 @@ export function measureCorrections(
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
+            // The junction spare is NOT part of this: the spacing above already
+            // set the line that much short, so the advance this excludes is the
+            // intentional hang alone. Counting the spare here too would take
+            // the same slack out twice.
             marginPx: -(rightHang - (besideFloat ? physicalEndHang : 0) + deliberateOverflow),
             spacing: spacing.length > 0 ? spacing : undefined,
           });

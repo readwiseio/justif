@@ -406,21 +406,15 @@ function paragraphContentBox(
   };
 }
 
-/** How far past its column's far edge a line beside a float may stand, its own hang aside. */
-const FAR_EDGE_SLACK_PX = 2;
-
 /** Check placement after width correction, before displaced text can be
  * mistaken for a change in the float's overlap count. Unrendered boxes do
- * not provide evidence. A line is under the float only if its whole band is
- * covered: the text rect of a partially overlapping band can start below the
- * float's bottom, depending on the font's ascent and the browser's inline metrics. */
+ * not provide evidence. Only complete line bands are checked: the text rect
+ * of a partially overlapping band can start below the float's bottom,
+ * depending on the font's ascent and the browser's inline metrics. */
 export function displacedFloatLines(
   p: HTMLElement,
   source: Element,
-  lines: readonly (readonly {
-    el: HTMLElement;
-    seg: { rightHangPx?: number; marginStartPx?: number } | null;
-  }[])[],
+  lines: readonly (readonly { el: HTMLElement; seg: unknown | null }[])[],
   affected: number,
 ): boolean {
   const view = p.ownerDocument.defaultView;
@@ -439,26 +433,15 @@ export function displacedFloatLines(
       : rect.left - pxValue(style.marginLeft);
   const tolerance = Math.max(1, pxValue(paragraphStyle.fontSize));
   for (let i = 0; i < Math.min(affected, lines.length); i++) {
-    // the float covers the whole of this line's band, not only its top
-    const whole = content.top + (i + 1) * content.lineHeight < bottom;
+    if (content.top + (i + 1) * content.lineHeight >= bottom) break;
     for (const entry of lines[i]!) {
       if (entry.seg === null || !entry.el.isConnected) continue;
       const line = entry.el.getBoundingClientRect();
       if (line.width === 0 || line.height === 0) continue;
-      if (line.top >= bottom) {
-        if (whole && line.top >= bottom + 0.5) return true;
-        continue;
-      }
+      if (line.top >= bottom + 0.5) return true;
       // Optical hanging may cross the slot boundary by a glyph advance.
       // Anything beyond that is a placement error, not optical alignment.
       if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance)
-        return true;
-      // A line too wide for its band does not drop under the float: it runs past the column's far edge.
-      if (
-        side === "left"
-          ? line.right > content.right + FAR_EDGE_SLACK_PX + (entry.seg.rightHangPx ?? 0)
-          : line.left < content.left - FAR_EDGE_SLACK_PX + Math.min(0, entry.seg.marginStartPx ?? 0)
-      )
         return true;
     }
   }
@@ -503,9 +486,7 @@ export function intrudedLineCount(
   let affected = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
-    // a line the engine keeps beside the float is beside it, wherever its letters start
-    if (boundaryMode === 2 && line.top >= floatBottom + 0.5 && observed <= inlineSize * 0.5) {
+    if (boundaryMode === 2 && line.top >= floatBottom + 0.5) {
       const previous = lines[i - 1];
       if (
         affected > 0 &&
@@ -519,6 +500,7 @@ export function intrudedLineCount(
     // Only vertical geometry can say whether the float reaches a line that
     // is short at its ragged edge anyway.
     if (skipLastLine && i === lines.length - 1) break;
+    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
     // An ordinary first-line indent can move one line, but not by anything
     // close to the whole float. Half the measured margin-box width cleanly
     // separates the intruded lines from the full-width lines below it.

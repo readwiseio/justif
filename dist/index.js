@@ -1385,7 +1385,6 @@ function paragraphContentBox(p, paragraphStyle) {
     lineHeight: parseFloat(paragraphStyle.lineHeight) || pxValue(paragraphStyle.fontSize) * 1.2
   };
 }
-var FAR_EDGE_SLACK_PX = 2;
 function displacedFloatLines(p, source, lines, affected) {
   const view = p.ownerDocument.defaultView;
   if (view === null) return false;
@@ -1400,17 +1399,13 @@ function displacedFloatLines(p, source, lines, affected) {
   const edge = side === "left" ? rect.right + pxValue(style.marginRight) : rect.left - pxValue(style.marginLeft);
   const tolerance = Math.max(1, pxValue(paragraphStyle.fontSize));
   for (let i = 0; i < Math.min(affected, lines.length); i++) {
-    const whole = content.top + (i + 1) * content.lineHeight < bottom;
+    if (content.top + (i + 1) * content.lineHeight >= bottom) break;
     for (const entry of lines[i]) {
       if (entry.seg === null || !entry.el.isConnected) continue;
       const line = entry.el.getBoundingClientRect();
       if (line.width === 0 || line.height === 0) continue;
-      if (line.top >= bottom) {
-        if (whole && line.top >= bottom + 0.5) return true;
-        continue;
-      }
+      if (line.top >= bottom + 0.5) return true;
       if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance) return true;
-      if (side === "left" ? line.right > content.right + FAR_EDGE_SLACK_PX + (entry.seg.rightHangPx ?? 0) : line.left < content.left - FAR_EDGE_SLACK_PX + Math.min(0, entry.seg.marginStartPx ?? 0)) return true;
     }
   }
   return false;
@@ -1430,8 +1425,7 @@ function intrudedLineCount(lines, content, paragraphStyle, floatSide, inlineSize
   let affected = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
-    if (boundaryMode === 2 && line.top >= floatBottom + 0.5 && observed <= inlineSize * 0.5) {
+    if (boundaryMode === 2 && line.top >= floatBottom + 0.5) {
       const previous = lines[i - 1];
       if (affected > 0 && previous !== void 0 && line.top - previous.top < content.lineHeight * 1.5) {
         return affected;
@@ -1439,6 +1433,7 @@ function intrudedLineCount(lines, content, paragraphStyle, floatSide, inlineSize
       break;
     }
     if (skipLastLine && i === lines.length - 1) break;
+    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
     if (observed > inlineSize * 0.5) affected++;else {
       if (boundaryMode === 1 && affected > 0) return affected;
       break;
@@ -1719,6 +1714,9 @@ function clearAtomicRendered(scan) {
 }
 var FIRST_LINE_PAINT_PROPERTIES = ["color", "text-shadow", "text-emphasis-style", "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color"];
 var FIRST_LINE_INITIAL_PAINT = [["background-color", "rgba(0, 0, 0, 0)"], ["background-image", "none"], ["text-decoration-line", "none"]];
+function wrapsBetweenSegments(scan) {
+  return scan.floatIntrusion != null;
+}
 function paragraphStyleKey(style, whiteSpace) {
   if (whiteSpace === void 0) {
     whiteSpace = style.whiteSpace;
@@ -2403,6 +2401,11 @@ function holdsWhiteSpace(p) {
   });
   return mask !== void 0 && p.style.getPropertyValue("white-space") === mask.ours;
 }
+function syncLineWrapping(p, state) {
+  const wraps = wrapsBetweenSegments(state.scan);
+  if (holdsWhiteSpace(p) === !wraps) return;
+  if (wraps) unmaskAuthorStyle(p, state, "white-space");else maskAuthorStyle(p, state, "white-space", "nowrap", "important");
+}
 var NO_TRANSITION_CLASS = "justif-no-transition";
 function maskAuthorStyle(p, state, property, value, priority) {
   if (priority === void 0) {
@@ -2556,7 +2559,7 @@ function beginEnhancement(p, state) {
     maskAuthorStyle(p, state, "text-align-last", last);
   }
   maskAuthorStyle(p, state, "hanging-punctuation", "none");
-  maskAuthorStyle(p, state, "white-space", "nowrap", "important");
+  syncLineWrapping(p, state);
   maskAuthorStyle(p, state, "overflow-wrap", "normal");
   maskAuthorStyle(p, state, "word-break", "normal");
   maskAuthorStyle(p, state, "line-break", "auto");
@@ -2593,6 +2596,7 @@ var WRAP_SAFETY_PAD_PX = 1.5;
 var inFlow = snapshot => typeof snapshot === "object" && snapshot !== null;
 var CORRECTION_WINDOW_PX = -3;
 var FLOAT_WRAP_SPARE_PX = 0.25;
+var OBJECT_WRAP_SPARE_PX = 0.25;
 var STYLE_ID = "justif-style";
 var WORD_JOINER = "\u2060";
 var px = v => `${Math.round(v * 1e3) / 1e3}px`;
@@ -2860,6 +2864,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       clone.style.setProperty(`--j-${side[0]}-${index}`, snapshot.style[index]);
     }
   };
+  const nowrap = p.style.getPropertyValue("white-space") === "nowrap";
   const containerFor = chain => {
     let depth = commonDepth(chain);
     closeTo(depth);
@@ -2872,7 +2877,7 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       }
       const clone = src.cloneNode(false);
       noteClone(clone, src);
-      clone.classList.add("justif-inline");
+      if (nowrap) clone.classList.add("justif-inline");
       if (snapshots !== void 0) {
         pinGenerated(clone, "before", snapshots[0]);
         pinGenerated(clone, "after", snapshots[1]);
@@ -3467,6 +3472,13 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
+function unspacedJunction(before, after) {
+  const end = before.seg?.text ?? "";
+  const start = after.seg?.text ?? "";
+  if (end === "" || start === "") return false;
+  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\xA0")) return true;
+  return !/\s$/.test(end) && !/^\s/.test(start);
+}
 function foreignMutated(entries) {
   return entries.some(_ref23 => {
     let el = _ref23.el,
@@ -3797,6 +3809,7 @@ function measureCorrections(pending, detailed) {
         continue;
       }
       let sawInk = false;
+      const wraps = paragraph.style.getPropertyValue("white-space") !== "nowrap";
       const paraCorrections = [];
       for (let li = 0; li < lineElements.length; li++) {
         const entries = lineElements[li];
@@ -3820,21 +3833,23 @@ function measureCorrections(pending, detailed) {
           split = _measureLineExtent.split;
         if (rectPx !== 0) sawInk = true;
         if (unmeasurable) continue;
-        const textEntries = entries.filter(entry => entry.seg !== null);
-        const endText = textEntries[textEntries.length - 1];
         const layout = rectPx / fragments.scale + modelPx;
         const overflow = layout - availableWidth;
-        if (overflow > CORRECTION_WINDOW_PX) {
+        const textEntries = entries.filter(entry => entry.seg !== null);
+        const endText = textEntries[textEntries.length - 1];
+        const objectTighten = endText?.seg.objectTightenPx ?? 0;
+        if (overflow > CORRECTION_WINDOW_PX - objectTighten) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           const physicalEndHang = textEntries.reduce((sum, entry) => sum + (entry.seg.physicalEndHangPx ?? 0), 0) + (endText?.seg.hyphenEndHangPx ?? 0);
           const physicalPad = textEntries.reduce((sum, entry) => sum + (entry.seg.physicalPadPx ?? 0), 0);
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
           const physicalFit = besideFloat || split;
+          const junctionSpare = wraps && (entries.some(entry => entry.seg?.atomic !== void 0) || textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1], entry))) ? OBJECT_WRAP_SPARE_PX : 0;
           const physicalLayout = layout - ownMargins;
           let adjustmentPx;
           if (physicalFit) {
-            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
+            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX - junctionSpare + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
           } else {
             const fragment = fragmentForLine(fragments.rects, lineRect, rtl === true);
             const contentEnd = contentEndOf(fragment, fragments, rtl === true);
@@ -3848,7 +3863,7 @@ function measureCorrections(pending, detailed) {
                 continue;
               }
             }
-            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow) * fragments.scale;
+            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -3862,6 +3877,10 @@ function measureCorrections(pending, detailed) {
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
+            // The junction spare is NOT part of this: the spacing above already
+            // set the line that much short, so the advance this excludes is the
+            // intentional hang alone. Counting the spare here too would take
+            // the same slack out twice.
             marginPx: -(rightHang - (besideFloat ? physicalEndHang : 0) + deliberateOverflow),
             spacing: spacing.length > 0 ? spacing : void 0
           });
@@ -5024,6 +5043,12 @@ function terminalPairKern(segment, endBox, scan) {
   const kern = measureWidth(prev + terminal, spec) - measureWidth(prev, spec) - measureWidth(terminal, spec);
   return Math.abs(kern) > KERN_EPSILON ? kern : void 0;
 }
+function hasObjectJunction(segments, first) {
+  for (let i = first; i < segments.length; i++) {
+    if (segments[i].atomic !== void 0) return true;
+  }
+  return false;
+}
 function tightenLine(segments, first, px2) {
   if (px2 <= 1e-3) return 0;
   const countAt = index => Math.max(0, segments[index].adjustableSpaceCount - (index === first ? segments[index].edgeTrim.lead : 0));
@@ -5072,6 +5097,10 @@ function finishLine(paragraph, built) {
   if (last.atomic !== void 0) last.atomic.weldEnd = false;
   const endBox = closingBox(paragraph.para, line);
   const shed = built.besideFloat ? shedBesideFloat(paragraph, built, last, endBox) : NOTHING_SHED;
+  if (wrapsBetweenSegments(scan) && !built.raggedEnding && hasObjectJunction(segments, built.firstSegment)) {
+    const slack = tightenLine(segments, built.firstSegment, WRAP_SAFETY_PAD_PX);
+    if (slack > 1e-3) last.objectTightenPx = slack;
+  }
   if (hangCarrierShed(last) > 0) {
     const kern = terminalPairKern(last, endBox, scan);
     if (kern !== void 0) last.terminalKernPx = kern;
@@ -5304,6 +5333,7 @@ function buildRenderSegments(scan, runsMetrics, runEdges, para, lines, lineOffse
       line,
       besideFloat,
       firstSegment: ctx.segments.length,
+      raggedEnding: lineIndex === lines.length - 1 && line.glueRatio === 0,
       floorOverflowPx: 0,
       fixedSegmentWidth: /* @__PURE__ */new Map(),
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
@@ -5818,7 +5848,7 @@ function createPatchPass(host) {
     };
     state.lastPatch = layout.fingerprint;
     clearNativeHang(p, state);
-    if (!state.enhanced) beginEnhancement(p, state);
+    if (!state.enhanced) beginEnhancement(p, state);else syncLineWrapping(p, state);
     if (state.scan.pinIntrinsicSize && state.scan.lineHeightPx !== null) {
       const height = Math.round(layout.visualLineCount * state.scan.lineHeightPx * 1e3) / 1e3;
       maskAuthorStyle(p, state, "contain-intrinsic-block-size", `auto ${height}px`);

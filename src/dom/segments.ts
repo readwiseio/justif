@@ -343,6 +343,7 @@ export function buildRenderSegments(
       line,
       besideFloat,
       firstSegment: ctx.segments.length,
+      raggedEnding: lineIndex === lines.length - 1 && line.glueRatio === 0,
       floorOverflowPx: 0,
       fixedSegmentWidth: new Map(),
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),

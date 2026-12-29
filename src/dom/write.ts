@@ -49,6 +49,26 @@ export const CORRECTION_WINDOW_PX = -(2 * WRAP_SAFETY_PAD_PX);
 /** Physical slack retained beside a float. Firefox can reject an
  * exactly-equal later nowrap fragment after device-pixel rounding. */
 export const FLOAT_WRAP_SPARE_PX = 0.25;
+/**
+ * Layout slack a corrected line keeps when the engine can still break inside it.
+ *
+ * A line's spaces live inside nowrap segments, so once corrected the engine can
+ * break it only BETWEEN segments, where nowrap cannot reach: at an atomic
+ * object's two junctions, or where two text segments meet with no space and
+ * the line-break rules allow a break (before `´`, after `—`). Such a line can
+ * lose its tail to a rounding unit; every other line is set to its measure
+ * exactly. Measured: a corrected line came out 0.0167px (Firefox's
+ * 1/60px layout unit, left behind when a spacing correction rounds to nothing)
+ * over its 440px measure, and Firefox moved everything after the formula to
+ * the next line; a quarter pixel of margin put it back.
+ *
+ * Held in the line's SPACING, not in an end margin: a margin behind the
+ * junction does not change the advance the engine measures at it. The line
+ * therefore paints a quarter pixel inside the measure — below the sub-pixel
+ * flushness the corrections themselves guarantee, and invisible beside the
+ * hanging punctuation that routinely stands further out than that.
+ */
+export const OBJECT_WRAP_SPARE_PX = 0.25;
 const STYLE_ID = "justif-style";
 /** U+2060 WORD JOINER: forbids a break at either of its sides, and is
  * stripped from copies by the clipboard cleanup like the ones segments.ts
@@ -584,6 +604,7 @@ export function writeParagraph(
     }
   };
 
+  const nowrap = p.style.getPropertyValue("white-space") === "nowrap";
   const containerFor = (chain: readonly Element[]): ParentNode => {
     let depth = commonDepth(chain);
     closeTo(depth);
@@ -596,7 +617,7 @@ export function writeParagraph(
       }
       const clone = src.cloneNode(false) as HTMLElement;
       noteClone(clone, src);
-      clone.classList.add("justif-inline");
+      if (nowrap) clone.classList.add("justif-inline");
       if (snapshots !== undefined) {
         pinGenerated(clone, "before", snapshots[0]);
         pinGenerated(clone, "after", snapshots[1]);
