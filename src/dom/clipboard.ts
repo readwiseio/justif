@@ -150,10 +150,11 @@ function removeVoidJoints(fragment: DocumentFragment): void {
 /** Remove pseudo snapshot metadata from semantic inline clones in copied HTML. */
 function removeGeneratedMetadata(fragment: DocumentFragment): void {
   for (const el of fragment.querySelectorAll<HTMLElement>(
-    ".justif-generated-before,.justif-generated-after," +
+    ".justif-inline,.justif-generated-before,.justif-generated-after," +
       ".justif-generated-before-none,.justif-generated-after-none",
   )) {
     el.classList.remove(
+      "justif-inline",
       "justif-generated-before",
       "justif-generated-after",
       "justif-generated-before-none",
