@@ -70,7 +70,8 @@ const GENERATED_RESET_RULE =
   "vertical-align:baseline!important;text-transform:none!important;" +
   "transform:none!important;scale:none!important;rotate:none!important;" +
   "translate:none!important;margin:0!important;" +
-  "animation:none!important;transition:none!important}";
+  "animation:none!important;transition:none!important;" +
+  "overflow-wrap:normal!important;word-break:normal!important;line-break:auto!important}";
 
 const SHEET_TEXT =
   // Emergency-break licences are neutralized on the paragraph too, but
@@ -81,7 +82,7 @@ const SHEET_TEXT =
   // in those cases; Chromium consults the block container and ignores it.
   ".justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}" +
   // A line wraps at its joints and nowhere else, whatever an author rule says of spans.
-  ".justif-seg{white-space:nowrap!important}" +
+  ".justif-seg,.justif-generated-outer-weld{white-space:nowrap!important}" +
   ".justif-joint,.justif-break{white-space:normal!important}" +
   // Two segments of one line can meet inside an author's inline, whose own white-space
   // then decides whether they part (`a{white-space:normal}`).
