@@ -439,3 +439,43 @@ test("an author's line height on spans leaves a set paragraph as tall as it was"
   expect(result.plain, "the paragraph is set over several lines").toBeGreaterThan(100);
   expect(result.withRule).toBe(result.plain);
 });
+
+test("a right-to-left line ends at its column's edge under an author's word and letter spacing", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const p = document.getElementById("rtl-he")!;
+    p.style.wordSpacing = "3px";
+    p.style.letterSpacing = "0.5px";
+    const controller = window.__justif.justify(p, {
+      protrusion: false,
+      hangingPunctuation: "none",
+      expansion: false,
+      deferOffscreenCorrections: false,
+    } as object);
+    await controller.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const box = p.getBoundingClientRect();
+    // each row's ink, from its segments
+    const rows = new Map<number, { left: number; right: number }>();
+    for (const segment of p.querySelectorAll<HTMLElement>(".justif-seg")) {
+      const rect = segment.getBoundingClientRect();
+      const row = rows.get(Math.round(rect.top)) ?? { left: Infinity, right: -Infinity };
+      rows.set(Math.round(rect.top), {
+        left: Math.min(row.left, rect.left),
+        right: Math.max(row.right, rect.right),
+      });
+    }
+    const off = Array.from(rows.values())
+      .slice(0, -1)
+      .map((row) => Math.max(Math.abs(row.left - box.left), Math.abs(box.right - row.right)));
+    const set = p.hasAttribute("data-justif");
+    controller.destroy();
+    return { set, rows: rows.size, worst: Math.max(...off) };
+  });
+  expect(result.set, "the paragraph is set").toBe(true);
+  expect(result.rows, "rows").toBeGreaterThan(3);
+  expect(result.worst, "how far a full line's ink stands from an edge of its column").toBeLessThan(
+    0.5,
+  );
+});
