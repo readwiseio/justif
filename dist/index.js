@@ -2600,7 +2600,7 @@ var SHEET_TEXT =
 // one closer in — `!important`, or a nested inline the segments are cloned
 // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
 // in those cases; Chromium consults the block container and ignores it.
-'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap!important}.justif-joint,.justif-break{white-space:normal!important}[data-justif] :not(.justif-seg):has(.justif-seg){white-space:nowrap!important}:where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after{white-space:normal}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap!important}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break{font-size:0;line-height:0}.justif-break::after{content:" "}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:" " / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
+'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap!important}.justif-joint,.justif-break{white-space:normal!important}[data-justif] :not(.justif-seg):has(.justif-seg){white-space:nowrap!important}:where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after,:where([data-justif] *)::before,:where([data-justif] *)::after{white-space:normal}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap!important}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break{font-size:0;line-height:0}.justif-break::after{content:" "}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:" " / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
 var rootSheets = /* @__PURE__ */new WeakMap();
 function sheetInForce(root, sheet) {
   return "replaceSync" in sheet ? root.adoptedStyleSheets.includes(sheet) : sheet.isConnected && sheet.getRootNode() === root;
@@ -3813,10 +3813,10 @@ function measureCorrections(pending, detailed) {
           split = _measureLineExtent.split;
         if (rectPx !== 0) sawInk = true;
         if (unmeasurable) continue;
-        const layout = rectPx / fragments.scale + modelPx;
-        const overflow = layout - availableWidth;
         const textEntries = entries.filter(entry => entry.seg !== null);
         const endText = textEntries[textEntries.length - 1];
+        const layout = rectPx / fragments.scale + modelPx - (endText?.seg.fillPx ?? 0);
+        const overflow = layout - availableWidth;
         if (overflow > CORRECTION_WINDOW_PX) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           const physicalEndHang = textEntries.reduce((sum, entry) => sum + (entry.seg.physicalEndHangPx ?? 0), 0) + (endText?.seg.hyphenEndHangPx ?? 0);
@@ -5086,7 +5086,8 @@ function finishLine(paragraph, built) {
   }
   last.marginEndPx = -(line.rightHang - shed.unshed - shed.endHang - shed.hyphenHang + line.overflowPx + WRAP_SAFETY_PAD_PX);
   if (built.fillsItsMeasure) {
-    last.marginEndPx += Math.max(0, line.width - setWidth(paragraph.para, line));
+    last.fillPx = Math.max(0, line.width - setWidth(paragraph.para, line));
+    last.marginEndPx += last.fillPx;
   }
   last.rightHangPx = line.rightHang - shed.unshed;
   last.overflowPx = line.overflowPx;

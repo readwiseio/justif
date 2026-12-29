@@ -262,7 +262,8 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
   );
   // with nothing left over the engine has nothing to align, and the break changes no line's place
   if (built.fillsItsMeasure) {
-    last.marginEndPx += Math.max(0, line.width - setWidth(paragraph.para, line));
+    last.fillPx = Math.max(0, line.width - setWidth(paragraph.para, line));
+    last.marginEndPx += last.fillPx;
   }
   // What the line will actually protrude: a hang its closing box could
   // not shed was paid for in spacing above, so it is no longer standing
