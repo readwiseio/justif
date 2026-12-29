@@ -516,3 +516,73 @@ test("a web address beside a floated picture stays inside its column", async ({ 
     expect(past, `ink past the column beside a ${share}% picture ${height}px tall`).toBeLessThan(6);
   }
 });
+
+test("beside a floated picture or a dropped capital of any height, no words overlap and no line leaves the column", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "There lived a king whose daughters were all beautiful, and the youngest was so lovely that the sun " +
+      "itself, which has seen so much, was astonished whenever it shone in her face. Close by the castle " +
+      "lay a great dark forest, and under an old lime-tree in the forest was a well, and when the day was " +
+      "very warm the child went out into the forest and sat down by the side of the cool fountain.";
+    const bad: string[] = [];
+    let set = 0;
+    const floats: [name: string, html: string][] = [];
+    for (let height = 60; height <= 180; height += 3) {
+      floats.push([
+        `${height}px picture`,
+        `<img alt="" style="float:left;width:42%;height:${height}px;margin:0 12px 6px 0" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">`,
+      ]);
+    }
+    for (let size = 40; size <= 100; size += 3) {
+      floats.push([
+        `${size}px capital`,
+        `<span style="float:left;font-size:${size}px;line-height:0.85;margin:2px 6px 0 0">W</span>`,
+      ]);
+    }
+    for (const width of [345, 560]) {
+      for (const [name, float] of floats) {
+        const p = document.createElement("p");
+        p.style.cssText = `width:${width}px;font:18px/28px Georgia,serif;margin:0`;
+        p.innerHTML = float + prose;
+        host.replaceChildren(p);
+        const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+        await controller.ready;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (p.hasAttribute("data-justif")) set++;
+        // every word's box, row by row
+        const box = p.getBoundingClientRect();
+        const rows = new Map<number, DOMRect[]>();
+        const range = document.createRange();
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          // the float's own letter is no word of a line
+          if (node.parentElement?.closest("[style*=float]")) continue;
+          for (const word of (node.nodeValue ?? "").matchAll(/\S+/g)) {
+            range.setStart(node, word.index);
+            range.setEnd(node, word.index + word[0].length);
+            const rect = range.getBoundingClientRect();
+            const row = Math.round((rect.top - box.top) / 28);
+            rows.set(row, [...(rows.get(row) ?? []), rect]);
+          }
+        }
+        for (const [row, words] of rows) {
+          words.sort((a, b) => a.left - b.left);
+          const overlap = words.some((word, at) => at > 0 && word.left < words[at - 1]!.right - 1);
+          const past = words[words.length - 1]!.right - box.right;
+          if (overlap) bad.push(`${width}px column, ${name}, row ${row + 1}: words overlap`);
+          else if (past > 6) {
+            bad.push(`${width}px column, ${name}, row ${row + 1}: ${past.toFixed(1)}px past`);
+          }
+        }
+        controller.destroy();
+      }
+    }
+    return { bad: bad.slice(0, 6), count: bad.length, set };
+  });
+  expect(result.set, "paragraphs justif set").toBeGreaterThan(80);
+  expect(result.bad, `${result.count} rows`).toEqual([]);
+});

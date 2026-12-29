@@ -1293,7 +1293,7 @@ function displacedFloatLines(p, source, lines, affected) {
         if (whole && line.top >= bottom + 0.5) return true;
         continue;
       }
-      if (whole && (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance)) return true;
+      if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance) return true;
       if (side === "left" ? line.right > content.right + FAR_EDGE_SLACK_PX + (entry.seg.rightHangPx ?? 0) : line.left < content.left - FAR_EDGE_SLACK_PX + Math.min(0, entry.seg.marginStartPx ?? 0)) return true;
     }
   }
@@ -1314,7 +1314,8 @@ function intrudedLineCount(lines, content, paragraphStyle, floatSide, inlineSize
   let affected = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (boundaryMode === 2 && line.top >= floatBottom + 0.5) {
+    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
+    if (boundaryMode === 2 && line.top >= floatBottom + 0.5 && observed <= inlineSize * 0.5) {
       const previous = lines[i - 1];
       if (affected > 0 && previous !== void 0 && line.top - previous.top < content.lineHeight * 1.5) {
         return affected;
@@ -1322,7 +1323,6 @@ function intrudedLineCount(lines, content, paragraphStyle, floatSide, inlineSize
       break;
     }
     if (skipLastLine && i === lines.length - 1) break;
-    const observed = floatSide === "left" ? line.left - content.left : content.right - line.right;
     if (observed > inlineSize * 0.5) affected++;else {
       if (boundaryMode === 1 && affected > 0) return affected;
       break;
