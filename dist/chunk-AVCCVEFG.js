@@ -4,6 +4,10 @@ var ItemType = {
   Glue: 1,
   Penalty: 2
 };
+function isGlyphless(it) {
+  if (it.type !== ItemType.Box || it.width !== 0 || /[^\u2060\ufeff]/.test(it.text)) return false;
+  return it.text !== "" || it.paintedStart !== true && it.paintedEnd !== true;
+}
 var defaultBuildOptions = {
   hyphenPenalty: 50,
   exHyphenPenalty: 50,
@@ -121,7 +125,8 @@ function withSums(items, runs) {
   lastBoxBefore[0] = -1;
   for (let i = 0; i < n; i++) {
     const it = items[i];
-    lastBoxBefore[i + 1] = it.type === ItemType.Box ? i : lastBoxBefore[i];
+    const touchesGlyph = i > 0 && items[i - 1].type !== ItemType.Glue;
+    lastBoxBefore[i + 1] = it.type === ItemType.Box && !(isGlyphless(it) && touchesGlyph) ? i : lastBoxBefore[i];
     let w = 0,
       y = 0,
       yFil = 0,
@@ -948,6 +953,9 @@ var TokenPlan = class {
 };
 
 // src/core/item-builder.ts
+var EDGE_JOINERS = /^[\u2060\ufeff]+|[\u2060\ufeff]+$/g;
+var isJoiner = code => code === 8288 || code === 65279;
+var hasEdgeJoiner = text => text.length > 0 && (isJoiner(text.charCodeAt(0)) || isJoiner(text.charCodeAt(text.length - 1)));
 var ItemBuilder = class {
   constructor(runs, opts, measure) {
     this.runs = runs;
@@ -1080,6 +1088,7 @@ var ItemBuilder = class {
       const boxHang = this.pendingFixedStart && this.opts.protrusion !== false ? this.pendingStartProtrusion : 0;
       box.lp = boxHang;
       box.lpFirst = boxHang;
+      if (this.pendingFixedStart) box.paintedStart = true;
       this.pendingPad = 0;
       this.pendingStartProtrusion = 0;
       this.pendingFixedStart = false;
@@ -1104,10 +1113,11 @@ var ItemBuilder = class {
     let lp = 0;
     let rp = 0;
     let lpFirst = 0;
-    if (opts.protrusion !== false && flowText.length > 0) {
-      lp = leadingProtrusion(opts, measure, flowText, run, false);
-      lpFirst = (run.protrusionFirst ?? opts.protrusionFirst) === void 0 ? lp : leadingProtrusion(opts, measure, flowText, run, true);
-      rp = trailingProtrusion(opts, measure, flowText, run);
+    const glyphs = opts.protrusion !== false && hasEdgeJoiner(flowText) ? flowText.replace(EDGE_JOINERS, "") : flowText;
+    if (opts.protrusion !== false && glyphs.length > 0) {
+      lp = leadingProtrusion(opts, measure, glyphs, run, false);
+      lpFirst = (run.protrusionFirst ?? opts.protrusionFirst) === void 0 ? lp : leadingProtrusion(opts, measure, glyphs, run, true);
+      rp = trailingProtrusion(opts, measure, glyphs, run);
     }
     let expStretch = 0;
     let expShrink = 0;
@@ -2927,7 +2937,8 @@ function breakRp(items, b) {
   let endBox;
   for (let i = b - 1; i >= 0; i--) {
     const prev = items[i];
-    if (prev.type === ItemType.Box) {
+    const touchesGlyph = i > 0 && items[i - 1].type !== ItemType.Glue;
+    if (prev.type === ItemType.Box && !(isGlyphless(prev) && touchesGlyph)) {
       endBox = prev;
       break;
     }
@@ -2945,7 +2956,9 @@ function rpAt(it, endBox) {
   return endBox === void 0 ? 0 : endBox.rp;
 }
 function startHang(items, start, line) {
-  const it = items[start];
+  let at = start;
+  while (items[at] !== void 0 && isGlyphless(items[at])) at++;
+  const it = items[at];
   if (it === void 0 || it.type !== ItemType.Box) return 0;
   return line === 0 ? it.lpFirst : it.lp;
 }
@@ -3603,5 +3616,5 @@ function lineText(para, line) {
   if (line.hyphenated) out += "\u2010";
   return out;
 }
-export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
-//# sourceMappingURL=chunk-AYDG4OC6.js.map
+export { CJK_CHAR, Fitness, INF_BAD, INF_PENALTY, ItemType, UNDERFULL_RATIO, badness, breakEndBox, breakParagraph, breakRp, buildItems, caseTransformedText, cjkBreakAllowed, composeProtrusion, defaultBreakOptions, defaultBuildOptions, demerits, demeritsUncapped, fitness, fontProtrusion, graphemes, hangingCharacters, hangingPunctuation, isGlyphless, kinsokuNotAtLineEnd, kinsokuNotAtLineStart, latinProtrusion, layoutLines, lineText, lineWidthAt, maxEndingStretch, normalizeHangingPunctuation, protrusionCodes, textMakesBox, withSums };
+//# sourceMappingURL=chunk-AVCCVEFG.js.map
