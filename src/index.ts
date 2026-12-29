@@ -81,8 +81,10 @@ export interface JustifyController {
   /**
    * Re-read author CSS and re-enhance wherever it now reads differently: what to
    * call after changing the styling of managed paragraphs — `hyphens`, the font,
-   * `letter-spacing`, `white-space`, `line-height`, `text-indent` — from a
-   * stylesheet, a class, a theme toggle, or the devtools inspector.
+   * `letter-spacing`, `line-height`, `text-indent` — from a
+   * stylesheet, a class, a theme toggle, or the devtools inspector. An enhanced
+   * paragraph's `white-space` is justif's own: a new author value is read only
+   * from the paragraph's style attribute, or once the paragraph is native again.
    *
    * Returns the paragraphs it re-read. Ones whose styling is unchanged are left
    * strictly alone, so calling this on every suspicion is cheap: the check is one

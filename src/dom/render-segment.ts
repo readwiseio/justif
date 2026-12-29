@@ -189,11 +189,11 @@ export interface RenderSegment {
   /**
    * What separates this segment from the previous one:
    * "none" — same-line continuation (no break opportunity),
-   * "space" — line boundary at a space (bare text node, hangs at wrap),
+   * "space" — line boundary at a space (in a box of its own, with no advance),
    * "hyphen" — line boundary at a hyphenation point (pseudo-hyphen +
    *   zero-width break span),
    * "wbr" — zero-width line boundary (dash break or CJK), rendered as
-   *   a break span whose ::after is a generated ZWSP.
+   *   a break span whose ::after is a generated space with no size.
    */
   joint: "none" | "space" | "hyphen" | "wbr";
   /**
@@ -231,8 +231,8 @@ export interface RenderSegment {
    * It has to be a space, and this is the one place in the enhanced DOM where
    * that is true. Measured, a line break between two adjacent objects — the
    * pieces a rendered formula splits into — is honored in Firefox only at a
-   * `<wbr>` or a real space: the generated ZWSP that carries every other
-   * zero-width joint is ignored there, as is a real one, so a formula too
+   * `<wbr>` or a real space: the generated content that carries every other
+   * zero-width joint is ignored there, so a formula too
    * wide for the measure would run straight past it. `<wbr>` is not an option
    * (annotation tools inject their own text at one — see the hyphen joints).
    *

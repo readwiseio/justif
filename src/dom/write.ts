@@ -79,12 +79,16 @@ const SHEET_TEXT =
   // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
   // in those cases; Chromium consults the block container and ignores it.
   ".justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}" +
-  ".justif-seg{white-space:nowrap}" +
-  // An author rule on an inline that holds two segments of one line (`a{white-space:normal}`)
-  // would let the line break between them; a joint wraps whatever an author rule says of spans.
-  "[data-justif] :not(.justif-seg,.justif-seg *,.justif-joint,.justif-break)" +
-  "{white-space:nowrap!important}" +
+  // A line wraps at its joints and nowhere else, whatever an author rule says of spans.
+  ".justif-seg{white-space:nowrap!important}" +
   ".justif-joint,.justif-break{white-space:normal!important}" +
+  // Two segments of one line can meet inside an author's inline, whose own white-space
+  // then decides whether they part (`a{white-space:normal}`).
+  "[data-justif] :not(.justif-seg):has(.justif-seg){white-space:nowrap!important}" +
+  // The paragraph's own nowrap stops at its children: a leading float or a generated
+  // box wraps its text as the author's CSS says. Any author declaration outranks this.
+  ":where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after" +
+  "{white-space:normal}" +
   // An author rule such as `blockquote p span` matches justif's own spans too; their box is justif's alone
   ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint," +
   ".justif-generated-outer-weld{display:inline!important;" +
@@ -115,7 +119,7 @@ const SHEET_TEXT =
   // reaches the break point past the resets above — an author `!important`,
   // or a rule on a nested inline. The wanted break stays on the following
   // `.justif-break`, outside this element.
-  '.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}' +
+  '.justif-hyphen{white-space:nowrap!important}.justif-hyphen::after{content:"-"}' +
   // Applied around a re-read, which has to read author values back the moment it
   // writes them — and a transitioning property computes as its OLD value until
   // its transition ends (see suppressTransitions). A class, not an inline

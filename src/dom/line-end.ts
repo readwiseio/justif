@@ -7,9 +7,7 @@
  * and the provisional wrap-safety pad. A line set beside a float has its fit
  * judged from its physical advance, which a margin is not part of, so it
  * sheds that hang and pad from the advance of the box that closes it instead
- * and pays in word spacing for whatever that box cannot give up. And a line
- * holding an atomic object keeps a little slack in its spacing, for the
- * junctions that nowrap cannot reach.
+ * and pays in word spacing for whatever that box cannot give up.
  */
 import {
   type Box,
@@ -18,6 +16,7 @@ import {
   type ParagraphItems,
   type RunMetrics,
 } from "../core/types.js";
+import { breakEndBox } from "../core/line-metrics.js";
 import { measureWidth } from "./measure.js";
 import type { ParagraphScan } from "./read.js";
 import type { RunEdges } from "./run-edges.js";
@@ -28,6 +27,28 @@ import {
   WRAP_SAFETY_PAD_PX,
 } from "./render-segment.js";
 import { endWithoutCollapsibleSpaces, leadingCollapsibleSpaces } from "./whitespace.js";
+
+/** The width a line renders at: its natural width, the stretch it was set with, less its hangs. */
+export function setWidth(para: ParagraphItems, line: Line): number {
+  if (line.glueRatio < 0) return line.width;
+  const { items, cumW, cumY, cumTrackY } = para;
+  const brk = items[line.end];
+  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
+  const track = cumTrackY[line.end]! - cumTrackY[line.start]!;
+  // the end box's hang flex belongs to the whitespace it absorbed, which does not stretch (see lineMetrics)
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end]! - hangStretch - cumY[line.start]! - track;
+  return (
+    cumW[line.end]! -
+    cumW[line.start]! +
+    hyphen -
+    line.leftHang -
+    line.rightHang +
+    // a line with no glue keeps its natural width, however large the ratio that would have filled it
+    (glue > 0.01 ? line.glueRatio * glue : 0) +
+    line.trackRatio * track
+  );
+}
 
 /** The paragraph a line belongs to: what it is built from, and the segments
  * built for it so far. */
@@ -47,19 +68,8 @@ export interface BuiltLine {
   readonly besideFloat: boolean;
   /** Index in `segments` of this line's first segment. */
   readonly firstSegment: number;
-  /**
-   * A paragraph-ending line that was not set to the measure. It ends where
-   * its text ends, so nothing on it — least of all an object's junction — is
-   * near the measure, and slack taken out of it would be slack the line
-   * never needed: measured, a closing line whose only space sat beside an
-   * object rendered that space 1.5px narrow, permanently, because a ragged
-   * line is outside the correction window that would have restored it.
-   * A natural ending is the one the breaker left alone: `layoutLines` gives a
-   * fil line ratio 0 unless something asked for it to be filled, so anything
-   * NONZERO here — `justify-all`, a `lastLineMinWidth` floor, `lastLineFit`
-   * colouring, or an ending pressed past the measure — is a set line.
-   */
-  readonly raggedEnding: boolean;
+  /** The line is short of its measure and a forced break follows it: it takes the rest as end margin. */
+  readonly fillsItsMeasure: boolean;
   /** How much wider than the glue model asked this line's spaces render,
    * where the float-side spacing floor held them up. Finishing the line
    * takes it back out of the spacing. */
@@ -250,6 +260,10 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
     line.overflowPx +
     WRAP_SAFETY_PAD_PX
   );
+  // with nothing left over the engine has nothing to align, and the break changes no line's place
+  if (built.fillsItsMeasure) {
+    last.marginEndPx += Math.max(0, line.width - setWidth(paragraph.para, line));
+  }
   // What the line will actually protrude: a hang its closing box could
   // not shed was paid for in spacing above, so it is no longer standing
   // outside the measure and must not be corrected for as though it were.

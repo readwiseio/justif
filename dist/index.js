@@ -2466,7 +2466,7 @@ var SHEET_TEXT =
 // one closer in — `!important`, or a nested inline the segments are cloned
 // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
 // in those cases; Chromium consults the block container and ignores it.
-'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}[data-justif] :not(.justif-seg,.justif-seg *,.justif-joint,.justif-break){white-space:nowrap!important}.justif-joint,.justif-break{white-space:normal!important}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break{font-size:0;line-height:0}.justif-break::after{content:" "}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:" " / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
+'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap!important}.justif-joint,.justif-break{white-space:normal!important}[data-justif] :not(.justif-seg):has(.justif-seg){white-space:nowrap!important}:where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after{white-space:normal}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap!important}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break{font-size:0;line-height:0}.justif-break::after{content:" "}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:" " / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
 var rootSheets = /* @__PURE__ */new WeakMap();
 function sheetInForce(root, sheet) {
   return "replaceSync" in sheet ? root.adoptedStyleSheets.includes(sheet) : sheet.isConnected && sheet.getRootNode() === root;
@@ -4806,6 +4806,21 @@ function createMetricsPass(host) {
 }
 
 // src/dom/line-end.ts
+function setWidth(para, line) {
+  if (line.glueRatio < 0) return line.width;
+  const items = para.items,
+    cumW = para.cumW,
+    cumY = para.cumY,
+    cumTrackY = para.cumTrackY;
+  const brk = items[line.end];
+  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
+  const track = cumTrackY[line.end] - cumTrackY[line.start];
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end] - hangStretch - cumY[line.start] - track;
+  return cumW[line.end] - cumW[line.start] + hyphen - line.leftHang - line.rightHang + (
+  // a line with no glue keeps its natural width, however large the ratio that would have filled it
+  glue > 0.01 ? line.glueRatio * glue : 0) + line.trackRatio * track;
+}
 function shedCapacity(advance) {
   return Math.max(0, advance - Math.max(0.5, advance * 0.1));
 }
@@ -4885,6 +4900,9 @@ function finishLine(paragraph, built) {
     if (kern !== void 0) last.terminalKernPx = kern;
   }
   last.marginEndPx = -(line.rightHang - shed.unshed - shed.endHang - shed.hyphenHang + line.overflowPx + WRAP_SAFETY_PAD_PX);
+  if (built.fillsItsMeasure) {
+    last.marginEndPx += Math.max(0, line.width - setWidth(paragraph.para, line));
+  }
   last.rightHangPx = line.rightHang - shed.unshed;
   last.overflowPx = line.overflowPx;
   if (endBox?.type === ItemType.Box && endBox.paintedEnd === true) {
@@ -4998,21 +5016,6 @@ var WBR_JOINT = {
   void: false
 };
 var RUN_TOGETHER_SLACK_PX = 4 * WRAP_SAFETY_PAD_PX;
-function setWidth(para, line) {
-  if (line.glueRatio < 0) return line.width;
-  const items = para.items,
-    cumW = para.cumW,
-    cumY = para.cumY,
-    cumTrackY = para.cumTrackY;
-  const brk = items[line.end];
-  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
-  const track = cumTrackY[line.end] - cumTrackY[line.start];
-  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
-  const glue = cumY[line.end] - hangStretch - cumY[line.start] - track;
-  return cumW[line.end] - cumW[line.start] + hyphen - line.leftHang - line.rightHang + (
-  // a line with no glue keeps its natural width, however large the ratio that would have filled it
-  glue > 0.01 ? line.glueRatio * glue : 0) + line.trackRatio * track;
-}
 function runsTogether(para, line, next) {
   return setWidth(para, line) + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
 }
@@ -5107,14 +5110,14 @@ function buildRenderSegments(scan, runsMetrics, runEdges, para, lines, lineOffse
       line,
       besideFloat,
       firstSegment: ctx.segments.length,
-      raggedEnding: lineIndex === lines.length - 1 && line.glueRatio === 0,
       floorOverflowPx: 0,
       fixedSegmentWidth: /* @__PURE__ */new Map(),
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
-      // a forced break would also take the author's centred or end-aligned text-align-last
-      jointBreak: scan.forcedBreakAtStart && lineIndex > 0 && runsTogether(para, lines[lineIndex - 1], line),
+      jointBreak: lineIndex > 0 && runsTogether(para, lines[lineIndex - 1], line),
+      // a forced break after this line would take the author's centred or end-aligned text-align-last
+      fillsItsMeasure: !scan.forcedBreakAtStart && lineIndex < lines.length - 1 && runsTogether(para, line, lines[lineIndex + 1]),
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: void 0,

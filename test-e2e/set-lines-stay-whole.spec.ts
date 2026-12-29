@@ -63,7 +63,7 @@ const JUNCTIONS: ReadonlyArray<readonly [name: string, join: (a: string, b: stri
   ],
 ];
 
-/** What the author's CSS says about breaking, on the paragraph itself. */
+/** What the author's stylesheet says about breaking, on the paragraph itself. */
 const LICENCES: ReadonlyArray<readonly [name: string, css: string]> = [
   ["", ""],
   [" where the author's CSS breaks inside long words", "overflow-wrap:break-word"],
@@ -81,10 +81,14 @@ for (const [licenceName, licence] of LICENCES) {
           const host = document.getElementById("host")!;
           const LINE_HEIGHT = 26;
           const widths = Array.from({ length: 40 }, (_, at) => 250 + at * 4.5);
+          // in a stylesheet: justif writes its own values over a style attribute's
+          const sheet = document.createElement("style");
+          sheet.textContent = `#host p.author{${licence}}`;
+          document.head.append(sheet);
           host.innerHTML = widths
             .map(
               (width) =>
-                `<p style="width:${width}px;font:17px/${LINE_HEIGHT}px Georgia,serif;${licence}">${prose} ${prose}</p>`,
+                `<p class="author" style="width:${width}px;font:17px/${LINE_HEIGHT}px Georgia,serif">${prose} ${prose}</p>`,
             )
             .join("");
           const paragraphs = Array.from(host.querySelectorAll("p"));
@@ -259,3 +263,75 @@ test("marks that draw nothing add no row to a paragraph, wherever they stand", a
   expect(result.checked).toBeGreaterThan(300);
   expect(result.taller, "paragraphs whose height changed with the marks in them").toEqual([]);
 });
+
+test("a floated note at the start of a paragraph wraps its own text as it did before", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const p = document.createElement("p");
+    p.style.cssText = "width:420px;font:17px/26px Georgia,serif;margin:0";
+    p.innerHTML =
+      '<span style="float:left;width:120px;margin-right:12px;font-size:13px;line-height:18px">' +
+      "A note in the margin that runs over several lines of its own</span>" +
+      "there lived a king whose daughters were all beautiful and the youngest was so lovely that the sun " +
+      "itself was astonished whenever it shone in her face, and close by the castle lay a great dark forest.";
+    host.replaceChildren(p);
+    const sizeOf = (): { height: number; scrollWidth: number } => {
+      const note = p.querySelector<HTMLElement>("span[style*=float]")!;
+      return { height: note.getBoundingClientRect().height, scrollWidth: note.scrollWidth };
+    };
+    const before = sizeOf();
+    const controller = window.__justif.justify(p, {});
+    await controller.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const result = { before, after: sizeOf(), set: p.hasAttribute("data-justif") };
+    controller.destroy();
+    return result;
+  });
+  expect(result.set, "the paragraph is set").toBe(true);
+  expect(result.before.height, "the note takes several lines").toBeGreaterThan(40);
+  expect(result.after).toEqual(result.before);
+});
+
+for (const last of ["center", "right"] as const) {
+  test(`two short lines keep their rows and their space where the last line is set ${last}`, async ({
+    page,
+  }) => {
+    // "Mishter" alone, then "Lusk": both fit one row once the space between them takes no room
+    const result = await page.evaluate(async (last) => {
+      const host = document.getElementById("host")!;
+      const probe = document.createElement("span");
+      probe.style.cssText = "font:27px/1.4 Georgia,serif;white-space:nowrap";
+      probe.textContent = "Mishter Lusk";
+      host.replaceChildren(probe);
+      const twoWords = probe.getBoundingClientRect().width;
+      const out: { width: number; rows: number; firstLeft: number }[] = [];
+      for (let width = twoWords - 12; width < twoWords - 1; width += 0.75) {
+        const p = document.createElement("p");
+        p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0;text-align:justify;text-align-last:${last}`;
+        p.textContent = "Mishter Lusk";
+        host.replaceChildren(p);
+        const controller = window.__justif.justify(p, { hyphenate: () => [] } as object);
+        await controller.ready;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        const ink = Array.from(range.getClientRects()).filter((rect) => rect.width > 1);
+        out.push({
+          width,
+          rows: Math.round(p.getBoundingClientRect().height / (27 * 1.4)),
+          firstLeft: Math.min(...ink.map((rect) => rect.left)) - p.getBoundingClientRect().left,
+        });
+        controller.destroy();
+      }
+      return out;
+    }, last);
+    for (const measure of result) {
+      const at = `at ${measure.width.toFixed(2)}px`;
+      expect(measure.rows, `rows ${at}`).toBe(2);
+      // a line that is not the last keeps to the start edge
+      expect(measure.firstLeft, `where the first line starts ${at}`).toBeLessThan(2);
+    }
+  });
+}
