@@ -1269,6 +1269,7 @@ function paragraphContentBox(p, paragraphStyle) {
     lineHeight: parseFloat(paragraphStyle.lineHeight) || pxValue(paragraphStyle.fontSize) * 1.2
   };
 }
+var FAR_EDGE_SLACK_PX = 2;
 function displacedFloatLines(p, source, lines, affected) {
   const view = p.ownerDocument.defaultView;
   if (view === null) return false;
@@ -1283,14 +1284,17 @@ function displacedFloatLines(p, source, lines, affected) {
   const edge = side === "left" ? rect.right + pxValue(style.marginRight) : rect.left - pxValue(style.marginLeft);
   const tolerance = Math.max(1, pxValue(paragraphStyle.fontSize));
   for (let i = 0; i < Math.min(affected, lines.length); i++) {
-    if (content.top + (i + 1) * content.lineHeight >= bottom) break;
+    const whole = content.top + (i + 1) * content.lineHeight < bottom;
     for (const entry of lines[i]) {
       if (entry.seg === null || !entry.el.isConnected) continue;
       const line = entry.el.getBoundingClientRect();
       if (line.width === 0 || line.height === 0) continue;
-      if (line.top >= bottom + 0.5) return true;
-      if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance) return true;
-      if (side === "left" ? line.right > content.right + tolerance : line.left < content.left - tolerance) return true;
+      if (line.top >= bottom) {
+        if (whole && line.top >= bottom + 0.5) return true;
+        continue;
+      }
+      if (whole && (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance)) return true;
+      if (side === "left" ? line.right > content.right + FAR_EDGE_SLACK_PX + (entry.seg.rightHangPx ?? 0) : line.left < content.left - FAR_EDGE_SLACK_PX + Math.min(0, entry.seg.marginStartPx ?? 0)) return true;
     }
   }
   return false;

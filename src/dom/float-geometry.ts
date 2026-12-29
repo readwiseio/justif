@@ -406,6 +406,9 @@ function paragraphContentBox(
   };
 }
 
+/** How far past its column's far edge a line beside a float may stand, its own hang aside. */
+const FAR_EDGE_SLACK_PX = 2;
+
 /** Check placement after width correction, before displaced text can be
  * mistaken for a change in the float's overlap count. Unrendered boxes do
  * not provide evidence. Only complete line bands are checked: the text rect
@@ -414,7 +417,10 @@ function paragraphContentBox(
 export function displacedFloatLines(
   p: HTMLElement,
   source: Element,
-  lines: readonly (readonly { el: HTMLElement; seg: unknown | null }[])[],
+  lines: readonly (readonly {
+    el: HTMLElement;
+    seg: { rightHangPx?: number; marginStartPx?: number } | null;
+  }[])[],
   affected: number,
 ): boolean {
   const view = p.ownerDocument.defaultView;
@@ -433,21 +439,25 @@ export function displacedFloatLines(
       : rect.left - pxValue(style.marginLeft);
   const tolerance = Math.max(1, pxValue(paragraphStyle.fontSize));
   for (let i = 0; i < Math.min(affected, lines.length); i++) {
-    if (content.top + (i + 1) * content.lineHeight >= bottom) break;
+    // the float covers the whole of this line's band, not only its top
+    const whole = content.top + (i + 1) * content.lineHeight < bottom;
     for (const entry of lines[i]!) {
       if (entry.seg === null || !entry.el.isConnected) continue;
       const line = entry.el.getBoundingClientRect();
       if (line.width === 0 || line.height === 0) continue;
-      if (line.top >= bottom + 0.5) return true;
+      if (line.top >= bottom) {
+        if (whole && line.top >= bottom + 0.5) return true;
+        continue;
+      }
       // Optical hanging may cross the slot boundary by a glyph advance.
       // Anything beyond that is a placement error, not optical alignment.
-      if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance)
+      if (whole && (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance))
         return true;
       // A line too wide for its band does not drop under the float: it runs past the column's far edge.
       if (
         side === "left"
-          ? line.right > content.right + tolerance
-          : line.left < content.left - tolerance
+          ? line.right > content.right + FAR_EDGE_SLACK_PX + (entry.seg.rightHangPx ?? 0)
+          : line.left < content.left - FAR_EDGE_SLACK_PX + Math.min(0, entry.seg.marginStartPx ?? 0)
       )
         return true;
     }
