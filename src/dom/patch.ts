@@ -17,6 +17,7 @@ import { buildRenderSegments } from "./segments.js";
 import {
   applyNativeHang,
   beginEnhancement,
+  syncLineWrapping,
   maskAuthorStyle,
   clearNativeHang,
   firstLineIndentPx,
@@ -306,6 +307,7 @@ export function createPatchPass(host: PatchHost) {
     clearNativeHang(p, state);
 
     if (!state.enhanced) beginEnhancement(p, state);
+    else syncLineWrapping(p, state);
     // Exact placeholder geometry for content-visibility authors: line boxes
     // are uniform (nowrap segments and native empty <br> lines), so the
     // model height is visual lines × line-height. Skipped paragraphs then

@@ -110,9 +110,8 @@ function setWidth(para: ParagraphItems, line: Line): number {
  * unbreakable run, so the engine wraps at the joint between them only when they do not.
  */
 function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
-  const brk = para.items[line.end];
-  const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  // the space between them is written with no advance
+  return setWidth(para, line) + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
 }
 
 /** The joint between `line` and the next line, decided by the item the line
@@ -228,6 +227,7 @@ interface LineContext extends BuiltLine {
   joint: RenderSegment["joint"];
   jointFlat: boolean;
   jointBreak: boolean;
+  jointFull: boolean;
   jointVoid: boolean;
   /** Nothing has rendered on the line yet, so the next segment takes the
    * line-start protrusion. */
@@ -338,6 +338,7 @@ export function buildRenderSegments(
     const line = lines[lineIndex]!;
     const besideFloat = lineOffset + lineIndex < floatLines;
     const joint = opening?.joint ?? "none";
+    const runsOn = lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line);
     const lc: LineContext = {
       line,
       besideFloat,
@@ -348,9 +349,10 @@ export function buildRenderSegments(
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
-      // a forced break would also take the author's centred or end-aligned text-align-last
-      jointBreak:
-        scan.forcedBreakAtStart && lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line),
+      // a forced break would also take the author's centred or end-aligned text-align-last:
+      // there the space keeps its advance instead, as it had before a joint had none
+      jointBreak: scan.forcedBreakAtStart && runsOn,
+      jointFull: !scan.forcedBreakAtStart && runsOn,
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: undefined,
@@ -441,6 +443,7 @@ function placeObject(
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
     jointBreak: lc.jointBreak ? true : undefined,
+    jointFull: lc.jointFull ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginEndOwner: undefined,
   });
@@ -708,6 +711,7 @@ function flushSegment(ctx: ParagraphContext, lc: LineContext, pending: PendingSe
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
     jointBreak: lc.jointBreak ? true : undefined,
+    jointFull: lc.jointFull ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginStartOwner:
       lc.first && line.leftHang > 0 ? ctx.runEdges[run]!.start?.marginOwner : undefined,
@@ -787,6 +791,7 @@ function consumeOpening(lc: LineContext): void {
   lc.joint = "none";
   lc.jointFlat = false;
   lc.jointBreak = false;
+  lc.jointFull = false;
   lc.jointVoid = false;
   lc.first = false;
 }

@@ -196,18 +196,18 @@ export interface RenderSegment {
   /**
    * What separates this segment from the previous one:
    * "none" — same-line continuation (no break opportunity),
-   * "space" — line boundary at a space (bare text node, hangs at wrap),
+   * "space" — line boundary at a space (in a box of its own, with no advance),
    * "hyphen" — line boundary at a hyphenation point (pseudo-hyphen +
    *   zero-width break span),
    * "wbr" — zero-width line boundary (dash break or CJK), rendered as
-   *   a break span whose ::after is a generated ZWSP.
+   *   a break span whose ::after is a generated space with no size.
    */
   joint: "none" | "space" | "hyphen" | "wbr";
   /**
-   * Write that space joint with no advance of its own: it closes a line the
-   * float intrudes on. The character stays in the DOM — copies, find, and
-   * the accessibility tree read the same text — only the box it renders in
-   * is zero-width.
+   * Force the break after that space joint: it closes a line the float
+   * intrudes on. Like every space joint it has no advance of its own. The
+   * character stays in the DOM — copies, find, and the accessibility tree
+   * read the same text — only the box it renders in is zero-width.
    *
    * Chromium hangs a break space that overflows the band, as the other
    * engines do, UNLESS a negative margin on the box opening the next line
@@ -231,6 +231,8 @@ export interface RenderSegment {
    * run them onto one row.
    */
   jointBreak?: true;
+  /** That space joint keeps its advance: the lines either side fit one row, and no break can be forced. */
+  jointFull?: true;
   /**
    * This space joint stands for NO source character: it closes a line broken
    * at an atomic object's junction, where the author wrote nothing at all.
@@ -238,8 +240,8 @@ export interface RenderSegment {
    * It has to be a space, and this is the one place in the enhanced DOM where
    * that is true. Measured, a line break between two adjacent objects — the
    * pieces a rendered formula splits into — is honored in Firefox only at a
-   * `<wbr>` or a real space: the generated ZWSP that carries every other
-   * zero-width joint is ignored there, as is a real one, so a formula too
+   * `<wbr>` or a real space: the generated content that carries every other
+   * zero-width joint is ignored there, so a formula too
    * wide for the measure would run straight past it. `<wbr>` is not an option
    * (annotation tools inject their own text at one — see the hyphen joints).
    *

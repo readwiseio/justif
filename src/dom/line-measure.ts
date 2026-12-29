@@ -626,6 +626,7 @@ export function measureCorrections(
         continue;
       }
       let sawInk = false;
+      const wraps = paragraph.style.getPropertyValue("white-space") !== "nowrap";
       const paraCorrections: Correction[] = [];
       for (let li = 0; li < lineElements.length; li++) {
         const entries = lineElements[li]!;
@@ -697,7 +698,8 @@ export function measureCorrections(
           // beside a float is: physically, against the measure, with slack
           // enough that the engine takes the tail back.
           const physicalFit = besideFloat || split;
-          // A line the engine can still break inside is set a sliver short of
+          // Only in a paragraph beside a float, which still wraps between its segments (see
+          // beginEnhancement): a line the engine can still break inside is set a sliver short of
           // its measure: an object's junctions, or two text segments meeting
           // with no space (a break is allowed before `´`, after `—`). It breaks
           // there on the cumulative advance at the junction — which an end
@@ -705,8 +707,9 @@ export function measureCorrections(
           // same slack (see WRAP_SAFETY_PAD_PX in render-segment.ts); this is what
           // keeps it once the correction has replaced the pad.
           const junctionSpare =
-            entries.some((entry) => entry.seg?.atomic !== undefined) ||
-            textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry))
+            wraps &&
+            (entries.some((entry) => entry.seg?.atomic !== undefined) ||
+              textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry)))
               ? OBJECT_WRAP_SPARE_PX
               : 0;
           // Set lines should PAINT at the modeled edge too. The former

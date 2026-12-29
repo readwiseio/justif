@@ -19,7 +19,7 @@ import {
   type RunMetrics,
 } from "../core/types.js";
 import { measureWidth } from "./measure.js";
-import type { ParagraphScan } from "./read.js";
+import { type ParagraphScan, wrapsBetweenSegments } from "./read.js";
 import type { RunEdges } from "./run-edges.js";
 import {
   hangCarrierShed,
@@ -250,7 +250,12 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
   // Measured without it: Firefox moved everything after a native <math> to
   // the next line as soon as the advance reached the measure, which a
   // hanging comma after the formula makes exact.
-  if (!built.raggedEnding && hasObjectJunction(segments, built.firstSegment)) {
+  // Only a paragraph beside a float still wraps this way (see beginEnhancement).
+  if (
+    wrapsBetweenSegments(scan) &&
+    !built.raggedEnding &&
+    hasObjectJunction(segments, built.firstSegment)
+  ) {
     // What the line could actually give up, not what was asked of it: the
     // correction pass widens its set-or-ragged window by this, and a line
     // of fixed boxes that gave up nothing must not move that window.

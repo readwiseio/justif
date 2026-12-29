@@ -242,7 +242,7 @@ test("a padded element breaking across lines keeps slice semantics and flush lin
     // children tell us which lines it fragments across. (getClientRects on
     // the clone itself under-reports fragments in Chromium.)
     const span = [...p.querySelectorAll("span")].find(
-      (s) => !s.classList.contains("justif-seg") && !s.classList.contains("justif-hyphen"),
+      (s) => !/\bjustif-(seg|hyphen|joint|break|soft-break)\b/.test(s.className),
     )!;
     const fragmentTops = new Set(
       [...span.querySelectorAll(".justif-seg")].map((s) =>
@@ -252,7 +252,7 @@ test("a padded element breaking across lines keeps slice semantics and flush lin
     return {
       enhanced: p.hasAttribute("data-justif"),
       spanClones: [...p.querySelectorAll("span")].filter(
-        (s) => !s.classList.contains("justif-seg") && !s.classList.contains("justif-hyphen"),
+        (s) => !/\bjustif-(seg|hyphen|joint|break|soft-break)\b/.test(s.className),
       ).length,
       fragments: fragmentTops.size,
       g: window.__justifLines(p),
