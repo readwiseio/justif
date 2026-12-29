@@ -88,7 +88,8 @@ const SHEET_TEXT =
   // The nowrap stops at the paragraph's children and at generated boxes: a leading float or
   // a positioned ::before wraps its text as the author's CSS says. Any author declaration outranks this.
   ":where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after," +
-  ":where([data-justif] *)::before,:where([data-justif] *)::after{white-space:normal}" +
+  ":where([data-justif] :has(.justif-seg))::before," +
+  ":where([data-justif] :has(.justif-seg))::after{white-space:normal}" +
   // An author rule such as `blockquote p span` matches justif's own spans too; their box is justif's alone
   ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint," +
   ".justif-generated-outer-weld{display:inline!important;" +
@@ -673,6 +674,7 @@ export function writeParagraph(
         const flat = doc.createElement("span");
         flat.className =
           segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
+        if (segment.jointFull === true) flat.style.fontSize = "inherit";
         flat.append(" ");
         container.append(flat);
       } else {

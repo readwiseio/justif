@@ -16,7 +16,6 @@ import {
   type ParagraphItems,
   type RunMetrics,
 } from "../core/types.js";
-import { breakEndBox } from "../core/line-metrics.js";
 import { measureWidth } from "./measure.js";
 import type { ParagraphScan } from "./read.js";
 import type { RunEdges } from "./run-edges.js";
@@ -27,28 +26,6 @@ import {
   WRAP_SAFETY_PAD_PX,
 } from "./render-segment.js";
 import { endWithoutCollapsibleSpaces, leadingCollapsibleSpaces } from "./whitespace.js";
-
-/** The width a line renders at: its natural width, the stretch it was set with, less its hangs. */
-export function setWidth(para: ParagraphItems, line: Line): number {
-  if (line.glueRatio < 0) return line.width;
-  const { items, cumW, cumY, cumTrackY } = para;
-  const brk = items[line.end];
-  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
-  const track = cumTrackY[line.end]! - cumTrackY[line.start]!;
-  // the end box's hang flex belongs to the whitespace it absorbed, which does not stretch (see lineMetrics)
-  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
-  const glue = cumY[line.end]! - hangStretch - cumY[line.start]! - track;
-  return (
-    cumW[line.end]! -
-    cumW[line.start]! +
-    hyphen -
-    line.leftHang -
-    line.rightHang +
-    // a line with no glue keeps its natural width, however large the ratio that would have filled it
-    (glue > 0.01 ? line.glueRatio * glue : 0) +
-    line.trackRatio * track
-  );
-}
 
 /** The paragraph a line belongs to: what it is built from, and the segments
  * built for it so far. */
@@ -68,8 +45,6 @@ export interface BuiltLine {
   readonly besideFloat: boolean;
   /** Index in `segments` of this line's first segment. */
   readonly firstSegment: number;
-  /** The line is short of its measure and a forced break follows it: it takes the rest as end margin. */
-  readonly fillsItsMeasure: boolean;
   /** How much wider than the glue model asked this line's spaces render,
    * where the float-side spacing floor held them up. Finishing the line
    * takes it back out of the spacing. */
@@ -260,11 +235,6 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
     line.overflowPx +
     WRAP_SAFETY_PAD_PX
   );
-  // with nothing left over the engine has nothing to align, and the break changes no line's place
-  if (built.fillsItsMeasure) {
-    last.fillPx = Math.max(0, line.width - setWidth(paragraph.para, line));
-    last.marginEndPx += last.fillPx;
-  }
   // What the line will actually protrude: a hang its closing box could
   // not shed was paid for in spacing above, so it is no longer standing
   // outside the measure and must not be corrected for as though it were.
