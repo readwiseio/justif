@@ -1232,7 +1232,7 @@ test("a failed float placement restores native DOM instead of keeping displaced 
     p.innerHTML = '<span style="float:left;width:70px;height:114px"></span>' + prose.repeat(2);
     const style = document.createElement("style");
     style.textContent =
-      "#displaced-generated[data-justif] .justif-seg { display:block!important; clear:both!important }";
+      "#displaced-generated[data-justif] .justif-seg { display:inline-block!important; min-width:600px!important }";
     document.head.append(style);
     document.getElementById("host")!.replaceChildren(p);
     const html = p.innerHTML;
@@ -1276,7 +1276,7 @@ test("a nested first-letter float source participates in placement validation", 
     const style = document.createElement("style");
     style.textContent = `
       #nested-dropcap-displaced::first-letter { float:left; font-size:72px; line-height:.8 }
-      #nested-dropcap-displaced[data-justif] .justif-seg { display:block!important; clear:both!important }
+      #nested-dropcap-displaced[data-justif] .justif-seg { display:inline-block!important; min-width:600px!important }
     `;
     document.head.append(style);
     document.getElementById("host")!.replaceChildren(p);
