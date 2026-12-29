@@ -112,6 +112,8 @@ const SHEET_TEXT =
   // advance, Chromium counts it against a float's band (see
   // RenderSegment.jointFlat) and WebKit sets a right-to-left line off its edge.
   ".justif-joint{font-size:0!important;line-height:0!important}" +
+  // an author's spacing is a length, which a space with no size would still take
+  ".justif-joint,.justif-break{letter-spacing:0!important;word-spacing:0!important;margin:0!important}" +
   // Once the source letter is a real float, Firefox retargets the
   // paragraph pseudo to the first normal-flow letter. Neutralize that
   // second pseudo; the real float carries the snapshotted author styles.
