@@ -110,7 +110,7 @@ const SHEET_TEXT =
   // breaks: a space is a break opportunity whatever it measures. With an
   // advance, Chromium counts it against a float's band (see
   // RenderSegment.jointFlat) and WebKit sets a right-to-left line off its edge.
-  ".justif-joint{font-size:0;line-height:0}" +
+  ".justif-joint{font-size:0!important;line-height:0!important}" +
   // Once the source letter is a real float, Firefox retargets the
   // paragraph pseudo to the first normal-flow letter. Neutralize that
   // second pseudo; the real float carries the snapshotted author styles.
@@ -133,7 +133,7 @@ const SHEET_TEXT =
   // unrecognized elements as word separators, splitting the hyphenated word a
   // quote must match. Not a generated ZWSP: inside a nowrap paragraph WebKit
   // and Firefox break after a space in a wrapping box, and after nothing else.
-  ".justif-break{font-size:0;line-height:0}" +
+  ".justif-break{font-size:0!important;line-height:0!important}" +
   '.justif-break::after{content:" "}' +
   // A generated WORD JOINER preserves source text while suppressing the
   // fixed separator's native break at an unchosen same-line boundary.
@@ -675,7 +675,7 @@ export function writeParagraph(
         const flat = doc.createElement("span");
         flat.className =
           segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
-        if (segment.jointFull === true) flat.style.fontSize = "inherit";
+        if (segment.jointFull === true) flat.style.setProperty("font-size", "inherit", "important");
         flat.append(" ");
         container.append(flat);
       } else {

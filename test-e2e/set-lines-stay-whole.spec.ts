@@ -403,3 +403,39 @@ test("a positioned ::after on a link wraps its own text as it did before", async
   expect(result.before, "the note takes several lines").toBeGreaterThan(30);
   expect(result.after).toBe(result.before);
 });
+
+test("an author's line height on spans leaves a set paragraph as tall as it was", async ({
+  page,
+}) => {
+  // books write `span{line-height:inherit}` and the like; a joint is a span too
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const prose =
+      "there lived a king whose daughters were all beautiful and the youngest was so lovely that the sun " +
+      "itself was astonished whenever it shone in her face, and close by the castle lay a great dark forest " +
+      "where an old lime-tree stood over a well that was deeper than anyone had ever seen.";
+    const heightWith = async (css: string): Promise<number> => {
+      const sheet = document.createElement("style");
+      sheet.textContent = css;
+      document.head.append(sheet);
+      const p = document.createElement("p");
+      p.style.cssText = "width:330px;font:17px/26px Georgia,serif;margin:0";
+      p.textContent = prose;
+      host.replaceChildren(p);
+      const controller = window.__justif.justify(p, { hyphenate: window.__justif.hyphenateEnUS });
+      await controller.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { height } = p.getBoundingClientRect();
+      const set = p.hasAttribute("data-justif");
+      controller.destroy();
+      sheet.remove();
+      return set ? height : NaN;
+    };
+    return {
+      plain: await heightWith(""),
+      withRule: await heightWith("#host p span{line-height:26px}"),
+    };
+  });
+  expect(result.plain, "the paragraph is set over several lines").toBeGreaterThan(100);
+  expect(result.withRule).toBe(result.plain);
+});
