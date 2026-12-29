@@ -98,6 +98,8 @@ export interface RenderSegment {
    * can actually give up, so the model never claims a removal the DOM did
    * not make. */
   physicalPadPx?: number;
+  /** The part of the end margin that fills a short line to its measure (see `BuiltLine.fillsItsMeasure`). */
+  fillPx?: number;
   /** Absolute letter-spacing emitted on that hyphen span (the run's own
    * letter-spacing minus hyphenEndHangPx): spacing after the "-" shrinks
    * its advance while the ink still paints past the shortened line box. */

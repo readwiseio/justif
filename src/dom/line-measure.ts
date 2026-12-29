@@ -644,12 +644,13 @@ export function measureCorrections(
         if (unmeasurable) continue;
         // Rects are in client-rect pixels and the model in the paragraph's
         // CSS pixels; they differ under a scaling transform or zoom.
-        const layout = rectPx / fragments.scale + modelPx;
-        const overflow = layout - availableWidth;
         const textEntries = entries.filter(
           (entry): entry is LineEntry & { seg: RenderSegment } => entry.seg !== null,
         );
         const endText = textEntries[textEntries.length - 1];
+        // a short line's fill is margin, not text: without it the line reads as ragged, which it is
+        const layout = rectPx / fragments.scale + modelPx - (endText?.seg.fillPx ?? 0);
+        const overflow = layout - availableWidth;
         if (overflow > CORRECTION_WINDOW_PX) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           // Terminal-glyph and pseudo-hyphen removals are mutually exclusive

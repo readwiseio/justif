@@ -306,10 +306,15 @@ for (const last of ["center", "right"] as const) {
       probe.textContent = "Mishter Lusk";
       host.replaceChildren(probe);
       const twoWords = probe.getBoundingClientRect().width;
-      const out: { width: number; rows: number; firstLeft: number; gap: number }[] = [];
-      for (let width = twoWords - 12; width < twoWords - 1; width += 0.75) {
+      const out: { width: number; rows: number; firstLeft: number; gap: number; wider: number }[] =
+        [];
+      /** The two words' boxes in a paragraph of that width, with that last-line alignment. */
+      const setAt = async (
+        width: number,
+        alignLast: string,
+      ): Promise<[DOMRect, DOMRect, DOMRect]> => {
         const p = document.createElement("p");
-        p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0;text-align:justify;text-align-last:${last}`;
+        p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0;text-align:justify;text-align-last:${alignLast}`;
         p.textContent = "Mishter Lusk";
         host.replaceChildren(p);
         const controller = window.__justif.justify(p, { hyphenate: () => [] } as object);
@@ -327,15 +332,25 @@ for (const last of ["center", "right"] as const) {
           }
           return range.getBoundingClientRect();
         };
-        const [first, second] = [rectOf("Mishter"), rectOf("Lusk")];
-        const rows = Math.abs(first.top - second.top) > 10 ? 2 : 1;
+        const rects: [DOMRect, DOMRect, DOMRect] = [
+          rectOf("Mishter"),
+          rectOf("Lusk"),
+          p.getBoundingClientRect(),
+        ];
+        controller.destroy();
+        return rects;
+      };
+      for (let width = twoWords - 12; width < twoWords - 1; width += 0.75) {
+        // the same paragraph with an ordinary last line: its first line is set the same
+        const [plainFirst] = await setAt(width, "auto");
+        const [first, second, box] = await setAt(width, last);
         out.push({
           width,
-          rows,
-          firstLeft: first.left - p.getBoundingClientRect().left,
+          rows: Math.abs(first.top - second.top) > 10 ? 2 : 1,
+          firstLeft: first.left - box.left,
           gap: second.left - first.right,
+          wider: first.width - plainFirst.width,
         });
-        controller.destroy();
       }
       return out;
     }, last);
@@ -345,9 +360,47 @@ for (const last of ["center", "right"] as const) {
         // both words on one row is a line justif set tight: its space is still there
         expect(measure.gap, `the space between the words ${at}`).toBeGreaterThan(2);
       } else {
-        // a line that is not the last keeps to the start edge
+        // a line that is not the last keeps to the start edge, at its own width
         expect(measure.firstLeft, `where the first line starts ${at}`).toBeLessThan(2);
+        expect(
+          Math.abs(measure.wider),
+          `the first word against an ordinary last line ${at}`,
+        ).toBeLessThan(0.5);
       }
     }
+    expect(
+      result.some((measure) => measure.rows === 2),
+      "some widths set two rows",
+    ).toBe(true);
   });
 }
+
+test("a positioned ::after on a link wraps its own text as it did before", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const host = document.getElementById("host")!;
+    const sheet = document.createElement("style");
+    sheet.textContent =
+      "#host a.tip{position:relative}" +
+      '#host a.tip::after{content:"a note that takes several lines of its own";position:absolute;left:0;top:100%;width:120px;font-size:13px;line-height:18px}';
+    document.head.append(sheet);
+    const p = document.createElement("p");
+    p.style.cssText = "width:420px;font:17px/26px Georgia,serif;margin:0";
+    p.innerHTML =
+      'there lived a king whose <a class="tip" href="#n">daughters were all beautiful and the youngest ' +
+      "was so lovely that the sun itself</a> was astonished whenever it shone in her face.";
+    host.replaceChildren(p);
+    const noteHeight = (): number =>
+      parseFloat(getComputedStyle(p.querySelector("a.tip")!, "::after").height);
+    const before = noteHeight();
+    const controller = window.__justif.justify(p, {});
+    await controller.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const result = { before, after: noteHeight(), set: p.hasAttribute("data-justif") };
+    controller.destroy();
+    sheet.remove();
+    return result;
+  });
+  expect(result.set, "the paragraph is set").toBe(true);
+  expect(result.before, "the note takes several lines").toBeGreaterThan(30);
+  expect(result.after).toBe(result.before);
+});
