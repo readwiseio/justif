@@ -1596,7 +1596,10 @@ function clearAtomicRendered(scan) {
 }
 var FIRST_LINE_PAINT_PROPERTIES = ["color", "text-shadow", "text-emphasis-style", "text-emphasis-color", "-webkit-text-fill-color", "-webkit-text-stroke-width", "-webkit-text-stroke-color"];
 var FIRST_LINE_INITIAL_PAINT = [["background-color", "rgba(0, 0, 0, 0)"], ["background-image", "none"], ["text-decoration-line", "none"]];
-function paragraphStyleKey(style) {
+function paragraphStyleKey(style, whiteSpace) {
+  if (whiteSpace === void 0) {
+    whiteSpace = style.whiteSpace;
+  }
   const spec = fontSpecOf(style);
   return [
   // The MEASUREMENT key: fonts, spacing, variants, features. Two of its own
@@ -1604,7 +1607,7 @@ function paragraphStyleKey(style) {
   // both are named here.
   spec.key, spec.hyphens, spec.direction,
   // Grounds for keeping a paragraph native, and so for reconsidering one.
-  style.display, style.whiteSpace, style.textTransform, style.writingMode, style.lineHeight, style.minWidth, style.contain].join(" ");
+  style.display, whiteSpace, style.textTransform, style.writingMode, style.lineHeight, style.minWidth, style.contain].join(" ");
 }
 var REJECT_TAGS = /* @__PURE__ */new Set(["WBR", "PICTURE", "VIDEO", "AUDIO", "CANVAS", "IFRAME", "OBJECT", "EMBED", "INPUT", "BUTTON", "SELECT", "TEXTAREA", "TABLE", "HR"]);
 var ATOMIC_TAGS = /* @__PURE__ */new Set(["MATH", "SVG", "IMG"]);
@@ -2264,6 +2267,13 @@ function suppressAutosizingForScan(paragraphs) {
   };
 }
 var KEY_PROPERTIES = /* @__PURE__ */new Set(["hyphens", "-webkit-hyphens", "text-indent", "min-width", "contain"]);
+function holdsWhiteSpace(p) {
+  const mask = states.get(p)?.masked.find(_ref13 => {
+    let property = _ref13.property;
+    return property === "white-space";
+  });
+  return mask !== void 0 && p.style.getPropertyValue("white-space") === mask.ours;
+}
 var NO_TRANSITION_CLASS = "justif-no-transition";
 function maskAuthorStyle(p, state, property, value, priority) {
   if (priority === void 0) {
@@ -2275,18 +2285,18 @@ function maskAuthorStyles(p, state, declarations, priority) {
   if (priority === void 0) {
     priority = "";
   }
-  const authored = declarations.map(_ref13 => {
-    let property = _ref13[0];
+  const authored = declarations.map(_ref14 => {
+    let property = _ref14[0];
     return {
       author: p.style.getPropertyValue(property),
       authorPriority: p.style.getPropertyPriority(property)
     };
   });
-  for (const _ref14 of declarations.entries()) {
-    const index = _ref14[0];
-    var _ref14$ = _ref14[1];
-    const property = _ref14$[0];
-    const value = _ref14$[1];
+  for (const _ref15 of declarations.entries()) {
+    const index = _ref15[0];
+    var _ref15$ = _ref15[1];
+    const property = _ref15$[0];
+    const value = _ref15$[1];
     const existing = state.masked.find(mask => mask.property === property);
     if (existing === void 0) {
       state.masked.push({
@@ -2407,6 +2417,7 @@ function beginEnhancement(p, state) {
     maskAuthorStyle(p, state, "text-align-last", last);
   }
   maskAuthorStyle(p, state, "hanging-punctuation", "none");
+  maskAuthorStyle(p, state, "white-space", "nowrap", "important");
   maskAuthorStyle(p, state, "overflow-wrap", "normal");
   maskAuthorStyle(p, state, "word-break", "normal");
   maskAuthorStyle(p, state, "line-break", "auto");
@@ -2443,7 +2454,6 @@ var WRAP_SAFETY_PAD_PX = 1.5;
 var inFlow = snapshot => typeof snapshot === "object" && snapshot !== null;
 var CORRECTION_WINDOW_PX = -3;
 var FLOAT_WRAP_SPARE_PX = 0.25;
-var OBJECT_WRAP_SPARE_PX = 0.25;
 var STYLE_ID = "justif-style";
 var WORD_JOINER = "\u2060";
 var px = v => `${Math.round(v * 1e3) / 1e3}px`;
@@ -2456,7 +2466,7 @@ var SHEET_TEXT =
 // one closer in — `!important`, or a nested inline the segments are cloned
 // into (`a{overflow-wrap:break-word}`). This rule is what covers Firefox
 // in those cases; Chromium consults the block container and ignores it.
-'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break::after{content:"\u200B"}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:"\u200B" / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
+'.justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}.justif-seg{white-space:nowrap}[data-justif] :not(.justif-seg,.justif-seg *,.justif-joint,.justif-break){white-space:nowrap!important}.justif-joint,.justif-break{white-space:normal!important}.justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint,.justif-generated-outer-weld{display:inline!important;float:none!important;position:static!important;padding:0!important;border:0!important}.justif-generated-weld-start::before{content:"\u2060";letter-spacing:0!important}.justif-generated-weld-end::after{content:"\u2060";letter-spacing:0!important}.justif-generated-outer-weld::before{content:"\u2060";letter-spacing:0!important}[data-justif]:not([data-justif-keep-before])::before,[data-justif]:not([data-justif-keep-after])::after{content:none!important}.justif-generated-before-none::before{content:none!important}.justif-generated-after-none::after{content:none!important}' + GENERATED_RESET_RULE + generatedRule("before") + generatedRule("after") + '.justif-soft-break::after{content:"\\A";white-space:pre}.justif-joint{font-size:0;line-height:0}[data-justif-dropcap]::first-letter{all:unset!important}.justif-hyphen{white-space:nowrap}.justif-hyphen::after{content:"-"}.justif-no-transition{transition-property:none!important}.justif-break{font-size:0;line-height:0}.justif-break::after{content:" "}.justif-weld-end::after{content:"\u2060"}@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}.justif-break::after{content:" " / ""}.justif-weld-end::after{content:"\u2060" / ""}.justif-generated-weld-start::before{content:"\u2060" / ""}.justif-generated-weld-end::after{content:"\u2060" / ""}.justif-generated-outer-weld::before{content:"\u2060" / ""}}';
 var rootSheets = /* @__PURE__ */new WeakMap();
 function sheetInForce(root, sheet) {
   return "replaceSync" in sheet ? root.adoptedStyleSheets.includes(sheet) : sheet.isConnected && sheet.getRootNode() === root;
@@ -2749,8 +2759,8 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   let floatSource = null;
   const segments = contents.filter(content => !("kind" in content));
   const floatBaseStyle = new Map(segments.find(segment => segment.floatedStyle !== void 0)?.floatedStyle ?? []);
-  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref15 => {
-    let property = _ref15[0];
+  const floatInnerProperties = new Set(segments.flatMap(segment => (segment.floatedInnerStyle ?? []).map(_ref16 => {
+    let property = _ref16[0];
     return property;
   })));
   let lastWasHardBreak = false;
@@ -2791,15 +2801,10 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       closeTo(depth);
       const container2 = containerAt(depth);
       if (segment.joint === "space") {
-        const space = doc.createTextNode(" ");
-        if (segment.jointFlat !== true && segment.jointVoid !== true) {
-          container2.append(space);
-        } else {
-          const flat = doc.createElement("span");
-          flat.className = segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
-          flat.append(space);
-          container2.append(flat);
-        }
+        const flat = doc.createElement("span");
+        flat.className = segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
+        flat.append(" ");
+        container2.append(flat);
       } else {
         const brk = doc.createElement("span");
         brk.className = "justif-break";
@@ -2817,9 +2822,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
         floatSource = doc.createElement("span");
         floatSource.className = "justif-float-source";
         disableTextAutosizing(floatSource);
-        for (const _ref16 of segment.floatedStyle ?? []) {
-          const property = _ref16[0];
-          const value = _ref16[1];
+        for (const _ref17 of segment.floatedStyle ?? []) {
+          const property = _ref17[0];
+          const value = _ref17[1];
           floatSource.style.setProperty(property, value);
         }
         container.append(floatSource);
@@ -2844,9 +2849,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
       disableTextAutosizing(el2);
       const clone = segment.atomic.box.source.cloneNode(true);
       noteClone(clone, segment.atomic.box.source);
-      for (const _ref17 of segment.atomic.box.style) {
-        const property = _ref17[0];
-        const value = _ref17[1];
+      for (const _ref18 of segment.atomic.box.style) {
+        const property = _ref18[0];
+        const value = _ref18[1];
         clone.style?.setProperty(property, value);
       }
       atomicBindings.push({
@@ -2938,9 +2943,9 @@ function writeParagraph(p, contents, lineWidths, contentWidth, physicalFitLines,
   }
   if (heldSelection !== null) restoreSelection(p, heldSelection);
   if (heldFocus !== null) restoreFocus(heldFocus, focusClone);
-  for (const _ref18 of atomicBindings) {
-    const box = _ref18.box;
-    const clone = _ref18.clone;
+  for (const _ref19 of atomicBindings) {
+    const box = _ref19.box;
+    const clone = _ref19.clone;
     box.rendered = clone;
   }
   return {
@@ -3145,9 +3150,9 @@ function cleanSelection(sel, native, fallbackPlain) {
   const managed = /* @__PURE__ */new Set();
   let authorNbsp = false;
   for (const participant of clipboardParticipants) {
-    for (const _ref19 of participant.enhanced()) {
-      const p = _ref19[0];
-      const scan = _ref19[1];
+    for (const _ref20 of participant.enhanced()) {
+      const p = _ref20[0];
+      const scan = _ref20[1];
       if (!sel.containsNode(p, true)) continue;
       managed.add(p);
       if (scan.authorHasNbsp) authorNbsp = true;
@@ -3205,17 +3210,17 @@ function cleanSelection(sel, native, fallbackPlain) {
     removeVoidJoints(frag);
     if (owner !== null || pairs === null) cleanTextIn(frag);else {
       const managedCopies = /* @__PURE__ */new Set();
-      for (const _ref20 of pairs) {
-        const copy = _ref20[0];
-        const live = _ref20[1];
+      for (const _ref21 of pairs) {
+        const copy = _ref21[0];
+        const live = _ref21[1];
         if (managed.has(live)) managedCopies.add(copy);
       }
       cleanTextIn(frag, text => managedAncestor(text, managedCopies) !== null);
     }
     if (pairs !== null) {
-      for (const _ref21 of pairs) {
-        const copy = _ref21[0];
-        const live = _ref21[1];
+      for (const _ref22 of pairs) {
+        const copy = _ref22[0];
+        const live = _ref22[1];
         const source = cloneSources.get(live);
         if (source !== void 0) restoreCloneAttributes(copy, source);else if (managed.has(live)) restoreParagraphAttributes(copy, live);
       }
@@ -3316,17 +3321,10 @@ function fragmentForLine(rects, lineRect, rtl) {
   }
   return best;
 }
-function unspacedJunction(before, after) {
-  const end = before.seg?.text ?? "";
-  const start = after.seg?.text ?? "";
-  if (end === "" || start === "") return false;
-  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\xA0")) return true;
-  return !/\s$/.test(end) && !/^\s/.test(start);
-}
 function foreignMutated(entries) {
-  return entries.some(_ref22 => {
-    let el = _ref22.el,
-      seg = _ref22.seg;
+  return entries.some(_ref23 => {
+    let el = _ref23.el,
+      seg = _ref23.seg;
     if (seg === null) return false;
     if (seg.atomic !== void 0) {
       let elements = 0;
@@ -3547,9 +3545,9 @@ function measureCorrections(pending, detailed) {
         continue;
       }
       let generatedChanged = false;
-      for (const _ref23 of generatedOwners) {
-        const clone = _ref23.clone;
-        const snapshots = _ref23.snapshots;
+      for (const _ref24 of generatedOwners) {
+        const clone = _ref24.clone;
+        const snapshots = _ref24.snapshots;
         for (let side = 0; side < 2; side++) {
           const actual = doc.defaultView.getComputedStyle(clone, side === 0 ? "::before" : "::after");
           const snapshot = snapshots[side];
@@ -3626,8 +3624,8 @@ function measureCorrections(pending, detailed) {
         if (entries.length === 0) continue;
         if (foreignMutated(entries)) {
           if (!sawInk) {
-            sawInk = entries.some(_ref24 => {
-              let el = _ref24.el;
+            sawInk = entries.some(_ref25 => {
+              let el = _ref25.el;
               return el.getBoundingClientRect().width > 0;
             });
           }
@@ -3647,19 +3645,17 @@ function measureCorrections(pending, detailed) {
         const overflow = layout - availableWidth;
         const textEntries = entries.filter(entry => entry.seg !== null);
         const endText = textEntries[textEntries.length - 1];
-        const objectTighten = endText?.seg.objectTightenPx ?? 0;
-        if (overflow > CORRECTION_WINDOW_PX - objectTighten) {
+        if (overflow > CORRECTION_WINDOW_PX) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           const physicalEndHang = textEntries.reduce((sum, entry) => sum + (entry.seg.physicalEndHangPx ?? 0), 0) + (endText?.seg.hyphenEndHangPx ?? 0);
           const physicalPad = textEntries.reduce((sum, entry) => sum + (entry.seg.physicalPadPx ?? 0), 0);
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
           const physicalFit = besideFloat || split;
-          const junctionSpare = entries.some(entry => entry.seg?.atomic !== void 0) || textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1], entry)) ? OBJECT_WRAP_SPARE_PX : 0;
           const physicalLayout = layout - ownMargins;
           let adjustmentPx;
           if (physicalFit) {
-            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX - junctionSpare + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
+            adjustmentPx = physicalLayout - (availableWidth - FLOAT_WRAP_SPARE_PX + rightHang - physicalEndHang - physicalPad + deliberateOverflow);
           } else {
             const fragment = fragmentForLine(fragments.rects, lineRect, rtl === true);
             const contentEnd = contentEndOf(fragment, fragments, rtl === true);
@@ -3673,7 +3669,7 @@ function measureCorrections(pending, detailed) {
                 continue;
               }
             }
-            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
+            const desiredEnd = (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -3687,10 +3683,6 @@ function measureCorrections(pending, detailed) {
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
-            // The junction spare is NOT part of this: the spacing above already
-            // set the line that much short, so the advance this excludes is the
-            // intentional hang alone. Counting the spare here too would take
-            // the same slack out twice.
             marginPx: -(rightHang - (besideFloat ? physicalEndHang : 0) + deliberateOverflow),
             spacing: spacing.length > 0 ? spacing : void 0
           });
@@ -3966,8 +3958,8 @@ function createDrain(host) {
     const width = root.clientWidth || window.innerWidth;
     const height = root.clientHeight || window.innerHeight;
     const margin = width / 2;
-    for (const _ref25 of batch) {
-      const p = _ref25.p;
+    for (const _ref26 of batch) {
+      const p = _ref26.p;
       const r = p.getBoundingClientRect();
       if (r.bottom >= -margin && r.top <= height + margin && r.right >= -margin && r.left <= width + margin) {
         nearViewport.add(p);
@@ -4054,9 +4046,9 @@ function createDrain(host) {
         }
         if (top < entry.top) entry.above = p;else entry.below ?? (entry.below = p);
       }
-      for (const _ref26 of byScroller) {
-        const scroller = _ref26[0];
-        const entry = _ref26[1];
+      for (const _ref27 of byScroller) {
+        const scroller = _ref27[0];
+        const entry = _ref27[1];
         const anchor = entry.anchor ?? entry.above ?? entry.below;
         if (anchor === void 0) continue;
         anchors.push({
@@ -4097,14 +4089,14 @@ function createDrain(host) {
       }
     }
     if (wrote) {
-      const deltas = anchors.map(_ref27 => {
-        let scroller = _ref27.scroller,
-          anchor = _ref27.anchor,
-          offset = _ref27.offset;
+      const deltas = anchors.map(_ref28 => {
+        let scroller = _ref28.scroller,
+          anchor = _ref28.anchor,
+          offset = _ref28.offset;
         return anchor.getBoundingClientRect().top - scrollerTop(scroller) - offset;
       });
-      anchors.forEach((_ref28, i) => {
-        let scroller = _ref28.scroller;
+      anchors.forEach((_ref29, i) => {
+        let scroller = _ref29.scroller;
         if (Math.abs(deltas[i]) > 0.5) scroller.scrollBy(0, deltas[i]);
       });
     }
@@ -4150,9 +4142,9 @@ function createDrain(host) {
     }
   };
   const onWidths = widths => {
-    for (const _ref29 of widths) {
-      const el = _ref29[0];
-      const observed = _ref29[1];
+    for (const _ref30 of widths) {
+      const el = _ref30[0];
+      const observed = _ref30[1];
       const state = host.ownedState(el);
       if (state === void 0 || state.observedInline === observed) continue;
       state.observedInline = observed;
@@ -4261,9 +4253,9 @@ function createFloatTracking(host) {
   };
   const verifyElementFloats = batch => {
     let queued = false;
-    for (const _ref30 of batch) {
-      const p = _ref30.p;
-      const pending = _ref30.pending;
+    for (const _ref31 of batch) {
+      const p = _ref31.p;
+      const pending = _ref31.pending;
       const state = host.ownedState(p);
       const intrusion = state?.scan.floatIntrusion;
       if (state === void 0 || intrusion === null || intrusion === void 0) continue;
@@ -4334,15 +4326,15 @@ function createFloatTracking(host) {
       }] : [];
     });
     let changed = false;
-    for (const _ref31 of candidates) {
-      const p = _ref31.p;
-      const state = _ref31.state;
-      host.queues.drop(p);
-      if (restoreManagedOutput(p, state)) changed = true;
-    }
     for (const _ref32 of candidates) {
       const p = _ref32.p;
       const state = _ref32.state;
+      host.queues.drop(p);
+      if (restoreManagedOutput(p, state)) changed = true;
+    }
+    for (const _ref33 of candidates) {
+      const p = _ref33.p;
+      const state = _ref33.state;
       const next = floatIntrusionOf(p, state.scan.runs.map(run => run.text).join(""), state.scan.floatIntrusion ?? void 0);
       if (next === null) {
         declineRestored(p, "could not remeasure paragraph float after font change");
@@ -4528,8 +4520,8 @@ var unmeasured;
 function unmeasuredProtrusion() {
   if (unmeasured !== void 0) return unmeasured;
   const considered = new Set(opticalCandidates);
-  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref33 => {
-    let ch = _ref33[0];
+  unmeasured = Object.fromEntries(Object.entries(latinProtrusion).filter(_ref34 => {
+    let ch = _ref34[0];
     return !considered.has(ch);
   }));
   return unmeasured;
@@ -4746,9 +4738,9 @@ function createMetricsPass(host) {
       spacing = _host$layout2.spacing,
       protrusionCtx = _host$layout2.protrusionCtx;
     collectDomMeasurements(() => {
-      for (const _ref34 of entries) {
-        const scan = _ref34.scan;
-        const specByKey = _ref34.specByKey;
+      for (const _ref35 of entries) {
+        const scan = _ref35.scan;
+        const specByKey = _ref35.specByKey;
         if (!scan.specs.some(requiresDomMeasurement)) continue;
         const known = domTextsByScan.get(scan);
         if (known !== void 0) {
@@ -4840,12 +4832,6 @@ function terminalPairKern(segment, endBox, scan) {
   const kern = measureWidth(prev + terminal, spec) - measureWidth(prev, spec) - measureWidth(terminal, spec);
   return Math.abs(kern) > KERN_EPSILON ? kern : void 0;
 }
-function hasObjectJunction(segments, first) {
-  for (let i = first; i < segments.length; i++) {
-    if (segments[i].atomic !== void 0) return true;
-  }
-  return false;
-}
 function tightenLine(segments, first, px2) {
   if (px2 <= 1e-3) return 0;
   const countAt = index => Math.max(0, segments[index].adjustableSpaceCount - (index === first ? segments[index].edgeTrim.lead : 0));
@@ -4894,10 +4880,6 @@ function finishLine(paragraph, built) {
   if (last.atomic !== void 0) last.atomic.weldEnd = false;
   const endBox = closingBox(paragraph.para, line);
   const shed = built.besideFloat ? shedBesideFloat(paragraph, built, last, endBox) : NOTHING_SHED;
-  if (!built.raggedEnding && hasObjectJunction(segments, built.firstSegment)) {
-    const slack = tightenLine(segments, built.firstSegment, WRAP_SAFETY_PAD_PX);
-    if (slack > 1e-3) last.objectTightenPx = slack;
-  }
   if (hangCarrierShed(last) > 0) {
     const kern = terminalPairKern(last, endBox, scan);
     if (kern !== void 0) last.terminalKernPx = kern;
@@ -5032,9 +5014,7 @@ function setWidth(para, line) {
   glue > 0.01 ? line.glueRatio * glue : 0) + line.trackRatio * track;
 }
 function runsTogether(para, line, next) {
-  const brk = para.items[line.end];
-  const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  return setWidth(para, line) + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
 }
 function jointAfterLine(para, line) {
   const brk = para.items[line.end];
@@ -5431,9 +5411,9 @@ function noteClosingDecor(ctx, runIndex) {
   }
 }
 function attachClosingDecorations(ctx) {
-  for (const _ref35 of ctx.lastSegForRun) {
-    const runIndex = _ref35[0];
-    const segIndex = _ref35[1];
+  for (const _ref36 of ctx.lastSegForRun) {
+    const runIndex = _ref36[0];
+    const segIndex = _ref36[1];
     const seg = ctx.segments[segIndex];
     const end = ctx.runEdges[runIndex].end;
     seg.decorPx = (seg.decorPx ?? 0) + end.advancePx;
@@ -5621,7 +5601,8 @@ function createPatchPass(host) {
 // src/dom/reread.ts
 function styleKeyNow(p) {
   const style = getComputedStyle(p);
-  return `${paragraphStyleKey(style)} ${style.textIndent} ${keptGeneratedKey(p)}`;
+  const whiteSpace = holdsWhiteSpace(p) ? "normal" : style.whiteSpace;
+  return `${paragraphStyleKey(style, whiteSpace)} ${style.textIndent} ${keptGeneratedKey(p)}`;
 }
 function keptGeneratedKey(p) {
   return ["before", "after"].map(side => {
@@ -5662,12 +5643,12 @@ function createRereadPass(host) {
       // written this property since, so what computes IS their current value.
       mask => mask.inKey && p.style.getPropertyValue(mask.property) === mask.ours);
       if (lifting.length === 0) continue;
-      for (const _ref36 of lifting) {
-        const property = _ref36.property;
-        const ours = _ref36.ours;
-        const oursPriority = _ref36.oursPriority;
-        const author = _ref36.author;
-        const authorPriority = _ref36.authorPriority;
+      for (const _ref37 of lifting) {
+        const property = _ref37.property;
+        const ours = _ref37.ours;
+        const oursPriority = _ref37.oursPriority;
+        const author = _ref37.author;
+        const authorPriority = _ref37.authorPriority;
         if (author === "") p.style.removeProperty(property);else p.style.setProperty(property, author, authorPriority);
         undo.push(() => p.style.setProperty(property, ours, oursPriority));
       }
@@ -5881,9 +5862,9 @@ function collectFontProbes(scans, hyphenating) {
       if (hyphenating || run.text.includes("\xAD")) sampleFor(font).chars.add("-");
     }
   }
-  return [...fontSample].map(_ref37 => {
-    let font = _ref37[0],
-      s = _ref37[1];
+  return [...fontSample].map(_ref38 => {
+    let font = _ref38[0],
+      s = _ref38[1];
     return {
       font,
       sample: s.chars.size === 0 ? " " : [...s.chars].join(""),
@@ -6044,9 +6025,9 @@ function resolveOptions(options) {
   };
   const requestedProtrusion = options.protrusion;
   const protrusionOption = typeof requestedProtrusion === "boolean" || typeof requestedProtrusion === "object" && requestedProtrusion !== null ? requestedProtrusion : true;
-  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref38 => {
-    let character = _ref38[0],
-      codes = _ref38[1];
+  const protrusionUser = typeof protrusionOption === "object" ? Object.fromEntries(Object.entries(protrusionOption).map(_ref39 => {
+    let character = _ref39[0],
+      codes = _ref39[1];
     return [character, {
       ...codes
     }];
@@ -6158,9 +6139,9 @@ var reconcilingOthers = false;
 function clearFontCaches(unlessCurrentFor) {
   const now = fontSetNow();
   const last = fontsAtLastClear;
-  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref39, i) => {
-    let face = _ref39[0],
-      status = _ref39[1];
+  if (unlessCurrentFor !== void 0 && last !== null && last.length === now.length && now.every((_ref40, i) => {
+    let face = _ref40[0],
+      status = _ref40[1];
     return last[i][0] === face && last[i][1] === status;
   }) && probesMatchLastClear(unlessCurrentFor)) {
     return;
@@ -6447,9 +6428,9 @@ function justify(targets, options) {
       endScanBatch(scanBatch);
       restoreScanStyles();
     }
-    for (const _ref40 of pendingSkips.splice(0)) {
-      const p = _ref40.p;
-      const reason = _ref40.reason;
+    for (const _ref41 of pendingSkips.splice(0)) {
+      const p = _ref41.p;
+      const reason = _ref41.reason;
       emitSkip(p, reason);
     }
     commit(scannable);

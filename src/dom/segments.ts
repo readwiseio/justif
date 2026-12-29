@@ -110,9 +110,8 @@ function setWidth(para: ParagraphItems, line: Line): number {
  * unbreakable run, so the engine wraps at the joint between them only when they do not.
  */
 function runsTogether(para: ParagraphItems, line: Line, next: Line): boolean {
-  const brk = para.items[line.end];
-  const space = brk?.type === ItemType.Glue ? brk.width : 0;
-  return setWidth(para, line) + space + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
+  // the space between them is written with no advance
+  return setWidth(para, line) + setWidth(para, next) <= line.width + RUN_TOGETHER_SLACK_PX;
 }
 
 /** The joint between `line` and the next line, decided by the item the line

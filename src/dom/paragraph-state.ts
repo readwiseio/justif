@@ -241,6 +241,12 @@ const KEY_PROPERTIES = new Set([
   "contain",
 ]);
 
+/** Whether the paragraph's `white-space` is the enhancement's own: the author's was `normal`, or it would not be set. */
+export function holdsWhiteSpace(p: HTMLElement): boolean {
+  const mask = states.get(p)?.masked.find(({ property }) => property === "white-space");
+  return mask !== undefined && p.style.getPropertyValue("white-space") === mask.ours;
+}
+
 /** Selects the rule in justif's stylesheet that turns transitions off for the
  * duration of a re-read (see `suppressTransitions`). */
 export const NO_TRANSITION_CLASS = "justif-no-transition";
@@ -539,6 +545,9 @@ export function beginEnhancement(p: HTMLElement, state: ParaState): void {
   // engines that don't support the property. Use a `hangingPunctuation`
   // mode for the full-hang style instead.
   maskAuthorStyle(p, state, "hanging-punctuation", "none");
+  // Nothing in an enhanced paragraph wraps but the joints between its lines (see SHEET_TEXT).
+  // The engine would otherwise break a set line again wherever two of its elements meet.
+  maskAuthorStyle(p, state, "white-space", "nowrap", "important");
   // Reset the properties that decide where the engine MAY break. The
   // model chose every break and each glyph run is `nowrap`, so neither
   // the permissive values (which license a break where the text offers
