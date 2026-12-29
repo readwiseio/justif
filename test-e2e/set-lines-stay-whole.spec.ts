@@ -33,6 +33,7 @@ const proseWith = (join: (word: string, next: string) => string): string =>
 
 const JUNCTIONS: ReadonlyArray<readonly [name: string, join: (a: string, b: string) => string]> = [
   ["an element after a space", (a, b) => `${a} <i>${b}</i>`],
+  ["an element whose quote marks are generated", (a, b) => `${a} <i class="quoted">${b}</i>,`],
   ["an element straight after a letter", (a, b) => `${a}<i>${b}</i>`],
   ["a footnote marker after a letter", (a) => `${a}<a href="#n">[40]</a>`],
   ["a footnote marker after a full stop", (a) => `${a}.<a href="#n">[5]</a>`],
@@ -83,7 +84,9 @@ for (const [licenceName, licence] of LICENCES) {
           const widths = Array.from({ length: 40 }, (_, at) => 250 + at * 4.5);
           // in a stylesheet: justif writes its own values over a style attribute's
           const sheet = document.createElement("style");
-          sheet.textContent = `#host p.author{${licence}}`;
+          sheet.textContent =
+            `#host p.author{${licence}}` +
+            '#host .quoted::before{content:"\\201C"}#host .quoted::after{content:"\\201D"}';
           document.head.append(sheet);
           host.innerHTML = widths
             .map(
