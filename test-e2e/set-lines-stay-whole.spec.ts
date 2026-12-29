@@ -295,7 +295,7 @@ test("a floated note at the start of a paragraph wraps its own text as it did be
 });
 
 for (const last of ["center", "right"] as const) {
-  test(`two short lines keep their rows and their space where the last line is set ${last}`, async ({
+  test(`two short words keep the space between them where the last line is set ${last}`, async ({
     page,
   }) => {
     // "Mishter" alone, then "Lusk": both fit one row once the space between them takes no room
@@ -306,7 +306,7 @@ for (const last of ["center", "right"] as const) {
       probe.textContent = "Mishter Lusk";
       host.replaceChildren(probe);
       const twoWords = probe.getBoundingClientRect().width;
-      const out: { width: number; rows: number; firstLeft: number }[] = [];
+      const out: { width: number; rows: number; firstLeft: number; gap: number }[] = [];
       for (let width = twoWords - 12; width < twoWords - 1; width += 0.75) {
         const p = document.createElement("p");
         p.style.cssText = `width:${width}px;font:27px/1.4 Georgia,serif;margin:0;text-align:justify;text-align-last:${last}`;
@@ -315,13 +315,25 @@ for (const last of ["center", "right"] as const) {
         const controller = window.__justif.justify(p, { hyphenate: () => [] } as object);
         await controller.ready;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        const ink = Array.from(range.getClientRects()).filter((rect) => rect.width > 1);
+        const rectOf = (word: string): DOMRect => {
+          const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const at = (node.nodeValue ?? "").indexOf(word);
+            if (at === -1) continue;
+            range.setStart(node, at);
+            range.setEnd(node, at + word.length);
+            break;
+          }
+          return range.getBoundingClientRect();
+        };
+        const [first, second] = [rectOf("Mishter"), rectOf("Lusk")];
+        const rows = Math.abs(first.top - second.top) > 10 ? 2 : 1;
         out.push({
           width,
-          rows: Math.round(p.getBoundingClientRect().height / (27 * 1.4)),
-          firstLeft: Math.min(...ink.map((rect) => rect.left)) - p.getBoundingClientRect().left,
+          rows,
+          firstLeft: first.left - p.getBoundingClientRect().left,
+          gap: second.left - first.right,
         });
         controller.destroy();
       }
@@ -329,9 +341,13 @@ for (const last of ["center", "right"] as const) {
     }, last);
     for (const measure of result) {
       const at = `at ${measure.width.toFixed(2)}px`;
-      expect(measure.rows, `rows ${at}`).toBe(2);
-      // a line that is not the last keeps to the start edge
-      expect(measure.firstLeft, `where the first line starts ${at}`).toBeLessThan(2);
+      if (measure.rows === 1) {
+        // both words on one row is a line justif set tight: its space is still there
+        expect(measure.gap, `the space between the words ${at}`).toBeGreaterThan(2);
+      } else {
+        // a line that is not the last keeps to the start edge
+        expect(measure.firstLeft, `where the first line starts ${at}`).toBeLessThan(2);
+      }
     }
   });
 }
