@@ -1,8 +1,10 @@
 /**
  * DOM emission via native soft wrap: each line's content is one or more
- * INLINE `white-space: nowrap` segments carrying that line's word-spacing /
- * font-stretch, with the real break space (or a zero-width break span at
- * hyphen points) left between lines. Because the text stays inline:
+ * INLINE segments carrying that line's word-spacing / font-stretch, with the
+ * real break space (or a zero-width break span at hyphen points) left between
+ * lines. The paragraph is `white-space: nowrap` and only those joints allow a
+ * wrap, so the engine breaks a line nowhere but where justif ended it.
+ * Because the text stays inline:
  *   - assistive tech reads one continuous paragraph (no block boundaries),
  *     and hyphenated word fragments rejoin seamlessly;
  *   - original inline elements (links!) are cloned once and wrap across
@@ -10,9 +12,8 @@
  *   - find-in-page matches phrases across line breaks;
  *   - the source space remains in the text layer, while clipboard cleanup
  *     reconstructs the author text without visual hard breaks.
- * Mid-line spaces live inside the segments, so line boundaries are the only
- * soft-wrap opportunities regardless of sub-pixel rounding. Hyphens render
- * as pseudo-content, invisible to the clipboard and accessibility tree.
+ * Hyphens render as pseudo-content, invisible to the clipboard and
+ * accessibility tree.
  *
  * This is the write half only: it installs the segment DOM and reads no
  * layout at all, which is what lets a whole batch of paragraphs cost one
@@ -48,26 +49,6 @@ export const CORRECTION_WINDOW_PX = -(2 * WRAP_SAFETY_PAD_PX);
 /** Physical slack retained beside a float. Firefox can reject an
  * exactly-equal later nowrap fragment after device-pixel rounding. */
 export const FLOAT_WRAP_SPARE_PX = 0.25;
-/**
- * Layout slack a corrected line keeps when the engine can still break inside it.
- *
- * A line's spaces live inside nowrap segments, so once corrected the engine can
- * break it only BETWEEN segments, where nowrap cannot reach: at an atomic
- * object's two junctions, or where two text segments meet with no space and
- * the line-break rules allow a break (before `´`, after `—`). Such a line can
- * lose its tail to a rounding unit; every other line is set to its measure
- * exactly. Measured: a corrected line came out 0.0167px (Firefox's
- * 1/60px layout unit, left behind when a spacing correction rounds to nothing)
- * over its 440px measure, and Firefox moved everything after the formula to
- * the next line; a quarter pixel of margin put it back.
- *
- * Held in the line's SPACING, not in an end margin: a margin behind the
- * junction does not change the advance the engine measures at it. The line
- * therefore paints a quarter pixel inside the measure — below the sub-pixel
- * flushness the corrections themselves guarantee, and invisible beside the
- * hanging punctuation that routinely stands further out than that.
- */
-export const OBJECT_WRAP_SPARE_PX = 0.25;
 const STYLE_ID = "justif-style";
 /** U+2060 WORD JOINER: forbids a break at either of its sides, and is
  * stripped from copies by the clipboard cleanup like the ones segments.ts
@@ -100,6 +81,11 @@ const SHEET_TEXT =
   // in those cases; Chromium consults the block container and ignores it.
   ".justif-seg,.justif-hyphen,.justif-break{overflow-wrap:normal;word-break:normal;line-break:auto}" +
   ".justif-seg{white-space:nowrap}" +
+  // An author rule on an inline that holds two segments of one line (`a{white-space:normal}`)
+  // would let the line break between them; a joint wraps whatever an author rule says of spans.
+  "[data-justif] :not(.justif-seg,.justif-seg *,.justif-joint,.justif-break)" +
+  "{white-space:nowrap!important}" +
+  ".justif-joint,.justif-break{white-space:normal!important}" +
   // An author rule such as `blockquote p span` matches justif's own spans too; their box is justif's alone
   ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint," +
   ".justif-generated-outer-weld{display:inline!important;" +
@@ -115,9 +101,10 @@ const SHEET_TEXT =
   generatedRule("before") +
   generatedRule("after") +
   '.justif-soft-break::after{content:"\\A";white-space:pre}' +
-  // The break space beside a float, written with neither advance nor
-  // leading (see RenderSegment.jointFlat). It still breaks: a space is a
-  // break opportunity whatever it measures.
+  // The break space, written with neither advance nor leading. It still
+  // breaks: a space is a break opportunity whatever it measures. With an
+  // advance, Chromium counts it against a float's band (see
+  // RenderSegment.jointFlat) and WebKit sets a right-to-left line off its edge.
   ".justif-joint{font-size:0;line-height:0}" +
   // Once the source letter is a real float, Firefox retargets the
   // paragraph pseudo to the first normal-flow letter. Neutralize that
@@ -136,18 +123,18 @@ const SHEET_TEXT =
   // declaration: this must not touch the style attribute justif saves and
   // restores on the author's behalf.
   ".justif-no-transition{transition-property:none!important}" +
-  // Zero-width joints carry their break opportunity as a generated ZWSP
-  // instead of a <wbr>: DOM-walking annotation tools treat unrecognized
-  // elements as word separators, splitting the hyphenated word a quote
-  // must match. A bare hyphen-letter boundary is NOT sufficient in its
-  // place: Firefox follows UAX14 in refusing to break a hyphen-digit
-  // pair, so the ZWSP stays load-bearing.
-  '.justif-break::after{content:"\u200B"}' +
+  // Zero-width joints carry their break opportunity as a generated space with
+  // no size, instead of a <wbr>: DOM-walking annotation tools treat
+  // unrecognized elements as word separators, splitting the hyphenated word a
+  // quote must match. Not a generated ZWSP: inside a nowrap paragraph WebKit
+  // and Firefox break after a space in a wrapping box, and after nothing else.
+  ".justif-break{font-size:0;line-height:0}" +
+  '.justif-break::after{content:" "}' +
   // A generated WORD JOINER preserves source text while suppressing the
   // fixed separator's native break at an unchosen same-line boundary.
   '.justif-weld-end::after{content:"\u2060"}' +
   '@supports (content:"-" / ""){.justif-hyphen::after{content:"-" / ""}' +
-  '.justif-break::after{content:"\u200B" / ""}' +
+  '.justif-break::after{content:" " / ""}' +
   '.justif-weld-end::after{content:"\u2060" / ""}' +
   '.justif-generated-weld-start::before{content:"\u2060" / ""}' +
   '.justif-generated-weld-end::after{content:"\u2060" / ""}' +
@@ -675,27 +662,19 @@ export function writeParagraph(
       closeTo(depth);
       const container = containerAt(depth);
       if (segment.joint === "space") {
-        const space = doc.createTextNode(" ");
-        if (segment.jointFlat !== true && segment.jointVoid !== true) {
-          container.append(space);
-        } else {
-          // Beside a float the break space is written without an advance
-          // (see RenderSegment.jointFlat). Its leading goes with it: a
-          // zero-size box still takes the inherited line-height, half of it
-          // below a baseline it has nothing hanging under, which would
-          // deepen every line box on the float's side of the paragraph.
-          // An object junction's space is written the same way, for the
-          // same reason and one more: the model priced no advance there
-          // (see RenderSegment.jointVoid).
-          const flat = doc.createElement("span");
-          flat.className =
-            segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
-          flat.append(space);
-          container.append(flat);
-        }
+        // The break space is in a box of its own, which wraps where the
+        // paragraph does not, and has no advance: a line ends there, and how
+        // an engine counts a trailing space differs (see SHEET_TEXT). Its
+        // leading goes with it: a zero-size box still takes the inherited
+        // line-height, half of it below a baseline it has nothing hanging under.
+        const flat = doc.createElement("span");
+        flat.className =
+          segment.jointVoid === true ? "justif-joint justif-joint-void" : "justif-joint";
+        flat.append(" ");
+        container.append(flat);
       } else {
         // Zero-width break opportunity via generated content, not a <wbr>
-        // element and not a ZWSP text node (see SHEET_TEXT): the text
+        // element and not a text node (see SHEET_TEXT): the text
         // layer — selection, clipboard, find-in-page — stays byte-identical
         // to the source.
         const brk = doc.createElement("span");

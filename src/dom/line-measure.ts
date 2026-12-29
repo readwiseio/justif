@@ -42,7 +42,6 @@ import { endWithoutCollapsibleSpaces } from "./whitespace.js";
 import {
   CORRECTION_WINDOW_PX,
   FLOAT_WRAP_SPARE_PX,
-  OBJECT_WRAP_SPARE_PX,
   type LineEntry,
   type PendingParagraph,
   px,
@@ -121,16 +120,6 @@ function fragmentForLine(rects: readonly DOMRect[], lineRect: DOMRect, rtl: bool
     }
   }
   return best;
-}
-
-/** Whether two text segments of one line meet with no space between them. */
-function unspacedJunction(before: LineEntry, after: LineEntry): boolean {
-  const end = before.seg?.text ?? "";
-  const start = after.seg?.text ?? "";
-  if (end === "" || start === "") return false;
-  // the writer's NBSP after a hyphen or dash still allows a break there (UAX 14 LB12a)
-  if (/[-\u2010\u2013\u00ad]$/.test(end) && start.startsWith("\u00a0")) return true;
-  return !/\s$/.test(end) && !/^\s/.test(start);
 }
 
 /**
@@ -729,11 +718,7 @@ export function measureCorrections(
           (entry): entry is LineEntry & { seg: RenderSegment } => entry.seg !== null,
         );
         const endText = textEntries[textEntries.length - 1];
-        // A line the writer set tight to protect an object's junctions starts
-        // that much further from its measure, so the window that tells a set
-        // line from a ragged one has to move with it.
-        const objectTighten = endText?.seg.objectTightenPx ?? 0;
-        if (overflow > CORRECTION_WINDOW_PX - objectTighten) {
+        if (overflow > CORRECTION_WINDOW_PX) {
           const rightHang = endText?.seg.rightHangPx ?? 0;
           // Terminal-glyph and pseudo-hyphen removals are mutually exclusive
           // (a line ends in one or the other); both mean "this much of
@@ -765,18 +750,6 @@ export function measureCorrections(
           // beside a float is: physically, against the measure, with slack
           // enough that the engine takes the tail back.
           const physicalFit = besideFloat || split;
-          // A line the engine can still break inside is set a sliver short of
-          // its measure: an object's junctions, or two text segments meeting
-          // with no space (a break is allowed before `´`, after `—`). It breaks
-          // there on the cumulative advance at the junction — which an end
-          // margin cannot reduce, sitting behind it. The writer leaves the
-          // same slack (see WRAP_SAFETY_PAD_PX in render-segment.ts); this is what
-          // keeps it once the correction has replaced the pad.
-          const junctionSpare =
-            entries.some((entry) => entry.seg?.atomic !== undefined) ||
-            textEntries.some((entry, k) => k > 0 && unspacedJunction(textEntries[k - 1]!, entry))
-              ? OBJECT_WRAP_SPARE_PX
-              : 0;
           // Set lines should PAINT at the modeled edge too. The former
           // margin-only correction made their layout advance fit but left
           // Firefox's Georgia glyphs visibly 2–3px outside the column. Away
@@ -792,8 +765,7 @@ export function measureCorrections(
             adjustmentPx =
               physicalLayout -
               (availableWidth -
-                FLOAT_WRAP_SPARE_PX -
-                junctionSpare +
+                FLOAT_WRAP_SPARE_PX +
                 rightHang -
                 physicalEndHang -
                 physicalPad +
@@ -827,8 +799,7 @@ export function measureCorrections(
               }
             }
             const desiredEnd =
-              (rtl ? -contentEnd : contentEnd) +
-              (rightHang + deliberateOverflow - junctionSpare) * fragments.scale;
+              (rtl ? -contentEnd : contentEnd) + (rightHang + deliberateOverflow) * fragments.scale;
             adjustmentPx = (painted.value - desiredEnd) / fragments.scale;
           }
           const spacing = distributeAdjustment(textEntries, adjustmentPx);
@@ -845,10 +816,6 @@ export function measureCorrections(
             // exactly the intentional hang/overfull amount; deriving this
             // margin again from summed DOM widths lets engine-specific inline
             // rounding leak back in (notably Firefox's persistent 1.5px).
-            // The junction spare is NOT part of this: the spacing above already
-            // set the line that much short, so the advance this excludes is the
-            // intentional hang alone. Counting the spare here too would take
-            // the same slack out twice.
             marginPx: -(rightHang - (besideFloat ? physicalEndHang : 0) + deliberateOverflow),
             spacing: spacing.length > 0 ? spacing : undefined,
           });

@@ -146,17 +146,6 @@ function terminalPairKern(
   return Math.abs(kern) > KERN_EPSILON ? kern : undefined;
 }
 
-/** Whether this line holds an atomic object, and so a break opportunity
- * between two of its own segments that nothing in the line can forbid. */
-function hasObjectJunction(segments: readonly RenderSegment[], first: number): boolean {
-  for (let i = first; i < segments.length; i++) {
-    // A boxless object adds no advance: the junction beside it is its
-    // neighbour's edge, which the welds already protect.
-    if (segments[i]!.atomic?.box.inFlow === true) return true;
-  }
-  return false;
-}
-
 /** Tighten a line without collapsing protected word spaces. Returns the amount
  * it managed to take out, which is less than asked wherever the line's spaces
  * are already at their floor and its glyphs decline letter correction. */
@@ -243,22 +232,6 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
   if (last.atomic !== undefined) last.atomic.weldEnd = false;
   const endBox = closingBox(paragraph.para, line);
   const shed = built.besideFloat ? shedBesideFloat(paragraph, built, last, endBox) : NOTHING_SHED;
-  // An object's junctions sit BETWEEN segments, where this line's nowrap
-  // cannot reach: the engine measures the cumulative advance there and
-  // decides on its own whether what follows still fits. Nothing shed from
-  // the line's closing box can answer for that — a junction is not at the
-  // end of the line — so the slack has to be in the spacing, which is also
-  // why a line beside a float needs this on TOP of the pad it sheds.
-  // Measured without it: Firefox moved everything after a native <math> to
-  // the next line as soon as the advance reached the measure, which a
-  // hanging comma after the formula makes exact.
-  if (!built.raggedEnding && hasObjectJunction(segments, built.firstSegment)) {
-    // What the line could actually give up, not what was asked of it: the
-    // correction pass widens its set-or-ragged window by this, and a line
-    // of fixed boxes that gave up nothing must not move that window.
-    const slack = tightenLine(segments, built.firstSegment, WRAP_SAFETY_PAD_PX);
-    if (slack > 0.001) last.objectTightenPx = slack;
-  }
   // Whatever the writer ends up shedding, the carrier it sheds from is
   // shaped apart from the cluster before it. Hand it the pair kern that
   // costs, so the mark stays put against the glyph it follows.

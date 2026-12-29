@@ -57,13 +57,14 @@ test("copy cleanup removes line-boundary spaces for every range shape", async ({
   const r = await page.evaluate(() => {
     const p = document.getElementById("p1")!;
     const children = [...p.childNodes];
+    // the space a line ends at sits in a box of its own between two segments
     const boundaryIndex = children.findIndex(
-      (node) => node.nodeType === Node.TEXT_NODE && node.nodeValue === " ",
+      (node) => node instanceof HTMLElement && node.classList.contains("justif-joint"),
     );
     if (boundaryIndex < 1 || boundaryIndex + 1 >= children.length) {
       throw new Error("fixture did not produce a line-boundary space");
     }
-    const boundary = children[boundaryIndex] as Text;
+    const boundary = children[boundaryIndex]!.firstChild as Text;
     const previous = children[boundaryIndex - 1] as HTMLElement;
     const following = children[boundaryIndex + 1] as HTMLElement;
     const previousText = previous.firstChild as Text;

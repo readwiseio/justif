@@ -102,13 +102,6 @@ export interface RenderSegment {
    * can actually give up, so the model never claims a removal the DOM did
    * not make. */
   physicalPadPx?: number;
-  /** Set on the last segment of a line the writer set TIGHT because the line
-   * holds an atomic object: the slack that protects the object's junctions has
-   * to live in the line's spacing, since an end margin sits behind them. The
-   * correction pass reads it to widen its own "is this line set or ragged"
-   * window by the same amount — without that, a line tightened here and
-   * drifting like any other measures as ragged and is never corrected. */
-  objectTightenPx?: number;
   /** Absolute letter-spacing emitted on that hyphen span (the run's own
    * letter-spacing minus hyphenEndHangPx): spacing after the "-" shrinks
    * its advance while the ink still paints past the shortened line box. */
@@ -208,10 +201,10 @@ export interface RenderSegment {
    */
   joint: "none" | "space" | "hyphen" | "wbr";
   /**
-   * Write that space joint with no advance of its own: it closes a line the
-   * float intrudes on. The character stays in the DOM — copies, find, and
-   * the accessibility tree read the same text — only the box it renders in
-   * is zero-width.
+   * Force the break after that space joint: it closes a line the float
+   * intrudes on. Like every space joint it has no advance of its own. The
+   * character stays in the DOM — copies, find, and the accessibility tree
+   * read the same text — only the box it renders in is zero-width.
    *
    * Chromium hangs a break space that overflows the band, as the other
    * engines do, UNLESS a negative margin on the box opening the next line

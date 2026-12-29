@@ -16,17 +16,18 @@ test("the segment stylesheet comes back after the page replaces adoptedStyleShee
 }) => {
   await enhance(page, { hyphenate: true });
   const r = await page.evaluate(async () => {
-    const whiteSpace = () =>
-      getComputedStyle(document.querySelector("#host .justif-seg")!).whiteSpace;
-    const initial = whiteSpace();
+    // a line-end space has no size only while the sheet is in force
+    const sheetInForce = () =>
+      getComputedStyle(document.querySelector("#host .justif-joint")!).fontSize === "0px";
+    const initial = sheetInForce();
 
     // Code that owns the list outright, as CSS-in-JS and component libraries do.
     const theirs = new CSSStyleSheet();
     theirs.replaceSync("#host { outline: 0 solid transparent; }");
     document.adoptedStyleSheets = [theirs];
-    const dropped = whiteSpace();
+    const dropped = sheetInForce();
     window.__justif.controller!.refresh();
-    const afterRefresh = whiteSpace();
+    const afterRefresh = sheetInForce();
     const kept = document.adoptedStyleSheets.includes(theirs);
     const count = document.adoptedStyleSheets.length;
 
@@ -35,17 +36,17 @@ test("the segment stylesheet comes back after the page replaces adoptedStyleShee
     document.adoptedStyleSheets = [];
     const c = window.__justif.justify(document.querySelectorAll("#host p"), {});
     await c.ready;
-    const afterNewController = whiteSpace();
+    const afterNewController = sheetInForce();
     window.__justif.controller = c;
     return { initial, dropped, afterRefresh, kept, count, afterNewController };
   });
-  expect(r.initial).toBe("nowrap");
+  expect(r.initial).toBe(true);
   // Precondition: replacing the list really does take the rule away.
-  expect(r.dropped).toBe("normal");
-  expect(r.afterRefresh).toBe("nowrap");
+  expect(r.dropped).toBe(false);
+  expect(r.afterRefresh).toBe(true);
   expect(r.kept).toBe(true);
   expect(r.count).toBe(2);
-  expect(r.afterNewController).toBe("nowrap");
+  expect(r.afterNewController).toBe(true);
 });
 
 test("the segment stylesheet comes back inside a shadow root", async ({ page }) => {
@@ -64,17 +65,19 @@ test("the segment stylesheet comes back inside a shadow root", async ({ page }) 
     root.append(p);
     const c = window.__justif.justify(p, {});
     await c.ready;
-    const whiteSpace = () => getComputedStyle(p.querySelector(".justif-seg")!).whiteSpace;
+    // a line-end space has no size only while the sheet is in force
+    const sheetInForce = () =>
+      getComputedStyle(p.querySelector(".justif-joint")!).fontSize === "0px";
     root.adoptedStyleSheets = [];
-    const dropped = whiteSpace();
+    const dropped = sheetInForce();
     c.refresh();
-    const restored = whiteSpace();
+    const restored = sheetInForce();
     c.destroy();
     host.remove();
     return { dropped, restored };
   });
-  expect(r.dropped).toBe("normal");
-  expect(r.restored).toBe("nowrap");
+  expect(r.dropped).toBe(false);
+  expect(r.restored).toBe(true);
 });
 
 test("the <style> fallback is reinstalled after it is removed", async ({ page }) => {
@@ -84,23 +87,24 @@ test("the <style> fallback is reinstalled after it is removed", async ({ page })
     const supported = "adoptedStyleSheets" in document;
     const c = window.__justif.justify(document.querySelectorAll("#host p"), {});
     await c.ready;
-    const whiteSpace = () =>
-      getComputedStyle(document.querySelector("#host .justif-seg")!).whiteSpace;
+    // a line-end space has no size only while the sheet is in force
+    const sheetInForce = () =>
+      getComputedStyle(document.querySelector("#host .justif-joint")!).fontSize === "0px";
     const installed = document.getElementById("justif-style") !== null;
-    const initial = whiteSpace();
+    const initial = sheetInForce();
     document.getElementById("justif-style")!.remove();
-    const dropped = whiteSpace();
+    const dropped = sheetInForce();
     c.refresh();
-    const restored = whiteSpace();
+    const restored = sheetInForce();
     const count = document.querySelectorAll("#justif-style").length;
     c.destroy();
     return { supported, installed, initial, dropped, restored, count };
   });
   expect(r.supported).toBe(false);
   expect(r.installed).toBe(true);
-  expect(r.initial).toBe("nowrap");
-  expect(r.dropped).toBe("normal");
-  expect(r.restored).toBe("nowrap");
+  expect(r.initial).toBe(true);
+  expect(r.dropped).toBe(false);
+  expect(r.restored).toBe(true);
   expect(r.count).toBe(1);
 });
 
