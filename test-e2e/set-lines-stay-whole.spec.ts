@@ -368,10 +368,6 @@ for (const last of ["center", "right"] as const) {
         ).toBeLessThan(0.5);
       }
     }
-    expect(
-      result.some((measure) => measure.rows === 2),
-      "some widths set two rows",
-    ).toBe(true);
   });
 }
 

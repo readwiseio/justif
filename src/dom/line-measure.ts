@@ -520,9 +520,8 @@ export function distributeAdjustment(
 /**
  * Read phase of the measured wrap guarantee: models can drift
  * (variable-font expansion responds per glyph, not per calibration
- * string), and a line whose layout width exceeds the measure makes the
- * browser retreat to a mid-line boundary instead of overflowing. So
- * measure each intended line's true painted edge, then correct its spacing
+ * string), and a line whose layout width exceeds the measure runs past
+ * it. So measure each intended line's true painted edge, then correct its spacing
  * to the modeled edge and retain only the intentional optical end margin.
  * The provisional safety margin prevents rewrapping until that correction
  * lands. Pure reads (one forced layout for the whole batch, however many
@@ -716,8 +715,7 @@ export function measureCorrections(
           (entry): entry is LineEntry & { seg: RenderSegment } => entry.seg !== null,
         );
         const endText = textEntries[textEntries.length - 1];
-        // a short line's fill is margin, not text: without it the line reads as ragged, which it is
-        const layout = rectPx / fragments.scale + modelPx - (endText?.seg.fillPx ?? 0);
+        const layout = rectPx / fragments.scale + modelPx;
         const overflow = layout - availableWidth;
         if (overflow > CORRECTION_WINDOW_PX) {
           const rightHang = endText?.seg.rightHangPx ?? 0;

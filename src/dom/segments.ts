@@ -34,7 +34,7 @@ import {
   type ParagraphItems,
   type RunMetrics,
 } from "../core/types.js";
-import { type BuiltLine, finishLine, type SegmentedParagraph, setWidth } from "./line-end.js";
+import { type BuiltLine, finishLine, type SegmentedParagraph } from "./line-end.js";
 import { type FontSpec, transformedText } from "./measure.js";
 import type { ParagraphScan } from "./read.js";
 import { type RenderSegment, WRAP_SAFETY_PAD_PX } from "./render-segment.js";
@@ -82,6 +82,28 @@ const WBR_JOINT: LineJoint = { joint: "wbr", void: false };
 
 /** Room, past the measure, within which two lines still count as fitting together. */
 const RUN_TOGETHER_SLACK_PX = 4 * WRAP_SAFETY_PAD_PX;
+
+/** The width a line renders at: its natural width, the stretch it was set with, less its hangs. */
+function setWidth(para: ParagraphItems, line: Line): number {
+  if (line.glueRatio < 0) return line.width;
+  const { items, cumW, cumY, cumTrackY } = para;
+  const brk = items[line.end];
+  const hyphen = line.hyphenated && brk?.type === ItemType.Penalty ? brk.width : 0;
+  const track = cumTrackY[line.end]! - cumTrackY[line.start]!;
+  // the end box's hang flex belongs to the whitespace it absorbed, which does not stretch (see lineMetrics)
+  const hangStretch = breakEndBox(para, line.end)?.hangStretch ?? 0;
+  const glue = cumY[line.end]! - hangStretch - cumY[line.start]! - track;
+  return (
+    cumW[line.end]! -
+    cumW[line.start]! +
+    hyphen -
+    line.leftHang -
+    line.rightHang +
+    // a line with no glue keeps its natural width, however large the ratio that would have filled it
+    (glue > 0.01 ? line.glueRatio * glue : 0) +
+    line.trackRatio * track
+  );
+}
 
 /**
  * Whether `line` and the `next` one fit the measure side by side. Each line renders as one
@@ -205,6 +227,7 @@ interface LineContext extends BuiltLine {
   joint: RenderSegment["joint"];
   jointFlat: boolean;
   jointBreak: boolean;
+  jointFull: boolean;
   jointVoid: boolean;
   /** Nothing has rendered on the line yet, so the next segment takes the
    * line-start protrusion. */
@@ -315,6 +338,7 @@ export function buildRenderSegments(
     const line = lines[lineIndex]!;
     const besideFloat = lineOffset + lineIndex < floatLines;
     const joint = opening?.joint ?? "none";
+    const runsOn = lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line);
     const lc: LineContext = {
       line,
       besideFloat,
@@ -324,12 +348,10 @@ export function buildRenderSegments(
       letterCorrectionAllowed: allowsLetterCorrection(scan, para, line),
       joint,
       jointFlat: joint === "space" && openingBesideFloat,
-      jointBreak: lineIndex > 0 && runsTogether(para, lines[lineIndex - 1]!, line),
-      // a forced break after this line would take the author's centred or end-aligned text-align-last
-      fillsItsMeasure:
-        !scan.forcedBreakAtStart &&
-        lineIndex < lines.length - 1 &&
-        runsTogether(para, line, lines[lineIndex + 1]!),
+      // a forced break would also take the author's centred or end-aligned text-align-last:
+      // there the space keeps its advance instead, as it had before a joint had none
+      jointBreak: scan.forcedBreakAtStart && runsOn,
+      jointFull: !scan.forcedBreakAtStart && runsOn,
       jointVoid: opening?.void ?? false,
       first: true,
       fixedBoundary: undefined,
@@ -421,6 +443,7 @@ function placeObject(
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
     jointBreak: lc.jointBreak ? true : undefined,
+    jointFull: lc.jointFull ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginEndOwner: undefined,
   });
@@ -698,6 +721,7 @@ function flushSegment(ctx: ParagraphContext, lc: LineContext, pending: PendingSe
     joint: lc.joint,
     jointFlat: lc.jointFlat ? true : undefined,
     jointBreak: lc.jointBreak ? true : undefined,
+    jointFull: lc.jointFull ? true : undefined,
     jointVoid: lc.jointVoid ? true : undefined,
     marginStartOwner:
       lc.first && line.leftHang > 0 ? ctx.runEdges[run]!.start?.marginOwner : undefined,
@@ -777,6 +801,7 @@ function consumeOpening(lc: LineContext): void {
   lc.joint = "none";
   lc.jointFlat = false;
   lc.jointBreak = false;
+  lc.jointFull = false;
   lc.jointVoid = false;
   lc.first = false;
 }
