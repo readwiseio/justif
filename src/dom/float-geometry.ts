@@ -443,6 +443,13 @@ export function displacedFloatLines(
       // Anything beyond that is a placement error, not optical alignment.
       if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance)
         return true;
+      // A line too wide for its band does not drop under the float: it runs past the column's far edge.
+      if (
+        side === "left"
+          ? line.right > content.right + tolerance
+          : line.left < content.left - tolerance
+      )
+        return true;
     }
   }
   return false;

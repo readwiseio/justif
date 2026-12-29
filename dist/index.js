@@ -1406,6 +1406,7 @@ function displacedFloatLines(p, source, lines, affected) {
       if (line.width === 0 || line.height === 0) continue;
       if (line.top >= bottom + 0.5) return true;
       if (side === "left" ? line.left < edge - tolerance : line.right > edge + tolerance) return true;
+      if (side === "left" ? line.right > content.right + tolerance : line.left < content.left - tolerance) return true;
     }
   }
   return false;
