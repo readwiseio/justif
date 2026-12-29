@@ -738,10 +738,8 @@ export function measureCorrections(
           );
           const deliberateOverflow = endText?.seg.overflowPx ?? 0;
           const besideFloat = li < physicalFitLines;
-          // The engine broke this modeled line — measured, Firefox does that at
-          // a native <math> boundary as soon as the advance reaches the measure,
-          // and Chromium does it at a segment boundary when an author NBSP
-          // measures wider in the DOM than on canvas. Its painted edge now
+          // The engine put this modeled line on two line boxes, which only an author
+          // rule that outranks the paragraph's nowrap still lets it do. Its painted edge now
           // belongs to a line box that is not this one, and correcting to that
           // coordinate is what turns a 1px overshoot into a 40px word space.
           // Summed widths still describe the line, though — a width does not

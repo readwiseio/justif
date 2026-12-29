@@ -85,13 +85,12 @@ const SHEET_TEXT =
   ".justif-seg,.justif-generated-outer-weld{white-space:nowrap!important}" +
   ".justif-joint,.justif-break{white-space:normal!important}" +
   // Two segments of one line can meet inside an author's inline, whose own white-space
-  // then decides whether they part (`a{white-space:normal}`).
-  "[data-justif] :not(.justif-seg):has(.justif-seg){white-space:nowrap!important}" +
+  // then decides whether they part (`a{white-space:normal}`). A class, since `:has()` costs time.
+  ".justif-inline{white-space:nowrap!important}" +
   // The nowrap stops at the paragraph's children and at generated boxes: a leading float or
   // a positioned ::before wraps its text as the author's CSS says. Any author declaration outranks this.
   ":where([data-justif])>*,:where([data-justif])::before,:where([data-justif])::after," +
-  ":where([data-justif] :has(.justif-seg))::before," +
-  ":where([data-justif] :has(.justif-seg))::after{white-space:normal}" +
+  ":where(.justif-inline)::before,:where(.justif-inline)::after{white-space:normal}" +
   // An author rule such as `blockquote p span` matches justif's own spans too; their box is justif's alone
   ".justif-seg,.justif-hyphen,.justif-break,.justif-soft-break,.justif-hanging-end,.justif-joint," +
   ".justif-generated-outer-weld{display:inline!important;" +
@@ -597,6 +596,7 @@ export function writeParagraph(
       }
       const clone = src.cloneNode(false) as HTMLElement;
       noteClone(clone, src);
+      clone.classList.add("justif-inline");
       if (snapshots !== undefined) {
         pinGenerated(clone, "before", snapshots[0]);
         pinGenerated(clone, "after", snapshots[1]);
