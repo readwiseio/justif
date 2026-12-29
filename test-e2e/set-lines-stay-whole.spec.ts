@@ -480,43 +480,6 @@ test("a right-to-left line ends at its column's edge under an author's word and 
   );
 });
 
-test("a web address beside a floated picture stays inside its column", async ({ page }) => {
-  const result = await page.evaluate(async () => {
-    const host = document.getElementById("host")!;
-    const out: { share: number; height: number; past: number }[] = [];
-    const sizes = [40, 46, 50, 60, 66].flatMap((share) =>
-      [70, 95, 140, 165].map((height) => [share, height] as const),
-    );
-    for (const [share, height] of sizes) {
-      const p = document.createElement("p");
-      p.style.cssText = "width:345px;font:18px/28px Georgia,serif;margin:0";
-      p.innerHTML =
-        `<img alt="" style="float:left;width:${share}%;height:${height}px;margin:0 12px 6px 0" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">` +
-        "Read the announcement at www.neighbourhood-association.example.org before the meeting on Tuesday, " +
-        "where the plans for the new library will be shown to everybody who lives in the street and wants to see them.";
-      host.replaceChildren(p);
-      const controller = window.__justif.justify(p, {});
-      await controller.ready;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const edge = p.getBoundingClientRect().right;
-      let past = 0;
-      const range = document.createRange();
-      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        range.selectNodeContents(node);
-        for (const rect of range.getClientRects()) past = Math.max(past, rect.right - edge);
-      }
-      out.push({ share, height, past });
-      controller.destroy();
-    }
-    return out;
-  });
-  for (const { share, height, past } of result) {
-    // a hung mark may stand a few pixels out; a word does not
-    expect(past, `ink past the column beside a ${share}% picture ${height}px tall`).toBeLessThan(6);
-  }
-});
-
 test("beside a floated picture or a dropped capital of any height, no words overlap and no line leaves the column", async ({
   page,
 }) => {

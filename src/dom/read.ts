@@ -335,6 +335,14 @@ export interface ParagraphScan {
  * question. `text-indent` is the caller's to append, for the same reason — a
  * natively-hung one-line paragraph carries justif's.
  */
+/**
+ * Whether the engine may still wrap this paragraph between two segments of a line. A paragraph
+ * beside a float stays that way: its lines need the engine to move one that does not fit its band.
+ */
+export function wrapsBetweenSegments(scan: ParagraphScan): boolean {
+  return scan.floatIntrusion != null;
+}
+
 export function paragraphStyleKey(
   style: CSSStyleDeclaration,
   whiteSpace = style.whiteSpace,

@@ -16,6 +16,7 @@ import {
   type HardBreak,
   type ParagraphScan,
   resolveTextIndent,
+  wrapsBetweenSegments,
 } from "./read.js";
 import type { RunEdges } from "./run-edges.js";
 
@@ -245,6 +246,19 @@ const KEY_PROPERTIES = new Set([
 export function holdsWhiteSpace(p: HTMLElement): boolean {
   const mask = states.get(p)?.masked.find(({ property }) => property === "white-space");
   return mask !== undefined && p.style.getPropertyValue("white-space") === mask.ours;
+}
+
+/**
+ * Nothing in an enhanced paragraph wraps but the joints between its lines (see SHEET_TEXT in
+ * write.ts): the engine would otherwise break a set line again wherever two of its elements
+ * meet. A paragraph beside a float is left to wrap (see `wrapsBetweenSegments`), and a float
+ * can come or go between two patches.
+ */
+export function syncLineWrapping(p: HTMLElement, state: ParaState): void {
+  const wraps = wrapsBetweenSegments(state.scan);
+  if (holdsWhiteSpace(p) === !wraps) return;
+  if (wraps) unmaskAuthorStyle(p, state, "white-space");
+  else maskAuthorStyle(p, state, "white-space", "nowrap", "important");
 }
 
 /** Selects the rule in justif's stylesheet that turns transitions off for the
@@ -545,9 +559,7 @@ export function beginEnhancement(p: HTMLElement, state: ParaState): void {
   // engines that don't support the property. Use a `hangingPunctuation`
   // mode for the full-hang style instead.
   maskAuthorStyle(p, state, "hanging-punctuation", "none");
-  // Nothing in an enhanced paragraph wraps but the joints between its lines (see SHEET_TEXT).
-  // The engine would otherwise break a set line again wherever two of its elements meet.
-  maskAuthorStyle(p, state, "white-space", "nowrap", "important");
+  syncLineWrapping(p, state);
   // Reset the properties that decide where the engine MAY break. The
   // model chose every break and each glyph run is `nowrap`, so neither
   // the permissive values (which license a break where the text offers

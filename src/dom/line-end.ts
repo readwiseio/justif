@@ -7,7 +7,9 @@
  * and the provisional wrap-safety pad. A line set beside a float has its fit
  * judged from its physical advance, which a margin is not part of, so it
  * sheds that hang and pad from the advance of the box that closes it instead
- * and pays in word spacing for whatever that box cannot give up.
+ * and pays in word spacing for whatever that box cannot give up. And a line
+ * holding an atomic object keeps a little slack in its spacing, for the
+ * junctions that nowrap cannot reach.
  */
 import {
   type Box,
@@ -17,7 +19,7 @@ import {
   type RunMetrics,
 } from "../core/types.js";
 import { measureWidth } from "./measure.js";
-import type { ParagraphScan } from "./read.js";
+import { type ParagraphScan, wrapsBetweenSegments } from "./read.js";
 import type { RunEdges } from "./run-edges.js";
 import {
   hangCarrierShed,
@@ -45,6 +47,19 @@ export interface BuiltLine {
   readonly besideFloat: boolean;
   /** Index in `segments` of this line's first segment. */
   readonly firstSegment: number;
+  /**
+   * A paragraph-ending line that was not set to the measure. It ends where
+   * its text ends, so nothing on it — least of all an object's junction — is
+   * near the measure, and slack taken out of it would be slack the line
+   * never needed: measured, a closing line whose only space sat beside an
+   * object rendered that space 1.5px narrow, permanently, because a ragged
+   * line is outside the correction window that would have restored it.
+   * A natural ending is the one the breaker left alone: `layoutLines` gives a
+   * fil line ratio 0 unless something asked for it to be filled, so anything
+   * NONZERO here — `justify-all`, a `lastLineMinWidth` floor, `lastLineFit`
+   * colouring, or an ending pressed past the measure — is a set line.
+   */
+  readonly raggedEnding: boolean;
   /** How much wider than the glue model asked this line's spaces render,
    * where the float-side spacing floor held them up. Finishing the line
    * takes it back out of the spacing. */
@@ -129,6 +144,15 @@ function terminalPairKern(
   const kern =
     measureWidth(prev + terminal, spec) - measureWidth(prev, spec) - measureWidth(terminal, spec);
   return Math.abs(kern) > KERN_EPSILON ? kern : undefined;
+}
+
+/** Whether this line holds an atomic object, and so a break opportunity
+ * between two of its own segments that nothing in the line can forbid. */
+function hasObjectJunction(segments: readonly RenderSegment[], first: number): boolean {
+  for (let i = first; i < segments.length; i++) {
+    if (segments[i]!.atomic !== undefined) return true;
+  }
+  return false;
 }
 
 /** Tighten a line without collapsing protected word spaces. Returns the amount
@@ -217,6 +241,27 @@ export function finishLine(paragraph: SegmentedParagraph, built: BuiltLine): voi
   if (last.atomic !== undefined) last.atomic.weldEnd = false;
   const endBox = closingBox(paragraph.para, line);
   const shed = built.besideFloat ? shedBesideFloat(paragraph, built, last, endBox) : NOTHING_SHED;
+  // An object's junctions sit BETWEEN segments, where this line's nowrap
+  // cannot reach: the engine measures the cumulative advance there and
+  // decides on its own whether what follows still fits. Nothing shed from
+  // the line's closing box can answer for that — a junction is not at the
+  // end of the line — so the slack has to be in the spacing, which is also
+  // why a line beside a float needs this on TOP of the pad it sheds.
+  // Measured without it: Firefox moved everything after a native <math> to
+  // the next line as soon as the advance reached the measure, which a
+  // hanging comma after the formula makes exact.
+  // Only a paragraph beside a float still wraps this way (see beginEnhancement).
+  if (
+    wrapsBetweenSegments(scan) &&
+    !built.raggedEnding &&
+    hasObjectJunction(segments, built.firstSegment)
+  ) {
+    // What the line could actually give up, not what was asked of it: the
+    // correction pass widens its set-or-ragged window by this, and a line
+    // of fixed boxes that gave up nothing must not move that window.
+    const slack = tightenLine(segments, built.firstSegment, WRAP_SAFETY_PAD_PX);
+    if (slack > 0.001) last.objectTightenPx = slack;
+  }
   // Whatever the writer ends up shedding, the carrier it sheds from is
   // shaped apart from the cluster before it. Hand it the pair kern that
   // costs, so the mark stays put against the glyph it follows.
